@@ -6,6 +6,7 @@ import { createScraperJobEnv } from "./env.schema.js";
 import {
   createScraperJobContext,
   runAllSourceProducerJobs,
+  runMatthewProducerJob,
   runQueueDeadLetterProcessorJob,
   runQueueProcessorJob,
   runSourceProducerJob,
@@ -19,6 +20,12 @@ import type { ScraperSourceName } from "./scraper-types.js";
  * Scraper command parsed from process arguments.
  */
 type ScraperCommand =
+  | {
+      /** Explicit resumable archive command. */
+      type: "backfill";
+      /** Only Matthew exposes historical enumeration. */
+      source: "matthew-martin";
+    }
   | {
       /**
        * Railway cron command discriminator.
@@ -100,6 +107,11 @@ async function main() {
       return;
     }
 
+    if (command.type === "backfill") {
+      await runMatthewProducerJob({ context, env, logger, mode: "backfill" });
+      return;
+    }
+
     if (command.type === "scrape") {
       await runSourceProducerJob({
         context,
@@ -159,6 +171,9 @@ export function parseCommand(args: string[]): ScraperCommand {
   const normalizedArgs = args.filter((arg) => arg !== "--");
   const [command, sourceArg] = normalizedArgs;
 
+  if (command === "backfill" && sourceArg === "matthew-martin")
+    return { type: "backfill", source: "matthew-martin" };
+
   if (command === "cron:run") {
     return { type: "cron:run" };
   }
@@ -185,7 +200,7 @@ export function parseCommand(args: string[]): ScraperCommand {
   }
 
   throw new Error(
-    `Unknown scraper command "${args.join(" ")}". Expected cron:run, scrape, scrape <source>, process:queue, or process:dead-letter. Supported sources: ${scraperSourceKeys.join(", ")}.`,
+    `Unknown scraper command "${args.join(" ")}". Expected cron:run, scrape, scrape <source>, process:queue, or process:dead-letter. Historical discovery: backfill matthew-martin. Supported sources: ${scraperSourceKeys.join(", ")}.`,
   );
 }
 

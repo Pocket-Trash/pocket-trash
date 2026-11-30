@@ -12,6 +12,7 @@ import type { ScraperSourceName } from "./scraper-types.js";
 /** Reviewed UTC producer schedules; every source must declare one. */
 export const scraperSchedules: Record<ScraperSourceName, string> = {
   autmog: "0 2 * * 1",
+  "matthew-martin": "0 2 * * *",
   "grimsmo-fjell": "0 * * * *",
   "grimsmo-norseman": "0 * * * *",
   "grimsmo-rask": "0 * * * *",

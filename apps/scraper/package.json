@@ -11,6 +11,7 @@
     "build:ci": "tsc -p tsconfig.json",
     "cron:run": "node dist/cli.js cron:run",
     "start": "node dist/index.js",
+    "backfill": "node dist/cli.js backfill",
     "scrape": "node dist/cli.js scrape",
     "process:queue": "node dist/cli.js process:queue",
     "typecheck": "tsc -p tsconfig.json --noEmit",

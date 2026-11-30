@@ -112,6 +112,7 @@ describe("buildInfisicalRunArgs", () => {
   );
 
   it.each([
+    ["backfill"],
     ["cron:run"],
     ["dev"],
     ["process:dead-letter"],
