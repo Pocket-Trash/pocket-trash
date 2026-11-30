@@ -135,7 +135,64 @@ export const fountainCatalogOptions: CatalogOptions = {
       },
     ],
     converters: [],
-    concepts: [],
+    concepts: (
+      [
+        [
+          61,
+          "fountain-pen-cap-closure",
+          "capless",
+          "web.fountainPen.options.capClosure.capless",
+          "Capless",
+        ],
+        [
+          62,
+          "fountain-pen-nib-deployment",
+          "push-button",
+          "web.fountainPen.options.deployment.pushButton",
+          "Push-button",
+        ],
+        [
+          63,
+          "fountain-pen-nib-construction",
+          "hooded",
+          "web.fountainPen.options.construction.hooded",
+          "Hooded",
+        ],
+        [
+          64,
+          "fountain-pen-body-silhouette",
+          "cylindrical",
+          "web.fountainPen.options.silhouette.cylindrical",
+          "Cylindrical",
+        ],
+        [
+          65,
+          "fountain-pen-cross-section",
+          "round",
+          "web.fountainPen.options.crossSection.round",
+          "Round",
+        ],
+        [
+          66,
+          "fountain-pen-form-factor",
+          "standard",
+          "web.fountainPen.options.formFactor.standard",
+          "Standard",
+        ],
+        [67, "nib-size-family", "6", "catalog.nibSizeFamily.6", "#6"],
+      ] as const
+    ).map(
+      ([id, namespace, key, canonicalLabelKey, canonicalLabelFallback]) => ({
+        id,
+        namespace,
+        key,
+        canonicalLabelKey,
+        canonicalLabelFallback,
+        normalizedCanonicalLabel: canonicalLabelFallback.toLowerCase(),
+        createdAt: new Date(0),
+        updatedAt: new Date(0),
+      }),
+    ),
     platingStyles: [],
     nibMounts: [
       {

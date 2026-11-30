@@ -1,4 +1,5 @@
 import { loggerMessages } from "@package/logger";
+import type { NibDetails } from "@package/services";
 import {
   formatTranslation,
   type SupportedLocale,
@@ -90,4 +91,38 @@ export function catalogProductCreateLabel(
   if (slug === "nib") return t("web.nib.create");
   const key = `web.catalog.addProductType.${slug}`;
   return translationKeySet.has(key) ? t(key) : t("web.action.addProduct");
+}
+
+/**
+ * Names a generic nib component material consistently in forms and details.
+ * @param t - Active-locale catalog formatter.
+ * @param material - Canonical generic material.
+ * @returns Localized material label.
+ */
+export function nibComponentMaterialLabel(
+  t: ReturnType<typeof useCatalogCopy>,
+  material: NibDetails["defaultFeedMaterial"],
+) {
+  return t(
+    material === "unknown"
+      ? "web.slider.magnet.state.unknown"
+      : material === "other"
+        ? "web.trends.other"
+        : `web.nib.componentMaterials.${material}`,
+  );
+}
+
+/**
+ * Names a canonical plating style consistently in forms and details.
+ * @param t - Active-locale catalog formatter.
+ * @param style - Canonical plating style.
+ * @returns Localized style label.
+ */
+export function nibPlatingStyleLabel(
+  t: ReturnType<typeof useCatalogCopy>,
+  style: NibDetails["platingStyles"][number],
+) {
+  return t(
+    `web.nib.styles.${style === "two-tone" ? "twoTone" : style === "reverse-two-tone" ? "reverseTwoTone" : style}`,
+  );
 }

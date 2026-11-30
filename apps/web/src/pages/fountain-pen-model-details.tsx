@@ -1,6 +1,10 @@
 import type { CatalogProduct } from "@package/services";
 import { Link } from "@tanstack/react-router";
-import { useCatalogCopy } from "@/lib/catalog-copy";
+import {
+  nibComponentMaterialLabel,
+  nibPlatingStyleLabel,
+  useCatalogCopy,
+} from "@/lib/catalog-copy";
 import {
   type FountainPenOptions,
   fountainPenReferenceLabels,
@@ -75,19 +79,6 @@ export function FountainPenModelDetails({
       </ul>
     ) : (
       unknown
-    );
-  /**
-   * Formats generic feed/housing defaults without asserting physical fit.
-   * @param material - Canonical generic component material.
-   * @returns Localized component material.
-   */
-  const componentMaterial = (material: string) =>
-    t(
-      material === "unknown"
-        ? "web.slider.magnet.state.unknown"
-        : material === "other"
-          ? "web.trends.other"
-          : `web.nib.componentMaterials.${material}`,
     );
   const details: Array<[string, React.ReactNode]> = [];
   if (pen) {
@@ -188,20 +179,16 @@ export function FountainPenModelDetails({
       ],
       [
         "web.nib.defaultFeedMaterial",
-        componentMaterial(nib.defaultFeedMaterial),
+        nibComponentMaterialLabel(t, nib.defaultFeedMaterial),
       ],
       [
         "web.nib.defaultHousingMaterial",
-        componentMaterial(nib.defaultHousingMaterial),
+        nibComponentMaterialLabel(t, nib.defaultHousingMaterial),
       ],
       [
         "web.nib.offeredPlatingStyles",
         nib.platingStyles
-          .map((style) =>
-            t(
-              `web.nib.styles.${style === "two-tone" ? "twoTone" : style === "reverse-two-tone" ? "reverseTwoTone" : style}`,
-            ),
-          )
+          .map((style) => nibPlatingStyleLabel(t, style))
           .join(", "),
       ],
     );

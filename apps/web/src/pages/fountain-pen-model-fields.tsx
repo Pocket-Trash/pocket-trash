@@ -23,7 +23,11 @@ import {
 } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/use-browser-layout";
 import type { CatalogOptions } from "@/lib/catalog-api";
-import { useCatalogCopy } from "@/lib/catalog-copy";
+import {
+  nibComponentMaterialLabel,
+  nibPlatingStyleLabel,
+  useCatalogCopy,
+} from "@/lib/catalog-copy";
 
 /** Localization keys known by the installed copy package. */
 const knownKeys: ReadonlySet<string> = new Set(translationKeys);
@@ -863,13 +867,7 @@ export function NibModelFields({
               requiredSelection
               items={nibComponentMaterials.map((id) => ({
                 id,
-                name: t(
-                  id === "unknown"
-                    ? "web.slider.magnet.state.unknown"
-                    : id === "other"
-                      ? "web.trends.other"
-                      : `web.nib.componentMaterials.${id}`,
-                ),
+                name: nibComponentMaterialLabel(t, id),
               }))}
               value={[value[field]]}
               onChange={(ids) =>
@@ -915,9 +913,7 @@ export function NibPlatingFields({
         label={t("web.nib.offeredPlatingStyles")}
         items={nibPlatingStyles.map((id) => ({
           id,
-          name: t(
-            `web.nib.styles.${id === "two-tone" ? "twoTone" : id === "reverse-two-tone" ? "reverseTwoTone" : id}`,
-          ),
+          name: nibPlatingStyleLabel(t, id),
         }))}
         multiple
         value={value.platingStyles}

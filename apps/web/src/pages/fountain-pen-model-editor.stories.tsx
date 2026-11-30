@@ -424,3 +424,45 @@ export const EditPenMobile = layoutStory(false, true, "mobile");
 export const NewNibMobile = layoutStory(true, false, "mobile");
 /** Approved nib editing at mobile width. */
 export const EditNibMobile = layoutStory(true, true, "mobile");
+
+/** Capless construction does not infer posting or owner serviceability. */
+export const CaplessModel: Story = {
+  /**
+   * Selects a capless deployment while keeping capability answers independent.
+   * @param context - Story interaction driver and accessible queries.
+   */
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await userEvent.click(
+      canvas.getByRole("combobox", { name: "Cap closure" }),
+    );
+    await userEvent.click(await page.findByRole("option", { name: "Capless" }));
+    await userEvent.click(
+      canvas.getByRole("combobox", { name: "Nib deployment" }),
+    );
+    await userEvent.click(
+      await page.findByRole("option", { name: "Push-button" }),
+    );
+    await expect(
+      canvas.getByRole("combobox", { name: "Postable" }),
+    ).toHaveValue("Unknown");
+    await expect(
+      canvas.getByRole("combobox", { name: "Owner-replaceable nib" }),
+    ).toHaveValue("Unknown");
+    await userEvent.click(canvas.getByRole("combobox", { name: "Postable" }));
+    await userEvent.click(await page.findByRole("option", { name: "Yes" }));
+    await userEvent.click(
+      canvas.getByRole("combobox", { name: "Owner-replaceable nib" }),
+    );
+    await userEvent.click(await page.findByRole("option", { name: "No" }));
+    await expect(
+      canvas.getByRole("combobox", { name: "Postable" }),
+    ).toHaveValue("Yes");
+    await expect(
+      canvas.getByRole("combobox", { name: "Cap closure" }),
+    ).toHaveValue("Capless");
+    await expect(
+      canvas.getByRole("combobox", { name: "Nib deployment" }),
+    ).toHaveValue("Push-button");
+  },
+};
