@@ -146,6 +146,27 @@ export function availableOwnedNibs(
   );
 }
 
+/** Matches service publication rules while leaving the nib's standalone owner preference intact.
+ * @param item - Independently owned nib selected for installation.
+ * @param products - Authorized catalog choices supplying source moderation and privacy.
+ * @returns Whether moderation or source-model visibility requires a private pen.
+ */
+export function ownedNibBlocksPublication(
+  item: UserCollectionItem | undefined,
+  products: CatalogProduct[],
+): boolean {
+  if (!item) return false;
+  const model = products.find((product) => product.id === item.productId);
+  return (
+    item.isAdminPrivate ||
+    item.approvalStatus !== "approved" ||
+    !model ||
+    model.isPrivate ||
+    model.isAdminPrivate ||
+    model.approvalStatus !== "approved"
+  );
+}
+
 /** Resolves the included nib for a selected model/section without a synthetic owned nib.
  * @param product - Selected fountain-pen model.
  * @param value - Current section choice.

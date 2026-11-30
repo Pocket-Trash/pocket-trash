@@ -176,6 +176,7 @@ import {
   fountainPenItemDefaults,
   fountainPenMaterialChoices,
   nibItemDefaults,
+  ownedNibBlocksPublication,
 } from "./fountain-pen-collection";
 import {
   FountainPenItemFields,
@@ -6309,12 +6310,7 @@ export function CollectionAddPage({
   );
   const nibForcesPrivate =
     product?.productTypeSlug === "fountain-pen" &&
-    Boolean(
-      selectedOwnedNib &&
-        (selectedOwnedNib.isPrivate ||
-          selectedOwnedNib.collectionIsPrivate ||
-          selectedOwnedNib.isAdminPrivate),
-    );
+    ownedNibBlocksPublication(selectedOwnedNib, products);
   const collectionChoices = newCollection
     ? [
         ...collections,
@@ -8818,12 +8814,7 @@ export function CollectionEditPage({
   );
   const nibForcesPrivate =
     product.productTypeSlug === "fountain-pen" &&
-    Boolean(
-      selectedOwnedNib &&
-        (selectedOwnedNib.isPrivate ||
-          selectedOwnedNib.collectionIsPrivate ||
-          selectedOwnedNib.isAdminPrivate),
-    );
+    ownedNibBlocksPublication(selectedOwnedNib, catalogProducts);
   const collectionIsPrivate =
     collections.find(({ id }) => id === collectionId)?.isPrivate ??
     (collectionId === item.collectionId ? item.collectionIsPrivate : true);

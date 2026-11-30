@@ -942,55 +942,107 @@ describe("catalog mutation lifetimes", () => {
     },
   );
 
-  it("locks a new pen private when its owned nib would block public visibility", async () => {
+  it.each(["owner", "source collection", "staff"])(
+    "inherits pen privacy for an owned nib with %s privacy while retaining staff restrictions",
+    async (privacy) => {
+      const blocked = privacy === "staff";
+      const nib = {
+        ...collectionFixture(80, jowoNibFixture, 1013),
+        isPrivate: true,
+        isAdminPrivate: blocked,
+        collectionIsPrivate: privacy === "source collection",
+        nib: nibItemDefaults(jowoNibFixture),
+      };
+      vi.mocked(addCollectionProduct).mockResolvedValue({
+        ok: true,
+        collectionId: 1000,
+        collectionItemId: 42,
+      });
+      await act(async () =>
+        root.render(
+          <CollectionAddPage
+            collections={[collection]}
+            defaultCollectionName={null}
+            initialProductId={1000}
+            options={fountainCatalogOptions}
+            products={[fountainPenFixture, jowoNibFixture]}
+            ownedItems={[nib]}
+          />,
+        ),
+      );
+      await chooseOption(container, "Installed nib", "Owned nib");
+      await chooseOption(container, "Owned nib", nib.displayName);
+      expect(
+        collectionVisibilitySwitch(container).getAttribute("aria-checked"),
+      ).toBe(String(!blocked));
+      expect(
+        collectionVisibilitySwitch(container).hasAttribute("data-disabled"),
+      ).toBe(blocked);
+      if (blocked)
+        expect(container.textContent).toContain(
+          formatTranslation(
+            "web.slider.privacy.blockingComponent",
+            { component: nib.displayName },
+            "en-US",
+          ),
+        );
+      await click(container, "Add to collection");
+      expect(addCollectionProduct).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          isPrivate: blocked,
+          fountainPen: expect.objectContaining({
+            nib: expect.objectContaining({
+              mode: "owned",
+              ownedNibCollectionItemId: 80,
+            }),
+          }),
+        }),
+      });
+    },
+  );
+
+  it("can publish a private pen whose installed nib inherits the pen's privacy", async () => {
+    const item = {
+      ...collectionFixture(42, fountainPenFixture, 1003),
+      isOwner: true,
+      isPrivate: true,
+      fountainPen: {
+        ...fountainPenItemDefaults(fountainPenFixture),
+        nib: {
+          mode: "owned" as const,
+          ownedNibCollectionItemId: 80,
+          customizationConfirmed: false,
+        },
+      },
+    };
     const nib = {
       ...collectionFixture(80, jowoNibFixture, 1013),
       isPrivate: true,
+      privacyInheritedFromItemId: item.collectionItemId,
       nib: nibItemDefaults(jowoNibFixture),
     };
-    vi.mocked(addCollectionProduct).mockResolvedValue({
-      ok: true,
-      collectionId: 1000,
-      collectionItemId: 42,
-    });
+    vi.mocked(updateCollectionItem).mockResolvedValue({ ok: true });
     await act(async () =>
       root.render(
-        <CollectionAddPage
-          collections={[collection]}
-          defaultCollectionName={null}
-          initialProductId={1000}
-          options={fountainCatalogOptions}
-          products={[fountainPenFixture, jowoNibFixture]}
+        <CollectionEditPage
+          item={item}
+          product={fountainPenFixture}
+          catalogProducts={[fountainPenFixture, jowoNibFixture]}
           ownedItems={[nib]}
+          ownedButtons={[]}
+          buttonProducts={[]}
+          collections={[collection]}
+          options={fountainCatalogOptions}
         />,
       ),
     );
-    await chooseOption(container, "Installed nib", "Owned nib");
-    await chooseOption(container, "Owned nib", nib.displayName);
-    expect(
-      collectionVisibilitySwitch(container).getAttribute("aria-checked"),
-    ).toBe("false");
-    expect(
-      collectionVisibilitySwitch(container).hasAttribute("data-disabled"),
-    ).toBe(true);
-    expect(container.textContent).toContain(
-      formatTranslation(
-        "web.slider.privacy.blockingComponent",
-        { component: nib.displayName },
-        "en-US",
-      ),
-    );
-    await click(container, "Add to collection");
-    expect(addCollectionProduct).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        isPrivate: true,
-        fountainPen: expect.objectContaining({
-          nib: expect.objectContaining({
-            mode: "owned",
-            ownedNibCollectionItemId: 80,
-          }),
-        }),
-      }),
+    const visibility = collectionVisibilitySwitch(container);
+    expect(visibility.hasAttribute("data-disabled")).toBe(false);
+    await act(async () => visibility.click());
+    expect(visibility.getAttribute("aria-checked")).toBe("true");
+    await click(container, "Save changes");
+    expect(updateCollectionItem).toHaveBeenCalledWith({
+      data: expect.objectContaining({ isPrivate: false }),
     });
   });
 

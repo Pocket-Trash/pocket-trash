@@ -7,6 +7,7 @@ import {
   fountainPenNibIsCompatible,
   includedNibModelId,
   nibItemDefaults,
+  ownedNibBlocksPublication,
 } from "./fountain-pen-collection";
 import {
   bockNibFixture,
@@ -27,6 +28,30 @@ const bareSection = fountainModel.sectionOptions.find(
 assert(bareSection);
 
 describe("owned fountain-pen and nib choices", () => {
+  it("ignores standalone owner privacy while preserving item and source-model publication restrictions", () => {
+    const nib = {
+      ...collectionFixture(900, bockNibFixture, 1013),
+      isPrivate: true,
+      collectionIsPrivate: true,
+      nib: nibItemDefaults(bockNibFixture),
+    };
+    expect(ownedNibBlocksPublication(nib, [bockNibFixture])).toBe(false);
+    expect(
+      ownedNibBlocksPublication({ ...nib, isAdminPrivate: true }, [
+        bockNibFixture,
+      ]),
+    ).toBe(true);
+    expect(
+      ownedNibBlocksPublication({ ...nib, approvalStatus: "pending" }, [
+        bockNibFixture,
+      ]),
+    ).toBe(true);
+    expect(
+      ownedNibBlocksPublication(nib, [{ ...bockNibFixture, isPrivate: true }]),
+    ).toBe(true);
+    expect(ownedNibBlocksPublication(nib, [])).toBe(true);
+  });
+
   it("copies included model defaults without creating an owned nib for Default nib", () => {
     expect(fountainPenItemDefaults(fountainPenFixture)).toEqual({
       sectionOptionId: 40,
