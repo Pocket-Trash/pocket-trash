@@ -440,9 +440,7 @@ export async function syncCanonicalMatthewPen(
         .filter(
           (image) =>
             !existingImages.some(
-              (existing) =>
-                existing.sourceImageId === image.sourceImageId &&
-                existing.sourceUrl === image.sourceUrl,
+              (existing) => existing.sourceUrl === image.sourceUrl,
             ),
         )
         .map((image) => ({ ...image, listingId: listing.id, productId })),

@@ -135,19 +135,20 @@ export async function syncCanonicalCatalogImage(
       sourceImage?.sourceUrl !== input.uploaded.sourceUrl ||
       sourceImage?.position !== input.uploaded.position;
 
+    const [sameContent] = await tx
+      .select({ id: schema.catalogSourceImage.id })
+      .from(schema.catalogSourceImage)
+      .where(
+        and(
+          eq(schema.catalogSourceImage.listingId, input.listingId),
+          eq(schema.catalogSourceImage.productImageId, productImage.id),
+        ),
+      )
+      .limit(1);
+    // One listing maps a byte-identical photo once; preserve earlier identities if two photos converge.
+    if (sameContent && sameContent.id !== sourceImage?.id)
+      return { changed: !existingImage, productImageId: productImage.id };
     if (!sourceImage) {
-      const [sameContent] = await tx
-        .select({ id: schema.catalogSourceImage.id })
-        .from(schema.catalogSourceImage)
-        .where(
-          and(
-            eq(schema.catalogSourceImage.listingId, input.listingId),
-            eq(schema.catalogSourceImage.productImageId, productImage.id),
-          ),
-        )
-        .limit(1);
-      if (sameContent)
-        return { changed: !existingImage, productImageId: productImage.id };
       await tx.insert(schema.catalogSourceImage).values({
         listingId: input.listingId,
         position: input.uploaded.position,

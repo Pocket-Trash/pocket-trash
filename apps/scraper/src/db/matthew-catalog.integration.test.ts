@@ -263,9 +263,51 @@ describe("Matthew family catalog synchronization", () => {
         { fileName: "photo.png", position: 1 },
       ]);
       expect(await db.select().from(schema.catalogSourceImage)).toHaveLength(1);
+      await syncCanonicalCatalogImage(db, {
+        productId,
+        listingId,
+        uploaded: {
+          ...uploaded,
+          sourceImageId: "second-photo",
+          sourceUrl: "https://images.squarespace-cdn.com/second.png",
+          sha256: "d".repeat(64),
+          fileName: "second.png",
+          objectPath: "products/second.png",
+          url: "https://cdn.example/second.png",
+        },
+        append: true,
+      });
+      const beforeConvergence = await db
+        .select()
+        .from(schema.catalogSourceImage);
+      await expect(
+        syncCanonicalCatalogImage(db, {
+          productId,
+          listingId,
+          uploaded: { ...uploaded, sourceImageId: "second-photo" },
+          append: true,
+        }),
+      ).resolves.toMatchObject({ changed: false });
+      expect(await db.select().from(schema.catalogSourceImage)).toEqual(
+        beforeConvergence,
+      );
+      expect(await db.select().from(schema.productImage)).toHaveLength(3);
+
       expect(
         (await syncCanonicalMatthewPen(db, observation())).imageCandidates,
       ).toEqual([]);
+      expect(
+        (
+          await syncCanonicalMatthewPen(db, {
+            ...observation(),
+            images: observation().images.map((image) => ({
+              ...image,
+              sourceImageId: "duplicate-source-photo",
+            })),
+          })
+        ).imageCandidates,
+      ).toEqual([]);
+
       await expect(
         syncCanonicalCatalogImage(db, {
           productId,

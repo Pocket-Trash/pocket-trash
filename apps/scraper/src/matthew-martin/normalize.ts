@@ -65,10 +65,26 @@ export function normalizeMatthewPage(input: {
         descriptionText,
       ));
   if (!fountainEvidence) return null;
-  const familyMatch = title.match(/\b(og[123]|shonk)\b/iu);
-  const family = familyMatch?.[1]?.toLowerCase() as
-    | MatthewItem["family"]
-    | undefined;
+  const titleFamilies = [
+    ...new Set(
+      [...title.matchAll(/\b(og[123]|shonk)\b/giu)].map((match) =>
+        match[1]?.toLowerCase(),
+      ),
+    ),
+  ];
+  const families = titleFamilies.length
+    ? titleFamilies
+    : [
+        ...new Set(
+          [
+            ...`${category} ${descriptionText}`.matchAll(
+              /\b(og[123]|shonk)\b/giu,
+            ),
+          ].map((match) => match[1]?.toLowerCase()),
+        ),
+      ];
+  const family =
+    families.length === 1 ? (families[0] as MatthewItem["family"]) : undefined;
   if (!family) return null;
   const serial =
     title.match(/#\s*(\d{1,6})\b/u)?.[1] ??
@@ -80,18 +96,18 @@ export function normalizeMatthewPage(input: {
     text(item.id) ??
     input.html.match(/data-item-id\s*=\s*["']([a-f\d]{24})["']/iu)?.[1] ??
     (serialNumber ? `${family}:${serialNumber}` : hashObject(input.url));
+  const descriptionParts = descriptionHtml
+    .split(/<\/(?:p|div|li)>|<br\s*\/?>|[.;\n]+/iu)
+    .map((part) => htmlToText(part) ?? "");
   const body = [
     title.replace(/\bnib\b[\s\S]*$/iu, ""),
-    ...descriptionHtml
-      .split(/<\/(?:p|div|li)>|<br\s*\/?>|[.;\n]+/iu)
-      .map((part) => htmlToText(part) ?? "")
-      .filter(
-        (part) =>
-          /\b(?:body|barrel)\b/iu.test(part) ||
-          !/\b(?:cap|thread|clip|nib|feed|housing|converter|cartridge|section)\b/iu.test(
-            part,
-          ),
-      ),
+    ...descriptionParts.filter(
+      (part) =>
+        /\b(?:body|barrel)\b/iu.test(part) ||
+        !/\b(?:cap|thread|clip|nib|feed|housing|converter|cartridge|section)\b/iu.test(
+          part,
+        ),
+    ),
   ].join(" ");
   const materials = matching(body, {
     titanium: /\btitanium\b|\bti\b/iu,
@@ -134,14 +150,17 @@ export function normalizeMatthewPage(input: {
       ) ?? [],
     ),
   ];
-  const residualTitle = title
-    .replace(
-      /\b(?:og[123]|shonk|fountain|pens?|titanium|ti|zirconium|zirc|copper|bronze|moku[ -]?me|peek|stainless|steel|satin|blast(?:ed)?|bead|anodi[sz]ed|flam(?:e|ed)|polish(?:ed)?|brush(?:ed)?|blue|light|dark|pink|purple|green|gold|groov(?:ed|es)|swirl|dimpl(?:e|ed|es)|bark|matthew|martin|makes)\b/giu,
-      " ",
+  const residualTitle = unmappedAppearanceText(title);
+  for (const part of descriptionParts) {
+    if (
+      !/\b(?:body|barrel|finish|texture|pattern|surface|finials?|grip|colou?r)\b/iu.test(
+        part,
+      ) ||
+      /\b(?:diameter|length|weight|width|dimension|mm|inches)\b/iu.test(part)
     )
-    .replace(/#?\d+(?:\.\d+)?|[^\p{L}\p{N}]+/gu, " ")
-    .replace(/\s+/gu, " ")
-    .trim();
+      continue;
+    if (unmappedAppearanceText(part)) unmappedTerms.push(part.trim());
+  }
   if (
     residualTitle &&
     !unmappedTerms.some((term) =>
@@ -249,6 +268,21 @@ function jsonNodes(value: unknown): Record<string, unknown>[] {
   if (Array.isArray(value)) return value.flatMap(jsonNodes);
   const node = object(value);
   return [node, ...(node["@graph"] ? jsonNodes(node["@graph"]) : [])];
+}
+
+/** Removes recognized appearance vocabulary and structural words, leaving terms for human review.
+ * @param value - Source title or an explicit body/appearance phrase.
+ * @returns Unsupported words without punctuation or serial/dimension digits.
+ */
+function unmappedAppearanceText(value: string): string {
+  return value
+    .replace(
+      /\b(?:og[123]|shonk|fountain|pens?|titanium|ti|zirconium|zirc|copper|bronze|moku[ -]?me|peek|stainless|steel|satin|blast(?:ed)?|bead|anodi[sz]ed|flam(?:e|ed)|polish(?:ed)?|brush(?:ed)?|blue|light|dark|pink|purple|green|gold|groov(?:ed|es)|swirl|dimpl(?:e|ed|es)|bark|matthew|martin|makes|body|barrel|finish|finishes|surface|pattern|texture|grip|colou?r|finials?|with|and|a|the)\b/giu,
+      " ",
+    )
+    .replace(/#?\d+(?:\.\d+)?|[^\p{L}\p{N}]+/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
 }
 
 /** Selects only known, source-supported vocabulary.

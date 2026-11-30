@@ -69,6 +69,53 @@ describe("Matthew Martin content normalization", () => {
     expect(item?.colors).toEqual(["bronze"]);
   });
 
+  it("uses unambiguous historical family content when the listing title omits the model", () => {
+    const input = {
+      html: page(
+        "#37 Bronze - Dimple Texture - Fountain",
+        "This is an OG1 fountain pen. Bronze body.",
+      ),
+      url: "http://www.mcmpens.com/theshop/og1-template-l3edw",
+      archived: true,
+    };
+    expect(normalizeMatthewPage(input)).toMatchObject({
+      family: "og1",
+      serialNumber: 37,
+      materials: ["bronze"],
+      patterns: ["dimple"],
+    });
+    expect(
+      normalizeMatthewPage({
+        ...input,
+        html: page("#37 Bronze - Fountain", "An OG1 or OG2 fountain pen."),
+      }),
+    ).toBeNull();
+    expect(
+      normalizeMatthewPage({
+        ...input,
+        html: page("#37 Bronze - Fountain", "A fountain pen."),
+      }),
+    ).toBeNull();
+  });
+
+  it("reports unsupported appearance phrases from descriptions without inventing options", () => {
+    const item = normalizeMatthewPage({
+      html: page(
+        "OG1 #354 Titanium Fountain",
+        "Smooth body / squared finials. Hammered surface. Blue anodized finish. Body diameter: 0.5 inches. Schmidt K5 converter.",
+      ),
+      url: "https://www.matthewmartinmakes.com/shop/p/og1-354",
+      archived: false,
+    });
+    expect(item?.unmappedTerms).toEqual([
+      "Smooth body / squared finials",
+      "Hammered surface",
+    ]);
+    expect(item?.patterns).toEqual([]);
+    expect(item?.colors).toEqual(["blue"]);
+    expect(item?.finishes).toEqual(["anodized"]);
+  });
+
   it("excludes ballpoints and click pens despite an OG1 URL", () => {
     for (const title of [
       "OG1 #26 Bronze / Copper — Ballpoint",
