@@ -32,6 +32,11 @@ import {
 } from "./catalog-form-pages";
 import { CatalogApprovalControls } from "./catalog-pages";
 import { collectionFixture, productFixture } from "./catalog-test-fixtures";
+import {
+  bockNibFixture,
+  fountainCatalogOptions,
+  fountainPenFixture,
+} from "./fountain-pen-test-fixtures";
 
 /** Stable navigation observer. */
 const navigate = vi.hoisted(() => vi.fn());
@@ -288,6 +293,30 @@ async function click(container: HTMLElement, name: string) {
 }
 
 /**
+ * Chooses a canonical option through its accessible combobox disclosure.
+ * @param container - Mounted editor or modal.
+ * @param label - Accessible combobox label.
+ * @param name - Exact canonical option name.
+ * @rejects When the picker or option is absent.
+ */
+async function chooseOption(
+  container: HTMLElement,
+  label: string,
+  name: string,
+) {
+  const trigger = [
+    ...container.querySelectorAll<HTMLButtonElement>("button"),
+  ].find((node) => node.getAttribute("aria-label") === label);
+  if (!trigger) throw new Error(`Missing picker: ${label}`);
+  await act(async () => trigger.click());
+  const option = [
+    ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+  ].find((node) => node.textContent === name);
+  if (!option) throw new Error(`Missing option: ${name}`);
+  await act(async () => option.click());
+}
+
+/**
  * Selects files while stubbing browser-only metadata reads for consumer tests.
  * @param container - Mounted workflow.
  * @param id - File input identifier.
@@ -339,6 +368,210 @@ describe("catalog mutation lifetimes", () => {
     container.remove();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("submits unknown capabilities and model-owned options, then clears C/C fit when removed", async () => {
+    vi.mocked(saveCatalogProduct).mockResolvedValue({
+      ok: true,
+      product: fountainPenFixture,
+    });
+    await act(async () =>
+      root.render(
+        <ProductEditor
+          initialProduct={fountainPenFixture}
+          options={fountainCatalogOptions}
+          productTypeSlug="fountain-pen"
+          onCreated={() => {}}
+        />,
+      ),
+    );
+    await click(container, "Save changes");
+    expect(vi.mocked(saveCatalogProduct).mock.calls.at(0)?.at(0)).toMatchObject(
+      {
+        data: {
+          fountainPen: {
+            postable: null,
+            ownerReplaceableNib: null,
+            hasClip: null,
+            hasInkWindow: null,
+            fillingMechanismIds: [1],
+            connectorFamilyId: 3,
+            cartridgeConverterLength: "short-and-long",
+            sectionOptions: [
+              {
+                id: 40,
+                name: "Spiral section",
+                mountId: 11,
+                defaultNibProductId: 1011,
+              },
+              {
+                id: 41,
+                name: "Bock section",
+                mountId: 10,
+                defaultNibProductId: null,
+              },
+            ],
+            finialOptions: [{ id: 50, name: "Rounded" }],
+          },
+        },
+      },
+    );
+    const remove = container.querySelector<HTMLButtonElement>(
+      '[aria-label="Remove Cartridge/converter"]',
+    );
+    if (!remove) throw new Error("Missing C/C removal action");
+    await act(async () => remove.click());
+    expect(
+      container.querySelector('[aria-label="Connector family"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[aria-label="Cartridge/converter length"]'),
+    ).toBeNull();
+    await click(container, "Save changes");
+    expect(vi.mocked(saveCatalogProduct).mock.calls.at(1)?.at(0)).toMatchObject(
+      {
+        data: {
+          fountainPen: {
+            fillingMechanismIds: [],
+            connectorFamilyId: null,
+            cartridgeConverterLength: null,
+          },
+        },
+      },
+    );
+  });
+
+  it("submits a material-specific nib with independent widths, mounts, defaults, and plating", async () => {
+    vi.mocked(saveCatalogProduct).mockResolvedValue({
+      ok: true,
+      product: bockNibFixture,
+    });
+    await act(async () =>
+      root.render(
+        <ProductEditor
+          initialProduct={bockNibFixture}
+          options={fountainCatalogOptions}
+          productTypeSlug="nib"
+          onCreated={() => {}}
+        />,
+      ),
+    );
+    await click(container, "Save changes");
+    const submitted = vi.mocked(saveCatalogProduct).mock.calls.at(0)?.at(0);
+    expect(submitted).toMatchObject({
+      data: {
+        nib: {
+          manufacturerSizeCode: "250",
+          form: "standard",
+          widthIds: [20, 21],
+          mountIds: [10],
+          defaultFeedMaterial: "plastic",
+          defaultHousingMaterial: "plastic",
+          platingStyles: ["unplated", "full", "two-tone"],
+          platingMetalIds: [30],
+        },
+        materialAssignments: [
+          {
+            materials: [{ materialId: 1001, materialSpecificId: null }],
+            weight: { unit: "g", value: "" },
+          },
+        ],
+        fountainPen: undefined,
+      },
+    });
+  });
+
+  it("creates a fountain pen with unknown facts instead of treating missing answers as false", async () => {
+    vi.mocked(saveCatalogProduct).mockResolvedValue({
+      ok: true,
+      product: fountainPenFixture,
+    });
+    await act(async () =>
+      root.render(
+        <ProductEditor
+          options={fountainCatalogOptions}
+          productTypeSlug="fountain-pen"
+          onCreated={() => {}}
+        />,
+      ),
+    );
+    await act(async () => edit(input(container, "Name"), "OG1"));
+    await chooseOption(container, "Maker", "Maker");
+    await click(container, "Add material option");
+    const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
+    if (!dialog) throw new Error("Missing material dialog");
+    await chooseOption(dialog, "Material 1", "Titanium");
+    await click(dialog, "Save");
+    await click(container, "Create fountain pen");
+    expect(vi.mocked(saveCatalogProduct).mock.calls.at(0)?.at(0)).toMatchObject(
+      {
+        data: {
+          productId: null,
+          productTypeSlug: "fountain-pen",
+          name: "OG1",
+          makerId: 1,
+          fountainPen: {
+            postable: null,
+            ownerReplaceableNib: null,
+            hasClip: null,
+            hasInkWindow: null,
+            fillingMechanismIds: [],
+            connectorFamilyId: null,
+            cartridgeConverterLength: null,
+            sectionOptions: [],
+            finialOptions: [],
+          },
+        },
+      },
+    );
+  });
+
+  it("creates a nib through the shared material dialog with Plastic defaults and unplated appearance", async () => {
+    vi.mocked(saveCatalogProduct).mockResolvedValue({
+      ok: true,
+      product: bockNibFixture,
+    });
+    await act(async () =>
+      root.render(
+        <ProductEditor
+          options={fountainCatalogOptions}
+          productTypeSlug="nib"
+          onCreated={() => {}}
+        />,
+      ),
+    );
+    await act(async () => edit(input(container, "Name"), "Bock 250 Titanium"));
+    await act(async () =>
+      edit(input(container, "Manufacturer size code"), "250"),
+    );
+    await chooseOption(container, "Maker", "Maker");
+    await click(container, "Add material option");
+    const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
+    if (!dialog) throw new Error("Missing material dialog");
+    await chooseOption(dialog, "Material 1", "Titanium");
+    await click(dialog, "Save");
+    await click(container, "Create nib");
+    expect(vi.mocked(saveCatalogProduct).mock.calls.at(0)?.at(0)).toMatchObject(
+      {
+        data: {
+          productId: null,
+          productTypeSlug: "nib",
+          name: "Bock 250 Titanium",
+          makerId: 1,
+          materialAssignments: [
+            { materials: [{ materialId: 1001, materialSpecificId: null }] },
+          ],
+          nib: {
+            manufacturerSizeCode: "250",
+            form: "standard",
+            defaultFeedMaterial: "plastic",
+            defaultHousingMaterial: "plastic",
+            platingStyles: ["unplated"],
+            platingMetalIds: [],
+          },
+        },
+      },
+    );
   });
 
   it("saves complete alias badges only with the product", async () => {

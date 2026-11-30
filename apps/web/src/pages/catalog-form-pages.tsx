@@ -40,6 +40,7 @@ import {
   sliderMagnetLayoutDetails,
   sliderMagnetLayouts,
 } from "@package/services/constants";
+import { fountainPenSchema, nibSchema } from "@package/services/fountain-pens";
 import type { TranslationKey } from "@pocket-trash/localizations";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
@@ -163,6 +164,11 @@ import {
   validateImages,
 } from "@/lib/upload-sessions";
 import { useLocale } from "@/providers/locale-provider";
+import {
+  FountainPenModelFields,
+  NibModelFields,
+  NibPlatingFields,
+} from "./fountain-pen-model-fields";
 
 /**
  * Renders the product create or edit page.
@@ -951,6 +957,8 @@ type MaterialAssignmentsEditorProps = {
   options: CatalogOptions;
   /** Whether the product type accepts only one assignment. */
   singleAssignment: boolean;
+  /** Whether each option must contain one base material. */
+  singleMaterial?: boolean;
   /** Localized catalog message formatter. */
   t: ReturnType<typeof useCatalogCopy>;
   /** Current product material combinations. */
@@ -995,6 +1003,7 @@ export function MaterialAssignmentsEditor({
   onOptionsChange,
   options,
   singleAssignment,
+  singleMaterial = false,
   t,
   value,
 }: MaterialAssignmentsEditorProps) {
@@ -1155,7 +1164,13 @@ export function MaterialAssignmentsEditor({
   const body = (
     <div className="grid min-h-0 gap-4 overflow-y-auto p-6">
       <p className="text-sm text-muted-foreground" id={helpId}>
-        {t("web.catalog.materialOptions.help")}
+        {t(
+          singleMaterial
+            ? singleAssignment
+              ? "web.nib.baseMaterialHelp"
+              : "web.fountainPen.appearanceHelp"
+            : "web.catalog.materialOptions.help",
+        )}
       </p>
       {draft.materials.map((selection, index) => {
         const specifics = (options.materialSpecifics ?? []).filter(
@@ -1269,6 +1284,7 @@ export function MaterialAssignmentsEditor({
         );
       })}
       <Button
+        disabled={singleMaterial && draft.materials.length >= 1}
         className="h-auto min-h-9 whitespace-normal"
         onClick={() =>
           draftForm.setFieldValue("assignment.materials", (current) => [
@@ -1322,7 +1338,13 @@ export function MaterialAssignmentsEditor({
     <TooltipProvider>
       <div className="grid min-w-0 gap-2">
         <p className="text-xs text-muted-foreground">
-          {t("web.catalog.materialOptions.help")}
+          {t(
+            singleMaterial
+              ? singleAssignment
+                ? "web.nib.baseMaterialHelp"
+                : "web.fountainPen.appearanceHelp"
+              : "web.catalog.materialOptions.help",
+          )}
         </p>
         {value.map((assignment, index) => (
           <div className="flex min-w-0 items-center gap-2" key={index}>
@@ -1697,7 +1719,20 @@ export function ProductEditor({
       if (partDialog.current === node) partDialog.current = null;
     };
   }, []);
+  const isFountainModel =
+    productTypeSlug === "fountain-pen" || productTypeSlug === "nib";
   const defaultValues: ProductEditorValue = {
+    fountainPen:
+      productTypeSlug === "fountain-pen"
+        ? fountainPenSchema.parse(initialProduct?.fountainPen ?? {})
+        : undefined,
+    nib:
+      productTypeSlug === "nib"
+        ? (initialProduct?.nib ?? {
+            ...nibSchema.parse({ manufacturerSizeCode: "new" }),
+            manufacturerSizeCode: "",
+          })
+        : undefined,
     interchangeableParts:
       productTypeSlug === "pen"
         ? (initialProduct?.interchangeableParts ?? {
@@ -1948,6 +1983,7 @@ export function ProductEditor({
               <Field label={t("web.catalog.field.slug")}>
                 <Input
                   aria-label={t("web.catalog.field.slug")}
+                  disabled
                   readOnly
                   value={productSlugPreview(name)}
                 />
@@ -1955,7 +1991,7 @@ export function ProductEditor({
             )}
           </form.Subscribe>
         ) : null}
-        {!quickCreate ? (
+        {!quickCreate && !isFountainModel ? (
           <form.Field name="aliases">
             {(field) => (
               <ProductAliasesEditor
@@ -1999,7 +2035,7 @@ export function ProductEditor({
             );
           }}
         </form.Field>
-        {!quickCreate ? (
+        {!quickCreate && !isFountainModel ? (
           <form.Subscribe selector={(state) => state.values.makerId}>
             {(makerId) =>
               makerId > 0 ? (
@@ -2403,7 +2439,101 @@ export function ProductEditor({
             )}
           </form.Field>
         ) : null}
-        {productTypeSlug !== "refill" ? (
+        {productTypeSlug === "fountain-pen" ? (
+          <form.Field name="fountainPen">
+            {(field) =>
+              field.state.value ? (
+                <>
+                  <FountainPenModelFields
+                    options={options}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                  <FieldError
+                    error={serverErrors.fountainPen?.errors[0]}
+                    t={t}
+                  />
+                </>
+              ) : null
+            }
+          </form.Field>
+        ) : null}
+        {productTypeSlug === "nib" ? (
+          <form.Field name="nib">
+            {(field) =>
+              field.state.value ? (
+                <>
+                  <NibModelFields
+                    options={options}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                  <FieldError error={serverErrors.nib?.errors[0]} t={t} />
+                </>
+              ) : null
+            }
+          </form.Field>
+        ) : null}
+        {isFountainModel ? (
+          <fieldset className="grid min-w-0 gap-4 border border-border p-4">
+            <legend className="px-1 text-sm font-medium">
+              {t("web.slider.appearance.label")}
+            </legend>
+            <form.Field name="materialAssignments">
+              {(field) => (
+                <Field label={t("web.catalog.field.materials")}>
+                  <MaterialAssignmentsEditor
+                    onChange={field.handleChange}
+                    onOptionsChange={receiveOptions}
+                    options={options}
+                    singleAssignment={productTypeSlug === "nib"}
+                    singleMaterial
+                    t={t}
+                    value={field.state.value}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {t(
+                      productTypeSlug === "nib"
+                        ? "web.nib.baseMaterialHelp"
+                        : "web.fountainPen.appearanceHelp",
+                    )}
+                  </p>
+                  <FieldError
+                    error={serverErrors.materialAssignments?.errors[0]}
+                    t={t}
+                  />
+                </Field>
+              )}
+            </form.Field>
+            <form.Field name="finishOptions">
+              {(field) => (
+                <FinishOptionsEditor
+                  onChange={field.handleChange}
+                  onOptionsChange={receiveOptions}
+                  options={options}
+                  embedded
+                  t={t}
+                  value={field.state.value}
+                />
+              )}
+            </form.Field>
+            <FieldError error={serverErrors.finishOptions?.errors[0]} t={t} />
+            {productTypeSlug === "nib" ? (
+              <form.Field name="nib">
+                {(field) =>
+                  field.state.value ? (
+                    <NibPlatingFields
+                      options={options}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                    />
+                  ) : null
+                }
+              </form.Field>
+            ) : null}
+          </fieldset>
+        ) : null}
+        {productTypeSlug !== "refill" && !isFountainModel ? (
           <form.Field name="materialAssignments">
             {(field) => (
               <Field label={t("web.catalog.field.materials")}>
@@ -2505,7 +2635,9 @@ export function ProductEditor({
           </form.Field>
         ) : null}
 
-        {productTypeSlug !== "slider-insert" && productTypeSlug !== "refill" ? (
+        {productTypeSlug !== "slider-insert" &&
+        productTypeSlug !== "refill" &&
+        !isFountainModel ? (
           <>
             <form.Field mode="array" name="finishOptions">
               {(field) => (
@@ -3232,7 +3364,11 @@ export function ProductEditor({
               type="submit"
             >
               {initialProduct
-                ? t("action.save")
+                ? t(
+                    isFountainModel
+                      ? "web.resources.action.saveChanges"
+                      : "action.save",
+                  )
                 : catalogProductCreateLabel(t, productTypeSlug)}
             </Button>
           )}
@@ -3494,6 +3630,7 @@ export function FinishOptionsEditor({
   onOptionsChange,
   options,
   singleOption = false,
+  embedded = false,
   t,
   value,
 }: {
@@ -3513,6 +3650,8 @@ export function FinishOptionsEditor({
   options: CatalogOptions;
   /** Whether the editor contains exactly one option. */
   singleOption?: boolean;
+  /** Whether the surrounding form already names Appearance. */
+  embedded?: boolean;
   /** Localized catalog message formatter. */
   t: ReturnType<typeof useCatalogCopy>;
   /** Current ordered finish options. */
@@ -3548,9 +3687,11 @@ export function FinishOptionsEditor({
 
   return (
     <fieldset className="grid min-w-0 grid-cols-1 gap-4 rounded-lg border border-border p-4">
-      <legend className="px-1 text-sm font-medium">
-        {t("web.slider.appearance.label")}
-      </legend>
+      {embedded ? null : (
+        <legend className="px-1 text-sm font-medium">
+          {t("web.slider.appearance.label")}
+        </legend>
+      )}
       {value.map((option, index) => {
         const effectOptions = options.colorEffects.map((effect) => ({
           ...effect,

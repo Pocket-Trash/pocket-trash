@@ -8,7 +8,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ProductCard } from "@/components/product-card";
 import { emptyCatalogFilters } from "@/lib/catalog-filters";
-
 import {
   CollectionItemDetailPage,
   CollectionPage,
@@ -22,6 +21,11 @@ import {
   PublicCollectionsPage,
   UserCollectionsPage,
 } from "./catalog-pages";
+import {
+  bockNibFixture,
+  fountainCatalogOptions,
+  fountainPenFixture,
+} from "./fountain-pen-test-fixtures";
 
 describe("HomePage", () => {
   it("renders Products, Collections, Makers, Materials, and Resources in order", () => {
@@ -1800,3 +1804,44 @@ vi.mock("@clerk/tanstack-react-start", () => ({
    * @returns Current account context. */
   useAuth: () => ({ userId: "user_test" }),
 }));
+
+describe("fountain-pen and nib public model details", () => {
+  it("explains explicit section compatibility and unknown capabilities", () => {
+    const html = renderToStaticMarkup(
+      <ProductDetailPage
+        product={fountainPenFixture}
+        fountainPenOptions={fountainCatalogOptions.fountainPenOptions}
+        nibModels={fountainCatalogOptions.relationshipProducts}
+      />,
+    );
+    expect(html).toContain(
+      "Compatibility depends on the mounting interface, not the size numeral alone.",
+    );
+    expect(html).toMatch(/Postable<\/dt><dd>Unknown<\/dd>/);
+    expect(html).toMatch(/Owner-replaceable nib<\/dt><dd>Unknown<\/dd>/);
+    expect(html).toContain("Grip Section options");
+    expect(html).toContain("JoWo #6 housing");
+    expect(html).toContain("Bock 250 housing");
+    expect(html).toContain("No included nib");
+    expect(html).toContain('href="/products/nib/bock-250-titanium"');
+    expect(html).toContain("International");
+    expect(html).toContain("Short and long");
+  });
+});
+
+it("shows nib base material, maker code and explicit mounting independently of plating", () => {
+  const html = renderToStaticMarkup(
+    <ProductDetailPage
+      product={bockNibFixture}
+      fountainPenOptions={fountainCatalogOptions.fountainPenOptions}
+    />,
+  );
+  expect(html).toContain("250");
+  expect(html).toContain("Bock 250 housing");
+  expect(html).toContain("Rhodium");
+  expect(html).toContain("Two-tone");
+  expect(html).toContain(
+    "The base material defines this nib model. Plating is recorded separately.",
+  );
+  expect(html).not.toContain("JoWo #6 housing");
+});

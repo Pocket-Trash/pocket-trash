@@ -1889,6 +1889,10 @@ export const getCatalogProductDetail = createServerFn({ method: "GET" })
        * Visible collection items containing the product.
        */
       collectionItems: PublicUserCollectionItem[];
+      /** Canonical fountain-pen reference labels for read-only subtype details. */
+      fountainPenOptions?: CatalogOptions["fountainPenOptions"];
+      /** Visible nib model identities for explicit compatibility links. */
+      nibModels?: Array<Pick<CatalogProduct, "id" | "name" | "slug">>;
       /**
        * Requested catalog product.
        */
@@ -1902,16 +1906,40 @@ export const getCatalogProductDetail = createServerFn({ method: "GET" })
         viewer,
       );
       if (!product) return null;
-      const [signedProduct, collectionItems] = await Promise.all([
-        signPublicCatalogProducts([product]),
-        s.db.collections.listProductItems(product.id, viewer),
+      const referencedNibIds = new Set([
+        ...(product.fountainPen?.compatibleNibProductIds ?? []),
+        ...(product.fountainPen?.defaultNibProductId
+          ? [product.fountainPen.defaultNibProductId]
+          : []),
+        ...(product.fountainPen?.sectionOptions.flatMap((section) => [
+          ...section.compatibleNibProductIds,
+          ...(section.defaultNibProductId ? [section.defaultNibProductId] : []),
+        ]) ?? []),
       ]);
+      const isFountainModel =
+        product.productTypeSlug === "fountain-pen" ||
+        product.productTypeSlug === "nib";
+      const [signedProduct, collectionItems, fountainPenOptions, nibProducts] =
+        await Promise.all([
+          signPublicCatalogProducts([product]),
+          s.db.collections.listProductItems(product.id, viewer),
+          isFountainModel ? s.db.catalog.listFountainPenOptions() : undefined,
+          referencedNibIds.size ? s.db.catalog.listProducts("nib", viewer) : [],
+        ]);
       if (!signedProduct[0]) return null;
       return {
         collectionItems: await Promise.all(
           collectionItems.map(signPublicCollectionItem),
         ),
         product: signedProduct[0],
+        fountainPenOptions,
+        nibModels: nibProducts
+          .filter(({ id }) => referencedNibIds.has(id))
+          .map(({ id, name, slug }) => ({
+            id,
+            name,
+            slug,
+          })),
       };
     },
   );
