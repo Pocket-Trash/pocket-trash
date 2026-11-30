@@ -86,6 +86,8 @@ export function catalogProductCreateLabel(
   t: ReturnType<typeof useCatalogCopy>,
   slug?: string,
 ) {
+  if (slug === "fountain-pen") return t("web.fountainPen.create");
+  if (slug === "nib") return t("web.nib.create");
   const key = `web.catalog.addProductType.${slug}`;
   return translationKeySet.has(key) ? t(key) : t("web.action.addProduct");
 }
