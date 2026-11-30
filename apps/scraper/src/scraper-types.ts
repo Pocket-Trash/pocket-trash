@@ -2,12 +2,14 @@ import type {
   AutmogPenNormalizedData,
   GrimsmoVariationImageRecord,
 } from "@package/database";
+import type { MatthewItem } from "./matthew-martin/schema.js";
 
 /**
  * Stable source identifiers used by commands, queues, and persisted runs.
  */
 export const scraperSources = {
   autmog: "autmog",
+  matthewMartin: "matthew-martin",
   grimsmoFjell: "grimsmo-fjell",
   grimsmoNorseman: "grimsmo-norseman",
   grimsmoRask: "grimsmo-rask",
@@ -47,6 +49,14 @@ export const scraperQueueNames = {
  * Discriminated payload processed by the scraper item queue.
  */
 export type ScraperItemJob =
+  | {
+      /** Content-verified fountain observation, independent of catalog family identity. */
+      item: MatthewItem;
+      /** Reviewed Matthew Martin source discriminator. */
+      source: typeof scraperSources.matthewMartin;
+      /** Append-only family synchronization discriminator. */
+      type: "matthew.fountainPen";
+    }
   | {
       /** Bounded canonical catalog snapshot observed across the Saga feed. */
       snapshot: SagaCatalogSnapshot;
@@ -144,6 +154,22 @@ export type ScraperItemJob =
  * Discriminated payload processed by the scraper image queue.
  */
 export type ScraperImageJob =
+  | {
+      /** Preserved canonical source listing. */
+      listingId: number;
+      /** Unnumbered family product. */
+      productId: number;
+      /** Stable source photo identity. */
+      sourceImageId: string;
+      /** Reviewed public media URL. */
+      sourceUrl: string;
+      /** Original listing display order, independent of the authored product cover. */
+      position: number;
+      /** Matthew Martin source discriminator. */
+      source: typeof scraperSources.matthewMartin;
+      /** Append-only family image upload discriminator. */
+      type: "matthew.image.upload";
+    }
   | {
       /** Canonical source-listing identifier. */
       listingId: number;

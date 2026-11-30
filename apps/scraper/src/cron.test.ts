@@ -78,10 +78,16 @@ describe("Railway scraper cron", () => {
         now: new Date("2026-07-13T02:00:00.000Z"),
       }),
     ).resolves.toBeUndefined();
-    expect(runSourceProducerJob).toHaveBeenCalledTimes(4);
+    expect(runSourceProducerJob).toHaveBeenCalledTimes(5);
     expect(
       vi.mocked(runSourceProducerJob).mock.calls.map(([input]) => input.source),
-    ).toEqual(["autmog", "grimsmo-fjell", "grimsmo-norseman", "grimsmo-rask"]);
+    ).toEqual([
+      "autmog",
+      "matthew-martin",
+      "grimsmo-fjell",
+      "grimsmo-norseman",
+      "grimsmo-rask",
+    ]);
     expect(runQueueProcessorJob).toHaveBeenCalledOnce();
   });
 
@@ -124,6 +130,7 @@ describe("Railway scraper cron", () => {
   it("runs Saga at its independent weekly slot", async () => {
     expect(scraperSchedules).toEqual({
       autmog: "0 2 * * 1",
+      "matthew-martin": "0 2 * * *",
       "grimsmo-fjell": "0 * * * *",
       "grimsmo-norseman": "0 * * * *",
       "grimsmo-rask": "0 * * * *",
@@ -142,6 +149,7 @@ describe("Railway scraper cron", () => {
     expect(
       vi.mocked(runSourceProducerJob).mock.calls.map(([input]) => input.source),
     ).toEqual([
+      "matthew-martin",
       "grimsmo-fjell",
       "grimsmo-norseman",
       "grimsmo-rask",
@@ -163,22 +171,46 @@ describe("Railway scraper cron", () => {
 
     expect(
       vi.mocked(runSourceProducerJob).mock.calls.map(([input]) => input.source),
-    ).toEqual(["autmog", "grimsmo-fjell", "grimsmo-norseman", "grimsmo-rask"]);
+    ).toEqual([
+      "autmog",
+      "matthew-martin",
+      "grimsmo-fjell",
+      "grimsmo-norseman",
+      "grimsmo-rask",
+    ]);
   });
 
   it.each([
     ["2026-07-13T01:59:59.999Z", []],
     [
       "2026-07-13T02:00:00.000Z",
-      ["autmog", "grimsmo-fjell", "grimsmo-norseman", "grimsmo-rask"],
+      [
+        "autmog",
+        "matthew-martin",
+        "grimsmo-fjell",
+        "grimsmo-norseman",
+        "grimsmo-rask",
+      ],
     ],
     [
       "2026-07-12T22:00:00.000-04:00",
-      ["autmog", "grimsmo-fjell", "grimsmo-norseman", "grimsmo-rask"],
+      [
+        "autmog",
+        "matthew-martin",
+        "grimsmo-fjell",
+        "grimsmo-norseman",
+        "grimsmo-rask",
+      ],
     ],
     [
       "2026-07-13T02:04:59.999Z",
-      ["autmog", "grimsmo-fjell", "grimsmo-norseman", "grimsmo-rask"],
+      [
+        "autmog",
+        "matthew-martin",
+        "grimsmo-fjell",
+        "grimsmo-norseman",
+        "grimsmo-rask",
+      ],
     ],
     ["2026-07-13T02:05:00.000Z", []],
   ])("dispatches the UTC slot at %s", async (time, sources) => {
@@ -257,7 +289,7 @@ describe("Railway scraper cron", () => {
         logger: createNoopLogger(),
         now,
       });
-      expect(runSourceProducerJob).toHaveBeenCalledTimes(4);
+      expect(runSourceProducerJob).toHaveBeenCalledTimes(5);
       expect(context.redis.set).toHaveBeenCalledWith(
         "scraper:cron:last-attempted-slot:grimsmo-saga",
         "2026-07-16T02:00:00.000Z",
@@ -280,7 +312,7 @@ describe("Railway scraper cron", () => {
       });
       await logger.flush();
       expect(runSourceProducerJob).not.toHaveBeenCalled();
-      expect(context.redis.set).toHaveBeenCalledTimes(5);
+      expect(context.redis.set).toHaveBeenCalledTimes(6);
       expect(
         events.filter(
           (event) => event.message === loggerMessages.scraper.cron.taskStarted,
@@ -290,7 +322,7 @@ describe("Railway scraper cron", () => {
         events.find(
           (event) => event.message === loggerMessages.scraper.cron.completed,
         )?.attributes,
-      ).toMatchObject({ skippedSources: 5 });
+      ).toMatchObject({ skippedSources: 6 });
     },
   );
 
@@ -305,7 +337,7 @@ describe("Railway scraper cron", () => {
         logger: createNoopLogger(),
         now: new Date("2026-07-16T12:55:00.000Z"),
       });
-      expect(runSourceProducerJob).toHaveBeenCalledTimes(5);
+      expect(runSourceProducerJob).toHaveBeenCalledTimes(6);
       expect(context.redis.set).toHaveBeenCalledWith(
         "scraper:cron:last-attempted-slot:autmog",
         "2026-07-13T02:00:00.000Z",
@@ -339,7 +371,7 @@ describe("Railway scraper cron", () => {
         }),
       ).resolves.toBeUndefined();
     }
-    expect(runSourceProducerJob).toHaveBeenCalledTimes(4);
+    expect(runSourceProducerJob).toHaveBeenCalledTimes(5);
     expect(runQueueProcessorJob).toHaveBeenCalledTimes(2);
     vi.mocked(runSourceProducerJob).mockResolvedValue(undefined);
     await runRailwayCronJob({
@@ -348,7 +380,7 @@ describe("Railway scraper cron", () => {
       logger: createNoopLogger(),
       now: new Date("2026-07-13T03:00:00.000Z"),
     });
-    expect(runSourceProducerJob).toHaveBeenCalledTimes(7);
+    expect(runSourceProducerJob).toHaveBeenCalledTimes(8);
   });
 
   it.each(["get", "set"] as const)(
