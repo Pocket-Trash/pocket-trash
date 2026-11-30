@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { createRedisConnection } from "../queue/redis.js";
-import { matthewItemSchema } from "./schema.js";
+import { matthewItemSchema } from "./source-observation.js";
 
 /** Candidate discovery evidence is distinct from HTTP/content verification. */
 export const matthewCandidateSchema = z.object({

@@ -1,8 +1,8 @@
 import { htmlToMarkdown } from "@package/markdown";
 import { hashObject } from "../lib/hash.js";
 import { htmlToText } from "../lib/text.js";
-import { type MatthewItem, matthewItemSchema } from "./schema.js";
 import { isMatthewSoft404 } from "./source.js";
+import { type MatthewItem, matthewItemSchema } from "./source-observation.js";
 import { isMatthewImageUrl } from "./urls.js";
 
 /** Extracts public product data without evaluating storefront JavaScript.

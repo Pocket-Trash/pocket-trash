@@ -3,7 +3,7 @@ import { and, desc, eq } from "drizzle-orm";
 import {
   type MatthewItem,
   matthewItemSchema,
-} from "../matthew-martin/schema.js";
+} from "../matthew-martin/source-observation.js";
 
 /** Transaction boundary used to atomically append one family's observations. */
 type CatalogTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];

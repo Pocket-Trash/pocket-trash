@@ -2,7 +2,7 @@ import type {
   AutmogPenNormalizedData,
   GrimsmoVariationImageRecord,
 } from "@package/database";
-import type { MatthewItem } from "./matthew-martin/schema.js";
+import type { MatthewItem } from "./matthew-martin/source-observation.js";
 
 /**
  * Stable source identifiers used by commands, queues, and persisted runs.

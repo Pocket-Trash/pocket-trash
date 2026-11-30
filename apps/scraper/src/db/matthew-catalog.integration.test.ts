@@ -9,7 +9,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { describe, expect, it, vi } from "vitest";
 import { normalizeMatthewPage } from "../matthew-martin/normalize.js";
-import type { MatthewItem } from "../matthew-martin/schema.js";
+import type { MatthewItem } from "../matthew-martin/source-observation.js";
 import { runQueueProcessor } from "../queue/processor.js";
 import { createScraperQueues } from "../queue/queues.js";
 import { syncCanonicalCatalogImage } from "./catalog-images.js";

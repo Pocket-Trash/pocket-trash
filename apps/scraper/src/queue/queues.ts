@@ -6,7 +6,7 @@ import {
   type QueueEnqueueInput,
 } from "@package/queue";
 import { z } from "zod";
-import { matthewItemSchema } from "../matthew-martin/schema.js";
+import { matthewItemSchema } from "../matthew-martin/source-observation.js";
 import { isMatthewImageUrl } from "../matthew-martin/urls.js";
 import {
   type ScraperImageJob,
