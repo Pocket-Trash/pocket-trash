@@ -84,7 +84,7 @@ test("provides the locked deployment executables", async () => {
   const commands = [
     ["skills", "1.7.4"],
     ["railway", "5.71.0"],
-    ["vercel", "59.26.0"],
+    ["vercel", "68.0.0"],
   ];
 
   for (const [command, version] of commands) {
