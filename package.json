@@ -8,7 +8,6 @@
     "node": ">=24.21.0 <25"
   },
   "scripts": {
-    "agent-skills:update": "pnpm exec skills add pocket-trash/skills --skill '*' --agent codex claude-code -y",
     "build": "pnpm security:audit && turbo run build",
     "build:ci": "pnpm security:audit && turbo run build:ci",
     "bunny:audit": "tsx packages/infisical-runner/src/cli.ts bunny audit -- node scripts/audit-bunny-services.mjs",
@@ -76,7 +75,6 @@
     "eslint": "10.13.0",
     "eslint-plugin-jsdoc": "65.4.2",
     "railway": "3.16.0",
-    "skills": "1.7.4",
     "tsx": "latest",
     "turbo": "2.11.10",
     "typescript": "npm:@typescript/typescript6@6.0.2",

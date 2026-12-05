@@ -86,9 +86,6 @@ importers:
       railway:
         specifier: 3.16.0
         version: 3.16.0
-      skills:
-        specifier: 1.7.4
-        version: 1.7.4
       tsx:
         specifier: latest
         version: 4.23.15
@@ -6879,11 +6876,6 @@ packages:
 
   sisteransi@1.0.5:
     resolution: {integrity: sha512-bLGGlR1QxBcynn2d5YmDX4MGjlZvy2MRBDRNHLJ8VI6l6+9FUiyTFNJ0IveOSP0bcXgVDPRcfGqA0pjaqUpfVg==}
-
-  skills@1.7.4:
-    resolution: {integrity: sha512-lHZJksE8UImNAr+LL6unqq7jERjdFw5EJasm17srycwL7rXHGdCmgu1L1ttLxUO9i3rdH+QQig+px0icHqLmRw==}
-    engines: {node: '>=22.20.0'}
-    hasBin: true
 
   smol-toml@1.9.0:
     resolution: {integrity: sha512-hpd+HLON7HdZXqYchMM/+LaTTbdK0AU3NngIJ4KVyWbY9bfQqdL9cD+4yf6dUoU2Ap4VsU0JkQi6FxAI1B2mXQ==}
@@ -14129,11 +14121,6 @@ snapshots:
       totalist: 3.0.1
 
   sisteransi@1.0.5: {}
-
-  skills@1.7.4:
-    dependencies:
-      tar: 7.5.22
-      yaml: 2.9.1
 
   smol-toml@1.9.0: {}
 

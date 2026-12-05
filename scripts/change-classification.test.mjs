@@ -1205,7 +1205,7 @@ test("root build and lint policy select safe checks without mutation isolation",
     ]),
   );
   assert.deepEqual(
-    classifyChanges(["biome.json", "skills-lock.json"]),
+    classifyChanges(["biome.json", "commitlint.config.cjs"]),
     expected(["validation"]),
   );
   const lock = readFileSync(

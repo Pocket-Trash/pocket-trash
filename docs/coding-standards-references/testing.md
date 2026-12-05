@@ -10,7 +10,7 @@
 
 - After implementing features or code changes, run focused checks while iterating.
   Before the final push:
-  - Use `$pocket-trash logger` as a separate AI-only audit of logger usage,
+  - Use `$pt:logger` as a separate AI-only audit of logger usage,
     centralized logger messages/values, and forbidden `console.*` calls.
   - Create the required Changeset and commit every generated artifact so the
     worktree is clean.
