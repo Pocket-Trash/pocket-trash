@@ -6,9 +6,16 @@ Monorepo for the pocket-trash.app apps and shared packages.
 
 ### Prerequisites
 
-- Node.js 24.21.0 or newer within Node 24
+- Node.js 24.21.0 or newer within Node 24 to start pnpm
 - Corepack, enabled with `corepack enable`
-- pnpm 10.33.2, provided by the repo `packageManager` setting
+- pnpm 11.27.1, provided by the repo `packageManager` setting
+
+pnpm runs every install and script on Node 24.21.0, whatever Node version is
+active. `devEngines.runtime` in `package.json` pins it, and pnpm downloads it
+into `node_modules/.bin` with integrity hashes from `pnpm-lock.yaml`. Run Node
+through `pnpm exec node` to get the pinned version. To change it, update
+`devEngines.runtime`, `engines.node`, and the `setup-dependencies` action
+together; `pnpm test:workflows` fails if they drift apart.
 - Infisical CLI access to the `Pocket Trash` project (`pocket-trash` slug)
 
 ### Install and configure Infisical
