@@ -125,6 +125,7 @@ export const commandSecrets = {
     },
   },
   scraper: {
+    backfill: scraperCommandSecretConfig,
     "cron:run": scraperCommandSecretConfig,
     dev: scraperCommandSecretConfig,
     "process:dead-letter": scraperCommandSecretConfig,
