@@ -149,7 +149,7 @@ pnpm db:resolve-conflicts
 ```
 
 The command prints instructions for Codex to use the shared
-`$pocket-trash db-migration-conflicts` workflow. That workflow preserves
+`$pt:db-migration-conflicts` workflow. That workflow preserves
 schema intent and hand-written SQL, retains compatible sibling migrations, and
 regenerates only confirmed unapplied conflicts before consistency and replay checks.
 
