@@ -15,6 +15,11 @@ import {
   ProductFormPage,
 } from "./catalog-form-pages";
 import { collectionFixture, productFixture } from "./catalog-test-fixtures";
+import {
+  bockNibFixture,
+  fountainCatalogOptions,
+  fountainPenFixture,
+} from "./fountain-pen-test-fixtures";
 
 vi.mock("@/hooks/use-pen-settings", () => ({
   /**
@@ -1245,4 +1250,43 @@ describe("product alias placement", () => {
       "Other names for this product that help people find it in search.",
     );
   });
+});
+
+describe("fountain-pen and nib model forms", () => {
+  it.each([fountainPenFixture, bockNibFixture])(
+    "keeps $productTypeSlug create and edit actions distinct",
+    (product) => {
+      const create = renderToStaticMarkup(
+        <ProductEditor
+          options={fountainCatalogOptions}
+          productTypeSlug={product.productTypeSlug}
+        />,
+      );
+      const edit = renderToStaticMarkup(
+        <ProductEditor
+          options={fountainCatalogOptions}
+          productTypeSlug={product.productTypeSlug}
+          initialProduct={product}
+        />,
+      );
+      expect(create).toContain(
+        product.productTypeSlug === "nib"
+          ? ">Create nib</button>"
+          : ">Create fountain pen</button>",
+      );
+      expect(edit).toContain(">Save changes</button>");
+      for (const html of [create, edit]) {
+        expect(html).toMatch(
+          /<input(?=[^>]*aria-label="Slug")(?=[^>]*disabled="")[^>]*>/,
+        );
+        expect(html).toContain("lg:grid-cols-2");
+        expect(html).toContain("5,000 characters");
+        expect(html).toContain('id="product-images"');
+        expect(html).toContain("Add material option");
+        expect(html).toContain("Add finish option");
+        expect(html).not.toContain("Alternative product name");
+        expect(html).not.toContain("<select");
+      }
+    },
+  );
 });

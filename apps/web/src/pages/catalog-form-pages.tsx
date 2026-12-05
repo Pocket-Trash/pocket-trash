@@ -40,6 +40,12 @@ import {
   sliderMagnetLayoutDetails,
   sliderMagnetLayouts,
 } from "@package/services/constants";
+import {
+  fountainPenItemSchema,
+  fountainPenSchema,
+  nibItemSchema,
+  nibSchema,
+} from "@package/services/fountain-pens";
 import type { TranslationKey } from "@pocket-trash/localizations";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
@@ -126,6 +132,7 @@ import {
   deleteUserCollection,
   type EditableCatalogProductType,
   finishOptionSchema,
+  getCollectionAddContext,
   materialCombinationSignature,
   type ProductFormInput,
   type ProductFormValue,
@@ -163,6 +170,31 @@ import {
   validateImages,
 } from "@/lib/upload-sessions";
 import { useLocale } from "@/providers/locale-provider";
+import {
+  collectionNibError,
+  type FountainPenItemDraft,
+  fountainPenItemDefaults,
+  fountainPenMaterialChoices,
+  nibItemDefaults,
+  ownedNibBlocksPublication,
+} from "./fountain-pen-collection";
+import {
+  FountainPenItemFields,
+  NibItemFields,
+  OwnedNibPlatingFields,
+} from "./fountain-pen-collection-fields";
+import {
+  FountainPenModelFields,
+  NibModelFields,
+  NibPlatingFields,
+} from "./fountain-pen-model-fields";
+import {
+  CollectionEditorShell,
+  emptyOwnedNibItems,
+  type InlineNibCreated,
+  InlineOwnedNibDialog,
+  useOwnedNibContext,
+} from "./inline-owned-nib";
 
 /**
  * Renders the product create or edit page.
@@ -951,6 +983,8 @@ type MaterialAssignmentsEditorProps = {
   options: CatalogOptions;
   /** Whether the product type accepts only one assignment. */
   singleAssignment: boolean;
+  /** Whether each option must contain one base material. */
+  singleMaterial?: boolean;
   /** Localized catalog message formatter. */
   t: ReturnType<typeof useCatalogCopy>;
   /** Current product material combinations. */
@@ -995,6 +1029,7 @@ export function MaterialAssignmentsEditor({
   onOptionsChange,
   options,
   singleAssignment,
+  singleMaterial = false,
   t,
   value,
 }: MaterialAssignmentsEditorProps) {
@@ -1155,7 +1190,13 @@ export function MaterialAssignmentsEditor({
   const body = (
     <div className="grid min-h-0 gap-4 overflow-y-auto p-6">
       <p className="text-sm text-muted-foreground" id={helpId}>
-        {t("web.catalog.materialOptions.help")}
+        {t(
+          singleMaterial
+            ? singleAssignment
+              ? "web.nib.baseMaterialHelp"
+              : "web.fountainPen.appearanceHelp"
+            : "web.catalog.materialOptions.help",
+        )}
       </p>
       {draft.materials.map((selection, index) => {
         const specifics = (options.materialSpecifics ?? []).filter(
@@ -1269,6 +1310,7 @@ export function MaterialAssignmentsEditor({
         );
       })}
       <Button
+        disabled={singleMaterial && draft.materials.length >= 1}
         className="h-auto min-h-9 whitespace-normal"
         onClick={() =>
           draftForm.setFieldValue("assignment.materials", (current) => [
@@ -1322,7 +1364,13 @@ export function MaterialAssignmentsEditor({
     <TooltipProvider>
       <div className="grid min-w-0 gap-2">
         <p className="text-xs text-muted-foreground">
-          {t("web.catalog.materialOptions.help")}
+          {t(
+            singleMaterial
+              ? singleAssignment
+                ? "web.nib.baseMaterialHelp"
+                : "web.fountainPen.appearanceHelp"
+              : "web.catalog.materialOptions.help",
+          )}
         </p>
         {value.map((assignment, index) => (
           <div className="flex min-w-0 items-center gap-2" key={index}>
@@ -1697,7 +1745,20 @@ export function ProductEditor({
       if (partDialog.current === node) partDialog.current = null;
     };
   }, []);
+  const isFountainModel =
+    productTypeSlug === "fountain-pen" || productTypeSlug === "nib";
   const defaultValues: ProductEditorValue = {
+    fountainPen:
+      productTypeSlug === "fountain-pen"
+        ? fountainPenSchema.parse(initialProduct?.fountainPen ?? {})
+        : undefined,
+    nib:
+      productTypeSlug === "nib"
+        ? (initialProduct?.nib ?? {
+            ...nibSchema.parse({ manufacturerSizeCode: "new" }),
+            manufacturerSizeCode: "",
+          })
+        : undefined,
     interchangeableParts:
       productTypeSlug === "pen"
         ? (initialProduct?.interchangeableParts ?? {
@@ -1948,6 +2009,7 @@ export function ProductEditor({
               <Field label={t("web.catalog.field.slug")}>
                 <Input
                   aria-label={t("web.catalog.field.slug")}
+                  disabled
                   readOnly
                   value={productSlugPreview(name)}
                 />
@@ -1955,7 +2017,7 @@ export function ProductEditor({
             )}
           </form.Subscribe>
         ) : null}
-        {!quickCreate ? (
+        {!quickCreate && !isFountainModel ? (
           <form.Field name="aliases">
             {(field) => (
               <ProductAliasesEditor
@@ -1999,7 +2061,7 @@ export function ProductEditor({
             );
           }}
         </form.Field>
-        {!quickCreate ? (
+        {!quickCreate && !isFountainModel ? (
           <form.Subscribe selector={(state) => state.values.makerId}>
             {(makerId) =>
               makerId > 0 ? (
@@ -2403,7 +2465,101 @@ export function ProductEditor({
             )}
           </form.Field>
         ) : null}
-        {productTypeSlug !== "refill" ? (
+        {productTypeSlug === "fountain-pen" ? (
+          <form.Field name="fountainPen">
+            {(field) =>
+              field.state.value ? (
+                <>
+                  <FountainPenModelFields
+                    options={options}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                  <FieldError
+                    error={serverErrors.fountainPen?.errors[0]}
+                    t={t}
+                  />
+                </>
+              ) : null
+            }
+          </form.Field>
+        ) : null}
+        {productTypeSlug === "nib" ? (
+          <form.Field name="nib">
+            {(field) =>
+              field.state.value ? (
+                <>
+                  <NibModelFields
+                    options={options}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                  <FieldError error={serverErrors.nib?.errors[0]} t={t} />
+                </>
+              ) : null
+            }
+          </form.Field>
+        ) : null}
+        {isFountainModel ? (
+          <fieldset className="grid min-w-0 gap-4 border border-border p-4">
+            <legend className="px-1 text-sm font-medium">
+              {t("web.slider.appearance.label")}
+            </legend>
+            <form.Field name="materialAssignments">
+              {(field) => (
+                <Field label={t("web.catalog.field.materials")}>
+                  <MaterialAssignmentsEditor
+                    onChange={field.handleChange}
+                    onOptionsChange={receiveOptions}
+                    options={options}
+                    singleAssignment={productTypeSlug === "nib"}
+                    singleMaterial
+                    t={t}
+                    value={field.state.value}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {t(
+                      productTypeSlug === "nib"
+                        ? "web.nib.baseMaterialHelp"
+                        : "web.fountainPen.appearanceHelp",
+                    )}
+                  </p>
+                  <FieldError
+                    error={serverErrors.materialAssignments?.errors[0]}
+                    t={t}
+                  />
+                </Field>
+              )}
+            </form.Field>
+            <form.Field name="finishOptions">
+              {(field) => (
+                <FinishOptionsEditor
+                  onChange={field.handleChange}
+                  onOptionsChange={receiveOptions}
+                  options={options}
+                  embedded
+                  t={t}
+                  value={field.state.value}
+                />
+              )}
+            </form.Field>
+            <FieldError error={serverErrors.finishOptions?.errors[0]} t={t} />
+            {productTypeSlug === "nib" ? (
+              <form.Field name="nib">
+                {(field) =>
+                  field.state.value ? (
+                    <NibPlatingFields
+                      options={options}
+                      value={field.state.value}
+                      onChange={field.handleChange}
+                    />
+                  ) : null
+                }
+              </form.Field>
+            ) : null}
+          </fieldset>
+        ) : null}
+        {productTypeSlug !== "refill" && !isFountainModel ? (
           <form.Field name="materialAssignments">
             {(field) => (
               <Field label={t("web.catalog.field.materials")}>
@@ -2505,7 +2661,9 @@ export function ProductEditor({
           </form.Field>
         ) : null}
 
-        {productTypeSlug !== "slider-insert" && productTypeSlug !== "refill" ? (
+        {productTypeSlug !== "slider-insert" &&
+        productTypeSlug !== "refill" &&
+        !isFountainModel ? (
           <>
             <form.Field mode="array" name="finishOptions">
               {(field) => (
@@ -3232,7 +3390,11 @@ export function ProductEditor({
               type="submit"
             >
               {initialProduct
-                ? t("action.save")
+                ? t(
+                    isFountainModel
+                      ? "web.resources.action.saveChanges"
+                      : "action.save",
+                  )
                 : catalogProductCreateLabel(t, productTypeSlug)}
             </Button>
           )}
@@ -3494,6 +3656,7 @@ export function FinishOptionsEditor({
   onOptionsChange,
   options,
   singleOption = false,
+  embedded = false,
   t,
   value,
 }: {
@@ -3513,6 +3676,8 @@ export function FinishOptionsEditor({
   options: CatalogOptions;
   /** Whether the editor contains exactly one option. */
   singleOption?: boolean;
+  /** Whether the surrounding form already names Appearance. */
+  embedded?: boolean;
   /** Localized catalog message formatter. */
   t: ReturnType<typeof useCatalogCopy>;
   /** Current ordered finish options. */
@@ -3548,9 +3713,11 @@ export function FinishOptionsEditor({
 
   return (
     <fieldset className="grid min-w-0 grid-cols-1 gap-4 rounded-lg border border-border p-4">
-      <legend className="px-1 text-sm font-medium">
-        {t("web.slider.appearance.label")}
-      </legend>
+      {embedded ? null : (
+        <legend className="px-1 text-sm font-medium">
+          {t("web.slider.appearance.label")}
+        </legend>
+      )}
       {value.map((option, index) => {
         const effectOptions = options.colorEffects.map((effect) => ({
           ...effect,
@@ -5336,6 +5503,8 @@ function collectionProductDefaults(
 
 /** Collection-item creation response retained through Activity suspension. */
 type CollectionAddResult = {
+  /** Fresh owner choices after a completed independent inline save. */
+  inlineContext?: InlineNibCreated["context"];
   /** Created item identifier, including after upload failure. */
   itemId: number | null;
   /** Created or selected collection identifier. */
@@ -5449,14 +5618,31 @@ type CollectionAddEvent =
  * @returns The collection-item creation page.
  */
 export function CollectionAddPage({
-  collections,
+  collections: initialCollections,
+  embedded = false,
+  initialCollectionId,
+  initialNewCollection: providedNewCollection,
+  onCreated,
+  onCancel,
   defaultCollectionName,
   initialProductId,
   syncIncomplete = false,
   options: initialOptions,
-  ownedItems = [],
+  ownedItems: initialOwnedItems = emptyOwnedNibItems,
   products,
 }: {
+  /** Embeds this editor in independent nib creation. */
+  embedded?: boolean;
+  /** Existing or pending-new parent destination. */
+  initialCollectionId?: number | null;
+  /** Pending collection reused by independent creation. */
+  initialNewCollection?: CollectionFormValue | null;
+  /** Receives an independently saved item instead of navigating.
+   * @param result - Durable item and refreshed owner choices.
+   */
+  onCreated?: (result: InlineNibCreated) => void;
+  /** Dismisses embedded creation without navigating the parent. */
+  onCancel?: () => void;
   /** Collections available as destinations. */
   collections: UserCollectionSummary[];
   /** Suggested name for a new collection. */
@@ -5478,38 +5664,56 @@ export function CollectionAddPage({
   const imageGuidance = getImageUploadGuidance(locale);
   const displayNameLabel = t("web.collections.field.displayName");
   const navigate = useNavigate();
-  const { getToken } = useAuth();
+  const { getToken, userId } = useAuth();
+  const [nibContext, dispatchNibContext] = useOwnedNibContext({
+    collections: initialCollections,
+    ownedItems: initialOwnedItems,
+  });
+  const { collections, ownedItems } = nibContext;
+  const editorId = React.useId();
+  const CollectionBody = embedded ? "div" : "main";
   const initialProduct = products.find(
     ({ id, productTypeSlug }) =>
       id === initialProductId &&
       collectionProductTypeIsSupported(productTypeSlug),
   );
   const initialDefaults = collectionProductDefaults(initialProduct, t);
-  const initialNewCollection = (
-    collections.length === 0 && defaultCollectionName
+  const initialNewCollection =
+    providedNewCollection ??
+    ((collections.length === 0 && defaultCollectionName
       ? {
           description: "",
           isPrivate: true,
           name: defaultCollectionName,
           summary: "",
         }
-      : null
-  ) as CollectionFormValue | null;
+      : null) as CollectionFormValue | null);
   /** Initial collection-item fields. */
   const defaultValues = {
+    fountainPen: fountainPenItemDefaults(
+      initialProduct,
+    ) as FountainPenItemDraft,
+    nib: nibItemDefaults(initialProduct),
+    materials: (initialDefaults.material
+      ? [initialDefaults.material]
+      : []) as CatalogLookup[],
     images: [] as File[],
     newCollection: initialNewCollection,
     collectionImages: [] as File[],
-    selectedCollectionId: (collections.length === 1
-      ? (collections[0]?.id ?? null)
-      : initialNewCollection
-        ? -1
-        : null) as number | null,
+    selectedCollectionId: (initialCollectionId !== undefined
+      ? initialCollectionId
+      : collections.length === 1
+        ? (collections[0]?.id ?? null)
+        : initialNewCollection
+          ? -1
+          : null) as number | null,
     type: (initialProduct
       ? (initialOptions.productTypes.find(
           ({ slug }) => slug === initialProduct.productTypeSlug,
         ) ?? null)
-      : null) as ComboboxOption | null,
+      : embedded && initialOptions.productTypes.length === 1
+        ? (initialOptions.productTypes[0] ?? null)
+        : null) as ComboboxOption | null,
     product: (initialProduct ?? null) as CatalogProduct | null,
     displayName: initialDefaults.displayName,
     description: initialProduct?.description ?? "",
@@ -5548,6 +5752,17 @@ export function CollectionAddPage({
   }: {
     /** Current collection-item fields. */ value: typeof defaultValues;
   }): string | undefined => {
+    if (value.product) {
+      const subtypeError = collectionNibError(
+        value.product,
+        value.fountainPen,
+        value.nib,
+        products,
+        ownedItems,
+        userId,
+      );
+      if (subtypeError) return subtypeError;
+    }
     const selected =
       typeof value.button?.id === "number"
         ? ui.options.spinnerButtons.find(({ id }) => id === value.button?.id)
@@ -5558,7 +5773,10 @@ export function CollectionAddPage({
       value.description.length > 5000 ||
       value.selectedCollectionId === null ||
       (!value.product.productTypeSlug.startsWith("pen") &&
-        (!value.material || !value.finish)) ||
+        (!(value.product.productTypeSlug === "fountain-pen"
+          ? value.materials.length
+          : value.material) ||
+          !value.finish)) ||
       (value.serialNumber !== null && !value.serialNumber.trim()) ||
       (value.finish?.id === "custom" &&
         !finishOptionSchema.safeParse(value.customFinish).success) ||
@@ -5649,6 +5867,14 @@ export function CollectionAddPage({
             : undefined,
           priceSold,
         },
+        ...(product.productTypeSlug === "fountain-pen"
+          ? {
+              fountainPen: fountainPenItemSchema.parse(value.fountainPen),
+              materialAssignmentIds: value.materials.map((choice) => choice.id),
+            }
+          : product.productTypeSlug === "nib"
+            ? { nib: nibItemSchema.parse(value.nib) }
+            : {}),
         bearing,
         buttonCustomFinish:
           selectedButton && buttonFinish?.id === "custom"
@@ -5671,13 +5897,17 @@ export function CollectionAddPage({
         customFinish: finish?.id === "custom" ? customFinish : null,
         displayName,
         description: currentDescription,
-        isPrivate: collectionIsPrivate || !value.isPublic,
+        isPrivate: collectionIsPrivate || nibForcesPrivate || !value.isPublic,
         finishOptionId:
           finish?.id === "custom" ? null : finish ? Number(finish.id) : null,
         installedRefillOfferingId,
         installedRefillProductId,
         materialAssignmentId:
-          material?.id === -1 ? null : (material?.id ?? null),
+          product.productTypeSlug === "fountain-pen"
+            ? null
+            : material?.id === -1
+              ? null
+              : (material?.id ?? null),
         newCollection:
           selectedCollectionId === -1 && newCollection
             ? {
@@ -5709,6 +5939,9 @@ export function CollectionAddPage({
     },
   });
   const {
+    fountainPen,
+    nib,
+    materials,
     images,
     isPublic,
     product,
@@ -5850,7 +6083,19 @@ export function CollectionAddPage({
             ),
           );
           if (result.error) form.setErrorMap({ onSubmit: result.error });
-          if (result.complete && result.collectionId)
+          if (
+            result.complete &&
+            result.collectionId &&
+            result.itemId &&
+            onCreated &&
+            result.inlineContext
+          )
+            onCreated({
+              collectionItemId: result.itemId,
+              collectionId: result.collectionId,
+              context: result.inlineContext,
+            });
+          else if (result.complete && result.collectionId)
             void navigate({
               params: { collectionId: result.collectionId },
               to: "/user/collections/$collectionId",
@@ -5995,14 +6240,39 @@ export function CollectionAddPage({
           };
         }
       }
-      return { itemId, collectionId, images, collectionImages, complete: true };
+      const inlineContext = onCreated
+        ? await getCollectionAddContext()
+        : undefined;
+      if (
+        inlineContext &&
+        !inlineContext.ownedItems.some(
+          (choice) => choice.collectionItemId === itemId,
+        )
+      )
+        return {
+          itemId,
+          collectionId,
+          images,
+          collectionImages,
+          error: "web.fountainPen.inlineNibSaveError",
+        };
+      return {
+        itemId,
+        collectionId,
+        images,
+        collectionImages,
+        complete: true,
+        inlineContext,
+      };
     } catch (error) {
       return {
         itemId,
         collectionId,
         images,
         collectionImages,
-        error: (error as ImageUploadError).key ?? "error.generic",
+        error:
+          (error as ImageUploadError).key ??
+          (onCreated ? "web.fountainPen.inlineNibSaveError" : "error.generic"),
       };
     }
   }
@@ -6031,6 +6301,16 @@ export function CollectionAddPage({
   );
   const collectionIsPrivate =
     selectedCollection?.isPrivate ?? newCollection?.isPrivate ?? true;
+  const selectedOwnedNibId =
+    fountainPen.nib.mode === "owned"
+      ? fountainPen.nib.ownedNibCollectionItemId
+      : null;
+  const selectedOwnedNib = ownedItems.find(
+    (choice) => choice.collectionItemId === selectedOwnedNibId,
+  );
+  const nibForcesPrivate =
+    product?.productTypeSlug === "fountain-pen" &&
+    ownedNibBlocksPublication(selectedOwnedNib, products);
   const collectionChoices = newCollection
     ? [
         ...collections,
@@ -6061,6 +6341,12 @@ export function CollectionAddPage({
     const current = form.state.values;
     const defaults = collectionProductDefaults(product, t);
     const changed =
+      JSON.stringify(current.fountainPen) !==
+        JSON.stringify(fountainPenItemDefaults(product)) ||
+      JSON.stringify(current.nib) !==
+        JSON.stringify(nibItemDefaults(product)) ||
+      JSON.stringify(current.materials.map((choice) => choice.id)) !==
+        JSON.stringify(defaults.material ? [defaults.material.id] : []) ||
       current.displayName !== defaults.displayName ||
       normalizedCollectionDescription(
         descriptionRef.current?.getValue() ?? current.description,
@@ -6102,6 +6388,15 @@ export function CollectionAddPage({
     form.setFieldValue("customizationConfirmedPartIds", []);
     form.setFieldValue("installedRefillProductId", null);
     form.setFieldValue("installedRefillOfferingId", null);
+    form.setFieldValue(
+      "fountainPen",
+      fountainPenItemDefaults(candidate ?? undefined),
+    );
+    form.setFieldValue("nib", nibItemDefaults(candidate ?? undefined));
+    form.setFieldValue(
+      "materials",
+      defaults.material ? [defaults.material] : [],
+    );
     form.setFieldValue("material", defaults.material);
     form.setFieldValue("finish", defaults.finish);
     form.setFieldValue("customFinish", emptyFinishOption());
@@ -6172,13 +6467,11 @@ export function CollectionAddPage({
   };
 
   return (
-    <AppShell
-      breadcrumbItems={[
-        { label: t("web.navigation.collections"), to: "/collections" },
-      ]}
+    <CollectionEditorShell
+      embedded={embedded}
       title={t("web.action.addToCollection")}
     >
-      <main className="grid w-full max-w-5xl min-w-0 grid-cols-1 gap-6 p-6">
+      <CollectionBody className="grid w-full max-w-5xl min-w-0 grid-cols-1 gap-6 p-6">
         <details
           className={product ? "min-w-0 border-y py-4" : "min-w-0"}
           onToggle={(event) =>
@@ -6362,7 +6655,11 @@ export function CollectionAddPage({
               defaultValue={description}
               disabled={!product}
               help={t("web.catalog.help.collectionDescriptionOverride")}
-              id="collection-item-description"
+              id={
+                embedded
+                  ? `${editorId}-collection-item-description`
+                  : "collection-item-description"
+              }
               key={product?.id ?? "no-product"}
               label={t("web.catalog.field.description")}
               onChange={(value) => form.setFieldValue("description", value)}
@@ -6398,6 +6695,15 @@ export function CollectionAddPage({
 
               {product ? (
                 <CollectionProductFields
+                  materials={
+                    product.productTypeSlug === "fountain-pen"
+                      ? materials
+                      : undefined
+                  }
+                  onMaterialsChange={(choices) =>
+                    form.setFieldValue("materials", choices)
+                  }
+                  materialLocked={product.productTypeSlug === "nib"}
                   customFinish={customFinish}
                   finish={finish}
                   material={material}
@@ -6414,6 +6720,34 @@ export function CollectionAddPage({
                   options={options}
                   product={product}
                   t={t}
+                >
+                  {product.productTypeSlug === "nib" ? (
+                    <OwnedNibPlatingFields
+                      product={product}
+                      options={options}
+                      value={nib}
+                      onChange={(value) => form.setFieldValue("nib", value)}
+                    />
+                  ) : null}
+                </CollectionProductFields>
+              ) : null}
+              {product?.productTypeSlug === "fountain-pen" ? (
+                <FountainPenItemFields
+                  product={product}
+                  products={products}
+                  options={options}
+                  value={fountainPen}
+                  onChange={(value) => form.setFieldValue("fountainPen", value)}
+                  ownedItems={ownedItems}
+                  ownerClerkId={userId}
+                  onAddNib={() => dispatchNibContext({ type: "opened" })}
+                />
+              ) : product?.productTypeSlug === "nib" ? (
+                <NibItemFields
+                  product={product}
+                  options={options}
+                  value={nib}
+                  onChange={(value) => form.setFieldValue("nib", value)}
                 />
               ) : null}
               {product?.productTypeSlug === "pen" ? (
@@ -6579,10 +6913,19 @@ export function CollectionAddPage({
             {product && collectionIsPrivate ? (
               <Notice>{t("web.collections.visibility.privateCallout")}</Notice>
             ) : null}
+            {product && nibForcesPrivate && selectedOwnedNib ? (
+              <Notice>
+                {t("web.slider.privacy.blockingComponent", {
+                  component: selectedOwnedNib.displayName,
+                })}
+              </Notice>
+            ) : null}
             {product ? (
               <PublicResourceSwitch
-                checked={isPublic && !collectionIsPrivate}
-                disabled={collectionIsPrivate || Boolean(ui.save)}
+                checked={isPublic && !collectionIsPrivate && !nibForcesPrivate}
+                disabled={
+                  collectionIsPrivate || nibForcesPrivate || Boolean(ui.save)
+                }
                 onCheckedChange={(checked) =>
                   form.setFieldValue("isPublic", checked)
                 }
@@ -6627,7 +6970,11 @@ export function CollectionAddPage({
                 })}
                 fileTypes={t("web.resources.upload.imageTypes")}
                 files={images}
-                id="collection-item-images"
+                id={
+                  embedded
+                    ? `${editorId}-collection-item-images`
+                    : "collection-item-images"
+                }
                 label={t("web.resources.upload.imagesLabel")}
                 multiple
                 onFilesChange={(additions) =>
@@ -6700,6 +7047,18 @@ export function CollectionAddPage({
               />
             </CollectionItemStatusFields>
             {formError ? <Notice>{t(formError)}</Notice> : null}
+            {product &&
+            ["fountain-pen", "nib"].includes(product.productTypeSlug) ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  onCancel ? onCancel() : void navigate({ to: "/collections" })
+                }
+              >
+                {t("action.cancel")}
+              </Button>
+            ) : null}
             {product ? (
               <Button
                 disabled={descriptionLoading || Boolean(ui.save) || !canSubmit}
@@ -6710,13 +7069,84 @@ export function CollectionAddPage({
               >
                 {Object.keys(duplicateCounts).length
                   ? t("web.action.confirmAdd")
-                  : t("web.action.addToCollection")}
+                  : t(
+                      onCreated
+                        ? "web.fountainPen.addNibAndUse"
+                        : "web.action.addToCollection",
+                    )}
               </Button>
             ) : null}
           </React.Fragment>
         ) : null}
-      </main>
-    </AppShell>
+        {product?.productTypeSlug === "fountain-pen" ? (
+          <InlineOwnedNibDialog
+            open={nibContext.open}
+            onOpenChange={(open) =>
+              dispatchNibContext({ type: open ? "opened" : "closed" })
+            }
+          >
+            {nibContext.open ? (
+              <CollectionAddPage
+                onCancel={() => dispatchNibContext({ type: "closed" })}
+                embedded
+                collections={collections}
+                defaultCollectionName={defaultCollectionName}
+                initialCollectionId={selectedCollectionId}
+                initialNewCollection={newCollection}
+                ownedItems={ownedItems}
+                options={{
+                  ...options,
+                  productTypes: options.productTypes.filter(
+                    (choice) => choice.slug === "nib",
+                  ),
+                }}
+                products={products.filter(
+                  (candidate) => candidate.productTypeSlug === "nib",
+                )}
+                onCreated={(result) => {
+                  dispatchNibContext({ type: "created", result });
+                  form.setFieldValue(
+                    "fountainPen",
+                    (current): FountainPenItemDraft => ({
+                      ...current,
+                      nib: {
+                        mode: "owned",
+                        ownedNibCollectionItemId: result.collectionItemId,
+                        customizationConfirmed: false,
+                      },
+                    }),
+                  );
+                  const destination = result.context.collections.find(
+                    (choice) => choice.id === result.collectionId,
+                  );
+                  if (
+                    selectedCollectionId === -1 &&
+                    newCollection &&
+                    destination?.name === newCollection.name.trim() &&
+                    destination.description ===
+                      (newCollection.description.trim() || null) &&
+                    (destination.summary ?? null) ===
+                      (newCollection.summary.trim() || null) &&
+                    destination.isPrivate === newCollection.isPrivate
+                  )
+                    form.setFieldValue(
+                      "selectedCollectionId",
+                      result.collectionId,
+                    );
+                }}
+              />
+            ) : null}
+          </InlineOwnedNibDialog>
+        ) : null}
+        {product?.productTypeSlug === "fountain-pen" &&
+        nibContext.createdItemId !== null &&
+        nibContext.createdItemId === selectedOwnedNibId ? (
+          <p role="status" className="text-sm">
+            {t("web.fountainPen.nibAdded")}
+          </p>
+        ) : null}
+      </CollectionBody>
+    </CollectionEditorShell>
   );
 }
 
@@ -7366,6 +7796,10 @@ function collectionMaterialChoice(
  * @returns The collection product fields.
  */
 export function CollectionProductFields({
+  children,
+  materials,
+  onMaterialsChange,
+  materialLocked = false,
   currentFinish,
   customFinish,
   finish,
@@ -7378,6 +7812,16 @@ export function CollectionProductFields({
   product,
   t,
 }: {
+  /** Actual plating controls placed inside the shared Appearance section. */
+  children?: React.ReactNode;
+  /** Multiple allowed body materials for fountain pens. */
+  materials?: CatalogLookup[];
+  /** Commits complete material choices.
+   * @param values - Canonical assignments or a retained current snapshot.
+   */
+  onMaterialsChange?: (values: CatalogLookup[]) => void;
+  /** Material-specific nib base metal cannot change on an owned item. */
+  materialLocked?: boolean;
   /** Existing item finish available as a choice. */
   currentFinish?: CatalogFinishOption | null;
   /** Current custom finish value. */
@@ -7435,39 +7879,78 @@ export function CollectionProductFields({
           name: product.name,
         })}
       </legend>
-      <Field label={t("web.catalog.field.materials")}>
-        <CatalogCombobox
-          ariaLabel={t("web.catalog.field.materials")}
-          items={[
-            ...(material?.id === -1 ? [material] : []),
-            ...product.materials.map((assignment) => ({
-              id: assignment.assignmentId,
-              slug: assignment.materials[0]?.slug ?? "",
-              name: materialCombinationLabel(assignment.materials),
-            })),
-          ]}
-          onValueChange={(value) =>
-            onMaterialChange(
-              value
-                ? {
-                    id: Number(value.id),
-                    name: value.name,
+      {materials && onMaterialsChange ? (
+        <Field label={t("web.catalog.field.materials")}>
+          <CatalogMultiCombobox
+            ariaLabel={t("web.catalog.field.materials")}
+            items={[
+              ...materials.filter((choice) => choice.id === -1),
+              ...product.materials.map((assignment) => ({
+                id: assignment.assignmentId,
+                name: materialCombinationLabel(assignment.materials),
+                slug: assignment.materials[0]?.slug ?? "",
+              })),
+            ]}
+            value={materials}
+            onValueChange={(values) =>
+              onMaterialsChange(
+                values
+                  .filter((choice) => values.length === 1 || choice.id !== -1)
+                  .map((choice) => ({
+                    id: Number(choice.id),
+                    name: choice.name,
                     slug:
                       product.materials.find(
-                        ({ assignmentId }) => assignmentId === value.id,
-                      )?.materials[0]?.slug ??
-                      material?.slug ??
-                      "",
-                  }
-                : null,
-            )
-          }
-          placeholder={t("web.catalog.selectMaterial")}
-          removeLabel={t("web.action.close")}
-          showSelectedPill
-          value={material}
-        />
-      </Field>
+                        (assignment) => assignment.assignmentId === choice.id,
+                      )?.materials[0]?.slug ?? "",
+                  })),
+              )
+            }
+            placeholder={t("web.catalog.selectMaterial")}
+            removeLabel={(name) => t("web.action.removeSelection", { name })}
+          />
+        </Field>
+      ) : (
+        <Field label={t("web.catalog.field.materials")}>
+          <CatalogCombobox
+            disabled={materialLocked}
+            ariaLabel={t("web.catalog.field.materials")}
+            items={[
+              ...(material?.id === -1 ? [material] : []),
+              ...product.materials.map((assignment) => ({
+                id: assignment.assignmentId,
+                slug: assignment.materials[0]?.slug ?? "",
+                name: materialCombinationLabel(assignment.materials),
+              })),
+            ]}
+            onValueChange={(value) =>
+              onMaterialChange(
+                value
+                  ? {
+                      id: Number(value.id),
+                      name: value.name,
+                      slug:
+                        product.materials.find(
+                          ({ assignmentId }) => assignmentId === value.id,
+                        )?.materials[0]?.slug ??
+                        material?.slug ??
+                        "",
+                    }
+                  : null,
+              )
+            }
+            placeholder={t("web.catalog.selectMaterial")}
+            removeLabel={t("web.action.close")}
+            showSelectedPill
+            value={material}
+          />
+        </Field>
+      )}
+      {materialLocked ? (
+        <p className="text-xs text-muted-foreground">
+          {t("web.nib.baseMaterialHelp")}
+        </p>
+      ) : null}
       <Field label={t("web.catalog.field.finishOptions")}>
         <CatalogCombobox
           ariaLabel={t("web.catalog.field.finishOptions")}
@@ -7492,6 +7975,7 @@ export function CollectionProductFields({
           value={[customFinish]}
         />
       ) : null}
+      {children}
     </fieldset>
   );
 }
@@ -7625,11 +8109,11 @@ export function CollectionEditPage({
   assemblyMoveItemCount = 1,
   buttonProducts,
   catalogProducts = [],
-  collections,
+  collections: initialCollections,
   item,
   options: initialOptions,
   ownedButtons,
-  ownedItems = [],
+  ownedItems: initialOwnedItems = emptyOwnedNibItems,
   ownedSliderComponents = [],
   product,
 }: {
@@ -7661,6 +8145,17 @@ export function CollectionEditPage({
   const displayNameLabel = t("web.collections.field.displayName");
   const navigate = useNavigate();
   const { getToken } = useAuth();
+  const [nibContext, dispatchNibContext] = useOwnedNibContext({
+    collections: initialCollections,
+    ownedItems: initialOwnedItems,
+  });
+  const { collections, ownedItems } = nibContext;
+  const initialMaterial = collectionMaterialChoice(product, item.materials);
+  const initialMaterials = fountainPenMaterialChoices(
+    product,
+    item,
+    initialMaterial,
+  );
   const ownershipPeriods = item.ownershipPeriods ?? [];
   const initialButton = ownedButtons.find(
     ({ collectionItemId }) => collectionItemId === item.installedButtonId,
@@ -7674,6 +8169,10 @@ export function CollectionEditPage({
 
   /** Initial collection-item editing fields. */
   const defaultValues = {
+    fountainPen: (item.fountainPen ??
+      fountainPenItemDefaults(product)) as FountainPenItemDraft,
+    nib: item.nib ?? nibItemDefaults(product),
+    materials: initialMaterials,
     images: [] as File[],
     existingImages: item.images,
     collectionId: item.collectionId,
@@ -7704,10 +8203,7 @@ export function CollectionEditPage({
       []) as number[],
     installedRefillProductId: item.installedRefillProductId ?? null,
     installedRefillOfferingId: item.installedRefillOfferingId ?? null,
-    material: collectionMaterialChoice(
-      product,
-      item.materials,
-    ) as CatalogLookup | null,
+    material: initialMaterial as CatalogLookup | null,
     finish: (item.finishOption
       ? { id: "current", name: localizedFinishLabel(item.finishOption, t) }
       : null) as ComboboxOption | null,
@@ -7760,6 +8256,21 @@ export function CollectionEditPage({
    * @returns Existing submission mode for valid details or selected images.
    */
   const draftMode = (value: typeof defaultValues) => {
+    const subtypeUnchanged =
+      JSON.stringify(value.fountainPen) ===
+        JSON.stringify(defaultValues.fountainPen) &&
+      JSON.stringify(value.nib) === JSON.stringify(defaultValues.nib);
+    const subtypeError = subtypeUnchanged
+      ? undefined
+      : collectionNibError(
+          product,
+          value.fountainPen,
+          value.nib,
+          catalogProducts,
+          ownedItems,
+          item.ownerClerkId,
+          item.collectionItemId,
+        );
     const selectedButton = ownedButtons.find(
       ({ collectionItemId }) => collectionItemId === value.button?.id,
     );
@@ -7798,9 +8309,12 @@ export function CollectionEditPage({
     }
     const valid = Boolean(
       moneyValid &&
+        !subtypeError &&
         value.displayName.trim() &&
         value.description.length <= 5000 &&
-        (product.productTypeSlug.startsWith("pen") || value.material) &&
+        (product.productTypeSlug === "fountain-pen"
+          ? value.materials.length > 0
+          : product.productTypeSlug.startsWith("pen") || value.material) &&
         (value.serialNumber === null || value.serialNumber.trim()) &&
         finishValid &&
         buttonValid &&
@@ -7942,6 +8456,25 @@ export function CollectionEditPage({
                 : undefined
             : undefined;
         data = {
+          ...(product.productTypeSlug === "fountain-pen" &&
+          JSON.stringify(value.fountainPen) !==
+            JSON.stringify(defaultValues.fountainPen)
+            ? { fountainPen: fountainPenItemSchema.parse(value.fountainPen) }
+            : product.productTypeSlug === "nib" &&
+                JSON.stringify(value.nib) !== JSON.stringify(defaultValues.nib)
+              ? { nib: nibItemSchema.parse(value.nib) }
+              : {}),
+          ...(product.productTypeSlug === "fountain-pen" &&
+          JSON.stringify(value.materials.map((choice) => choice.id).sort()) !==
+            JSON.stringify(
+              defaultValues.materials.map((choice) => choice.id).sort(),
+            )
+            ? {
+                materialAssignmentIds: value.materials.map(
+                  (choice) => choice.id,
+                ),
+              }
+            : {}),
           bearing,
           collectionId,
           collectionItemId: item.collectionItemId,
@@ -7956,8 +8489,12 @@ export function CollectionEditPage({
           item.isOwner &&
           item.privacyInheritedFromItemId == null &&
           (value.isPublic !== defaultValues.isPublic ||
-            value.collectionId !== item.collectionId)
-            ? { isPrivate: collectionIsPrivate || !value.isPublic }
+            value.collectionId !== item.collectionId ||
+            nibForcesPrivate)
+            ? {
+                isPrivate:
+                  collectionIsPrivate || nibForcesPrivate || !value.isPublic,
+              }
             : {}),
           finishOptionId:
             finish?.id === "current" || finish?.id === "custom"
@@ -7979,7 +8516,12 @@ export function CollectionEditPage({
                 ...(magnetConfigurationDirty ? { magnetConfiguration } : {}),
               }
             : {}),
-          materialAssignmentId: material?.id === -1 ? undefined : material?.id,
+          materialAssignmentId:
+            product.productTypeSlug === "fountain-pen"
+              ? undefined
+              : material?.id === -1
+                ? undefined
+                : material?.id,
           ...(item.isOwner
             ? {
                 metadata: {
@@ -8030,6 +8572,9 @@ export function CollectionEditPage({
     },
   });
   const {
+    fountainPen,
+    nib,
+    materials,
     images,
     isPublic,
     existingImages,
@@ -8260,11 +8805,22 @@ export function CollectionEditPage({
   const effectiveMagnetLayout =
     selectedInsertProduct?.magnetLayout ?? product.magnetLayout;
 
+  const selectedOwnedNibId =
+    fountainPen.nib.mode === "owned"
+      ? fountainPen.nib.ownedNibCollectionItemId
+      : null;
+  const selectedOwnedNib = ownedItems.find(
+    (choice) => choice.collectionItemId === selectedOwnedNibId,
+  );
+  const nibForcesPrivate =
+    product.productTypeSlug === "fountain-pen" &&
+    ownedNibBlocksPublication(selectedOwnedNib, catalogProducts);
   const collectionIsPrivate =
     collections.find(({ id }) => id === collectionId)?.isPrivate ??
     (collectionId === item.collectionId ? item.collectionIsPrivate : true);
   const inheritedPrivacy = item.privacyInheritedFromItemId != null;
   const visibilityLocked =
+    nibForcesPrivate ||
     collectionIsPrivate ||
     inheritedPrivacy ||
     item.isAdminPrivate ||
@@ -8317,7 +8873,9 @@ export function CollectionEditPage({
       ]}
       title={item.displayName}
     >
-      <main className="grid w-full max-w-6xl min-w-0 gap-5 rounded-xl border border-border bg-card p-6 grid-cols-1">
+      <main
+        className={`grid w-full ${["fountain-pen", "nib"].includes(product.productTypeSlug) ? "max-w-5xl" : "max-w-6xl"} min-w-0 gap-5 rounded-xl border border-border bg-card p-6 grid-cols-1`}
+      >
         <div className="grid min-w-0 content-start gap-5">
           <p className="text-sm font-semibold wrap-anywhere">
             {t("web.collections.productPicker.selected", {
@@ -8373,6 +8931,15 @@ export function CollectionEditPage({
             ) : null}
 
             <CollectionProductFields
+              materials={
+                product.productTypeSlug === "fountain-pen"
+                  ? materials
+                  : undefined
+              }
+              onMaterialsChange={(choices) =>
+                form.setFieldValue("materials", choices)
+              }
+              materialLocked={product.productTypeSlug === "nib"}
               currentFinish={item.finishOption}
               customFinish={customFinish}
               finish={finish}
@@ -8388,7 +8955,40 @@ export function CollectionEditPage({
               options={options}
               product={product}
               t={t}
-            />
+            >
+              {product.productTypeSlug === "nib" ? (
+                <OwnedNibPlatingFields
+                  product={product}
+                  options={options}
+                  value={nib}
+                  onChange={(value) => form.setFieldValue("nib", value)}
+                />
+              ) : null}
+            </CollectionProductFields>
+            {product.productTypeSlug === "fountain-pen" ? (
+              <FountainPenItemFields
+                product={product}
+                products={catalogProducts}
+                options={options}
+                value={fountainPen}
+                onChange={(value) => form.setFieldValue("fountainPen", value)}
+                ownedItems={ownedItems}
+                ownerClerkId={item.ownerClerkId}
+                currentPenId={item.collectionItemId}
+                onAddNib={
+                  item.isOwner
+                    ? () => dispatchNibContext({ type: "opened" })
+                    : undefined
+                }
+              />
+            ) : product.productTypeSlug === "nib" ? (
+              <NibItemFields
+                product={product}
+                options={options}
+                value={nib}
+                onChange={(value) => form.setFieldValue("nib", value)}
+              />
+            ) : null}
             {item.productTypeSlug === "pen" ? (
               <PenCollectionFields
                 allProducts={catalogProducts}
@@ -8651,9 +9251,17 @@ export function CollectionEditPage({
           {item.isAdminPrivate ? (
             <Notice>{t("web.resources.visibility.adminPrivateTooltip")}</Notice>
           ) : null}
+          {nibForcesPrivate && selectedOwnedNib ? (
+            <Notice>
+              {t("web.slider.privacy.blockingComponent", {
+                component: selectedOwnedNib.displayName,
+              })}
+            </Notice>
+          ) : null}
           <PublicResourceSwitch
             checked={
               !collectionIsPrivate &&
+              !nibForcesPrivate &&
               !item.isAdminPrivate &&
               (inheritedPrivacy ? !item.isPrivate : isPublic)
             }
@@ -8849,10 +9457,63 @@ export function CollectionEditPage({
             }}
             type="button"
           >
-            {t("action.save")}
+            {t(
+              ["fountain-pen", "nib"].includes(product.productTypeSlug)
+                ? "web.resources.action.saveChanges"
+                : "action.save",
+            )}
           </Button>
         </div>
       </main>
+      {product.productTypeSlug === "fountain-pen" ? (
+        <InlineOwnedNibDialog
+          open={nibContext.open}
+          onOpenChange={(open) =>
+            dispatchNibContext({ type: open ? "opened" : "closed" })
+          }
+        >
+          {nibContext.open ? (
+            <CollectionAddPage
+              onCancel={() => dispatchNibContext({ type: "closed" })}
+              embedded
+              collections={collections}
+              defaultCollectionName={null}
+              initialCollectionId={collectionId}
+              ownedItems={ownedItems}
+              options={{
+                ...options,
+                productTypes: options.productTypes.filter(
+                  (choice) => choice.slug === "nib",
+                ),
+              }}
+              products={catalogProducts.filter(
+                (candidate) => candidate.productTypeSlug === "nib",
+              )}
+              onCreated={(result) => {
+                dispatchNibContext({ type: "created", result });
+                form.setFieldValue(
+                  "fountainPen",
+                  (current): FountainPenItemDraft => ({
+                    ...current,
+                    nib: {
+                      mode: "owned",
+                      ownedNibCollectionItemId: result.collectionItemId,
+                      customizationConfirmed: false,
+                    },
+                  }),
+                );
+              }}
+            />
+          ) : null}
+        </InlineOwnedNibDialog>
+      ) : null}
+      {product.productTypeSlug === "fountain-pen" &&
+      nibContext.createdItemId !== null &&
+      nibContext.createdItemId === selectedOwnedNibId ? (
+        <p role="status" className="text-sm">
+          {t("web.fountainPen.nibAdded")}
+        </p>
+      ) : null}
     </AppShell>
   );
 }

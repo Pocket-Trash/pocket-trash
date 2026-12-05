@@ -14,6 +14,20 @@ describe("scraper CLI", () => {
     });
   });
 
+  it("keeps historical discovery an explicit source-specific command", () => {
+    expect(parseCommand(["backfill", "matthew-martin"])).toEqual({
+      type: "backfill",
+      source: "matthew-martin",
+    });
+    expect(parseCommand(["scrape", "matthew-martin"])).toEqual({
+      type: "scrape",
+      source: "matthew-martin",
+    });
+    expect(() => parseCommand(["backfill", "autmog"])).toThrow(
+      "Unknown scraper command",
+    );
+  });
+
   it("parses source scrape commands", () => {
     expect(parseCommand(["scrape", "autmog"])).toEqual({
       source: "autmog",

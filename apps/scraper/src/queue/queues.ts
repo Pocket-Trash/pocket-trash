@@ -6,6 +6,8 @@ import {
   type QueueEnqueueInput,
 } from "@package/queue";
 import { z } from "zod";
+import { matthewItemSchema } from "../matthew-martin/source-observation.js";
+import { isMatthewImageUrl } from "../matthew-martin/urls.js";
 import {
   type ScraperImageJob,
   type ScraperItemJob,
@@ -178,6 +180,11 @@ const sagaCatalogSnapshotSchema = z.object({
 /** Runtime validator for each scraper item payload variant. */
 const scraperItemPayloadSchema = z.discriminatedUnion("type", [
   z.object({
+    item: matthewItemSchema,
+    source: z.literal(scraperSources.matthewMartin),
+    type: z.literal("matthew.fountainPen"),
+  }),
+  z.object({
     item: normalizedAutmogPenSchema,
     source: z.literal(scraperSources.autmog),
     type: z.literal("autmog.pen"),
@@ -230,6 +237,15 @@ const scraperItemJobSchema = z.custom<ScraperItemJob>(
 
 /** Runtime validator for each scraper image payload variant. */
 const scraperImagePayloadSchema = z.discriminatedUnion("type", [
+  z.object({
+    listingId: z.number().int().positive(),
+    position: z.number().int().nonnegative(),
+    productId: z.number().int().positive(),
+    source: z.literal(scraperSources.matthewMartin),
+    sourceImageId: z.string().min(1),
+    sourceUrl: z.url().refine(isMatthewImageUrl),
+    type: z.literal("matthew.image.upload"),
+  }),
   z.object({
     listingId: z.number().int(),
     position: z.number().int(),

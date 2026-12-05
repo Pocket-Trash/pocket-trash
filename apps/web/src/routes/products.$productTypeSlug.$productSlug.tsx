@@ -49,8 +49,6 @@ export const Route = createFileRoute("/products/$productTypeSlug/$productSlug")(
  * @returns The rendered route UI.
  */
 function ProductRoute() {
-  const { collectionItems, product } = Route.useLoaderData();
-  return (
-    <ProductDetailPage collectionItems={collectionItems} product={product} />
-  );
+  const data = Route.useLoaderData();
+  return <ProductDetailPage {...data} />;
 }

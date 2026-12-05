@@ -41,6 +41,7 @@
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "release": "pnpm security:audit && node scripts/release.mjs",
     "resources:reconcile-storage": "tsx packages/infisical-runner/src/cli.ts database resources:reconcile-storage -- tsx packages/database/scripts/reconcile-resource-storage.ts",
+    "scraper:backfill": "node scripts/scraper-command.mjs backfill",
     "scraper:cron": "node scripts/scraper-command.mjs cron:run",
     "scraper:process:dead-letter": "node scripts/scraper-command.mjs process:dead-letter",
     "scraper:process:queue": "node scripts/scraper-command.mjs process:queue",

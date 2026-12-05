@@ -149,7 +149,7 @@ export function CatalogCombobox({
         onOpenChange={(open) => dispatch({ type: "popupChanged", open })}
         onValueChange={(nextValue, eventDetails) => {
           onValueChange(nextValue, eventDetails);
-          dispatch({ type: "selected" });
+          if (!eventDetails?.isCanceled) dispatch({ type: "selected" });
         }}
         open={open}
         value={value}
@@ -187,6 +187,7 @@ export function CatalogCombobox({
  * @param props.onInputValueChange - Callback invoked when the search text changes.
  * @param props.onValueChange - Callback invoked with the selected options, or an empty array when none are selected.
  * @param props.placeholder - Text shown in the empty search input and used as the fallback message when no options match.
+ * @param props.portalContainer - Native modal that owns the popup when supplied.
  * @param props.removeDisabled - Whether selected options cannot be removed.
  * @param props.removeLabel - String prefix combined with the selected option name, or a builder returning the complete accessible label.
  * @param props.value - Currently selected options; an empty array means none are selected.
@@ -203,6 +204,7 @@ export function CatalogMultiCombobox({
   onInputValueChange,
   onValueChange,
   placeholder,
+  portalContainer,
   removeDisabled = false,
   removeLabel,
   renderSelectionDetails,
@@ -252,6 +254,8 @@ export function CatalogMultiCombobox({
    * no options match.
    */
   placeholder: string;
+  /** Native modal that owns this popup, when supplied. */
+  portalContainer?: React.RefObject<HTMLElement | null>;
   /**
    * Whether selected options cannot be removed.
    */
@@ -302,12 +306,14 @@ export function CatalogMultiCombobox({
         {groups ? (
           <ComboboxGroupedOptions
             ariaLabel={ariaLabel}
+            portalContainer={portalContainer}
             emptyLabel={emptyLabel ?? placeholder}
             placeholder={placeholder}
           />
         ) : (
           <ComboboxOptions
             ariaLabel={ariaLabel}
+            portalContainer={portalContainer}
             emptyLabel={emptyLabel ?? placeholder}
             placeholder={placeholder}
           />
@@ -456,24 +462,28 @@ function ComboboxOptions({
  *
  * @param props.ariaLabel - Accessible name of the list.
  * @param props - Grouped option-list properties.
+ * @param props.portalContainer - Native modal that owns the popup when supplied.
  * @param props.emptyLabel - Message shown when no option matches.
  * @param props.placeholder - Fallback empty-state message.
  * @returns The grouped popup option list.
  */
 function ComboboxGroupedOptions({
   ariaLabel,
+  portalContainer,
   placeholder,
   emptyLabel = placeholder,
 }: {
   /** Accessible name shared with the controlling input. */
   ariaLabel: string;
+  /** Native modal that owns this popup, when supplied. */
+  portalContainer?: React.RefObject<HTMLElement | null>;
   /** Message shown when no option matches. */
   emptyLabel?: string;
   /** Fallback empty-state message. */
   placeholder: string;
 }) {
   return (
-    <ComboboxPrimitive.Portal>
+    <ComboboxPrimitive.Portal container={portalContainer}>
       <ComboboxPrimitive.Positioner className="z-50" sideOffset={4}>
         <ComboboxPrimitive.Popup className="max-h-72 min-w-[var(--anchor-width)] max-w-[calc(100vw-2rem)] overflow-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md">
           <ComboboxPrimitive.Empty className="px-3 py-2 text-sm text-muted-foreground">

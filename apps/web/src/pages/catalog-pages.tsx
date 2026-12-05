@@ -96,6 +96,11 @@ import {
 } from "@/lib/directory-search";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
+import {
+  FountainPenModelDetails,
+  type NibModelChoice,
+} from "./fountain-pen-model-details";
+import type { FountainPenOptions } from "./fountain-pen-model-fields";
 
 export {
   getCatalogPageSize,
@@ -626,10 +631,16 @@ type ProductTypeNavigationSearch = {
  */
 export function ProductDetailPage({
   collectionItems = [],
+  fountainPenOptions,
+  nibModels,
   product,
 }: {
   /** Collection items matching the product. */
   collectionItems?: PublicUserCollectionItem[];
+  /** Canonical labels for fountain-pen and nib facts. */
+  fountainPenOptions?: FountainPenOptions;
+  /** Public nib identities used by explicit compatibility links. */
+  nibModels?: NibModelChoice[];
   /** Catalog product to display. */
   product: CatalogProduct;
 }) {
@@ -945,6 +956,11 @@ export function ProductDetailPage({
             ) : null,
           )}
         </dl>
+        <FountainPenModelDetails
+          product={product}
+          options={fountainPenOptions}
+          nibModels={nibModels}
+        />
         {product.compatibleParts.length ? (
           <section className="grid gap-4">
             <h2 className="text-lg font-semibold">

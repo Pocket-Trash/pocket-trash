@@ -250,3 +250,24 @@ export function getGrimsmoVariationBatchJobId(input: {
 function createJobId(...parts: readonly string[]): string {
   return parts.map((part) => encodeURIComponent(part)).join("--");
 }
+
+/** Identifies an append-only Matthew family source-image state.
+ * @param input - Stable listing, image identity, and public source URL.
+ * @returns Deterministic portable upload job identifier.
+ */
+export function getMatthewImageUploadJobId(input: {
+  /** Preserved source listing. */
+  listingId: number;
+  /** Stable source photo. */
+  sourceImageId: string;
+  /** Public media URL. */
+  sourceUrl: string;
+}): string {
+  return createJobId(
+    "matthew-martin",
+    "catalog-image",
+    String(input.listingId),
+    input.sourceImageId,
+    hashObject(input.sourceUrl),
+  );
+}

@@ -11,7 +11,7 @@ try {
 
   if (!command) {
     throw new Error(
-      "Expected scraper command. Use cron:run, scrape, process:queue, or process:dead-letter.",
+      "Expected scraper command. Use cron:run, scrape, backfill, process:queue, or process:dead-letter.",
     );
   }
 
@@ -51,7 +51,7 @@ function getRunnerCommand(command, commandArgs) {
     };
   }
 
-  if (command === "scrape") {
+  if (command === "scrape" || command === "backfill") {
     return {
       args: [
         "packages/infisical-runner/src/cli.ts",
