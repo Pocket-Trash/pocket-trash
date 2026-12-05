@@ -36,15 +36,36 @@ const docgen = dependency(
 );
 /** Installed caller used to resolve the active dependency graph. */
 const vercel = dependency(resolve("package.json"), "vercel");
-/** Installed caller used to resolve the active dependency graph. */
-const vercelNode = dependency(vercel.resolve("./package.json"), "@vercel/node");
-/** Installed caller used to resolve the active dependency graph. */
-const nft = dependency(vercelNode.resolve("./package.json"), "@vercel/nft");
+/**
+ * JavaScript builders behind the Vercel CLI. Vercel installs this optional
+ * package only on platforms without a native CLI binary, so it is absent on
+ * Linux, macOS, and Windows.
+ */
+const cliSupport = (() => {
+  try {
+    return dependency(vercel.resolve("./package.json"), "@vercel/cli-support");
+  } catch {
+    return null;
+  }
+})();
+/** Vercel's file tracer, when the JavaScript builders are installed. */
+const nft =
+  cliSupport &&
+  dependency(
+    dependency(cliSupport.resolve("./package.json"), "@vercel/node").resolve(
+      "./package.json",
+    ),
+    "@vercel/nft",
+  );
 for (const [parent, require] of [
   ["Vercel tracing", nft],
   ["Storybook docgen", docgen],
 ]) {
-  test(`${parent} stops directory reads after cancellation`, async (t) => {
+  test(`${parent} stops directory reads after cancellation`, {
+    skip: require
+      ? false
+      : "the native Vercel CLI installs no JavaScript tracer",
+  }, async (t) => {
     const { glob, globStream, globSync } = require("glob");
     const cwd = fs.mkdtempSync(join(tmpdir(), "glob-cancellation-"));
     t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
