@@ -18,6 +18,7 @@ import {
   addCollectionProduct,
   createCatalogMaker,
   createCatalogMaterial,
+  getCollectionAddContext,
   saveCatalogProduct,
   saveCollection,
   updateCollectionItem,
@@ -33,9 +34,14 @@ import {
 import { CatalogApprovalControls } from "./catalog-pages";
 import { collectionFixture, productFixture } from "./catalog-test-fixtures";
 import {
+  fountainPenItemDefaults,
+  nibItemDefaults,
+} from "./fountain-pen-collection";
+import {
   bockNibFixture,
   fountainCatalogOptions,
   fountainPenFixture,
+  jowoNibFixture,
 } from "./fountain-pen-test-fixtures";
 
 /** Stable navigation observer. */
@@ -60,7 +66,7 @@ vi.mock("@clerk/tanstack-react-start", () => ({
    * Supplies test authentication.
    * @returns Token callback.
    */
-  useAuth: () => ({ getToken: vi.fn() }),
+  useAuth: () => ({ getToken: vi.fn(), userId: "user_test" }),
 }));
 vi.mock("@/providers/locale-provider", () => ({
   /**
@@ -104,6 +110,7 @@ vi.mock("@/lib/catalog-api", async (original) => ({
   createCatalogMaker: vi.fn(),
   createCatalogMaterial: vi.fn(),
   addCollectionProduct: vi.fn(),
+  getCollectionAddContext: vi.fn(),
   updateCollectionItem: vi.fn(),
   saveCollection: vi.fn(),
 }));
@@ -308,7 +315,8 @@ async function chooseOption(
     ...container.querySelectorAll<HTMLButtonElement>("button"),
   ].find((node) => node.getAttribute("aria-label") === label);
   if (!trigger) throw new Error(`Missing picker: ${label}`);
-  await act(async () => trigger.click());
+  if (trigger.getAttribute("aria-expanded") !== "true")
+    await act(async () => trigger.click());
   const option = [
     ...document.querySelectorAll<HTMLElement>('[role="option"]'),
   ].find((node) => node.textContent === name);
@@ -368,6 +376,674 @@ describe("catalog mutation lifetimes", () => {
     container.remove();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("creates one pen with Default nib and multiple allowed materials without creating an owned nib", async () => {
+    const model = {
+      ...fountainPenFixture,
+      materials: [
+        ...fountainPenFixture.materials,
+        {
+          assignmentId: 1004,
+          weight: null,
+          materials: [
+            { id: 1004, name: "Zirconium", slug: "zirconium", specific: null },
+          ],
+        },
+      ],
+    };
+    vi.mocked(addCollectionProduct).mockResolvedValue({
+      ok: true,
+      collectionId: 1000,
+      collectionItemId: 42,
+    });
+    await act(async () =>
+      root.render(
+        <CollectionAddPage
+          collections={[collection]}
+          defaultCollectionName={null}
+          initialProductId={1000}
+          options={fountainCatalogOptions}
+          products={[model, bockNibFixture, jowoNibFixture]}
+        />,
+      ),
+    );
+    await chooseOption(container, "Materials", "Titanium");
+    await chooseOption(container, "Materials", "Zirconium");
+    await click(container, "Add to collection");
+    expect(addCollectionProduct).toHaveBeenCalledTimes(1);
+    expect(addCollectionProduct).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        productTypeSlug: "fountain-pen",
+        productId: 1000,
+        materialAssignmentIds: [1001, 1004],
+        materialAssignmentId: null,
+        fountainPen: {
+          sectionOptionId: 40,
+          finialOptionId: 50,
+          nib: { mode: "default", defaultNibWidthId: null },
+        },
+      }),
+    });
+  });
+
+  it("retains the selected owned nib on an incompatible section change until customization is confirmed", async () => {
+    const nib = {
+      ...collectionFixture(80, jowoNibFixture, 1013),
+      nib: nibItemDefaults(jowoNibFixture),
+    };
+    vi.mocked(addCollectionProduct).mockResolvedValue({
+      ok: true,
+      collectionId: 1000,
+      collectionItemId: 42,
+    });
+    await act(async () =>
+      root.render(
+        <CollectionAddPage
+          collections={[collection]}
+          defaultCollectionName={null}
+          initialProductId={1000}
+          options={fountainCatalogOptions}
+          products={[fountainPenFixture, bockNibFixture, jowoNibFixture]}
+          ownedItems={[nib]}
+        />,
+      ),
+    );
+    await chooseOption(container, "Installed nib", "Owned nib");
+    await chooseOption(container, "Owned nib", nib.displayName);
+    await chooseOption(container, "Fitted section", "Bock section");
+    expect(input(container, "Owned nib").value).toBe(nib.displayName);
+    await click(container, "Add to collection");
+    expect(addCollectionProduct).not.toHaveBeenCalled();
+    const confirm = container.querySelector<HTMLElement>(
+      '[role="switch"][aria-label="Confirm a customized fit"]',
+    );
+    if (!confirm)
+      throw new Error("Missing explicit customization confirmation.");
+    await act(async () => confirm.click());
+    await click(container, "Add to collection");
+    expect(addCollectionProduct).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        fountainPen: {
+          sectionOptionId: 41,
+          finialOptionId: 50,
+          nib: {
+            mode: "owned",
+            ownedNibCollectionItemId: 80,
+            customizationConfirmed: true,
+          },
+        },
+      }),
+    });
+  });
+
+  it("requires a deliberate nib-mode choice when a section has no included nib", async () => {
+    vi.mocked(addCollectionProduct).mockResolvedValue({
+      ok: true,
+      collectionId: 1000,
+      collectionItemId: 42,
+    });
+    await act(async () =>
+      root.render(
+        <CollectionAddPage
+          collections={[collection]}
+          defaultCollectionName={null}
+          initialProductId={1000}
+          options={fountainCatalogOptions}
+          products={[fountainPenFixture, bockNibFixture, jowoNibFixture]}
+        />,
+      ),
+    );
+    await chooseOption(container, "Fitted section", "Bock section");
+    await click(container, "Add to collection");
+    expect(addCollectionProduct).not.toHaveBeenCalled();
+    await chooseOption(
+      container,
+      "Installed nib",
+      formatTranslation("web.fountainPen.noNib", {}, "en-US"),
+    );
+    await click(container, "Add to collection");
+    expect(addCollectionProduct).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        fountainPen: {
+          sectionOptionId: 41,
+          finialOptionId: 50,
+          nib: { mode: "none" },
+        },
+      }),
+    });
+  });
+
+  it("cancels inline nib creation without changing or submitting the pen draft", async () => {
+    await act(async () =>
+      root.render(
+        <CollectionAddPage
+          collections={[collection]}
+          defaultCollectionName={null}
+          initialProductId={1000}
+          options={fountainCatalogOptions}
+          products={[fountainPenFixture, bockNibFixture, jowoNibFixture]}
+        />,
+      ),
+    );
+    await act(async () =>
+      edit(input(container, "Display name"), "My unchanged pen draft"),
+    );
+    await chooseOption(container, "Installed nib", "Owned nib");
+    await click(container, "Add nib");
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]');
+    if (!dialog) throw new Error("Missing independent nib dialog.");
+    await click(dialog, jowoNibFixture.name);
+    await click(dialog, "Cancel");
+    expect(input(container, "Display name").value).toBe(
+      "My unchanged pen draft",
+    );
+    expect(addCollectionProduct).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("retries an inline choice refresh without recreating the independently saved nib", async () => {
+    const nib = {
+      ...collectionFixture(80, jowoNibFixture, 1013),
+      nib: nibItemDefaults(jowoNibFixture),
+    };
+    vi.mocked(addCollectionProduct).mockResolvedValue({
+      ok: true,
+      collectionId: 1000,
+      collectionItemId: 80,
+    });
+    vi.mocked(getCollectionAddContext)
+      .mockRejectedValueOnce(new Error("Refresh unavailable"))
+      .mockResolvedValue({
+        collections: [collection],
+        ownedItems: [nib],
+        defaultCollectionName: null,
+        syncIncomplete: false,
+      });
+    await act(async () =>
+      root.render(
+        <CollectionAddPage
+          collections={[collection]}
+          defaultCollectionName={null}
+          initialProductId={1000}
+          options={fountainCatalogOptions}
+          products={[fountainPenFixture, bockNibFixture, jowoNibFixture]}
+        />,
+      ),
+    );
+    await chooseOption(container, "Installed nib", "Owned nib");
+    await click(container, "Add nib");
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]');
+    if (!dialog) throw new Error("Missing independent nib dialog.");
+    await click(dialog, jowoNibFixture.name);
+    await click(
+      dialog,
+      formatTranslation("web.fountainPen.addNibAndUse", {}, "en-US"),
+    );
+    expect(addCollectionProduct).toHaveBeenCalledTimes(1);
+    expect(dialog.textContent).toContain(
+      formatTranslation("web.fountainPen.inlineNibSaveError", {}, "en-US"),
+    );
+    await click(
+      dialog,
+      formatTranslation("web.fountainPen.addNibAndUse", {}, "en-US"),
+    );
+    expect(addCollectionProduct).toHaveBeenCalledTimes(1);
+    expect(input(container, "Owned nib").value).toBe(nib.displayName);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("keeps the saved nib independent when the unchanged pen draft later fails", async () => {
+    const file = new File(["image"], "retained-pen.png", { type: "image/png" });
+    const nib = {
+      ...collectionFixture(80, jowoNibFixture, 1013),
+      nib: nibItemDefaults(jowoNibFixture),
+    };
+    vi.mocked(addCollectionProduct)
+      .mockResolvedValueOnce({
+        ok: true,
+        collectionId: 1000,
+        collectionItemId: 80,
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        requiresConfirmation: false,
+        fieldErrors: {},
+        formError: "web.catalog.error.form",
+      });
+    vi.mocked(getCollectionAddContext).mockResolvedValue({
+      collections: [collection],
+      ownedItems: [nib],
+      defaultCollectionName: null,
+      syncIncomplete: false,
+    });
+    await act(async () =>
+      root.render(
+        <CollectionAddPage
+          collections={[collection]}
+          defaultCollectionName={null}
+          initialProductId={1000}
+          options={fountainCatalogOptions}
+          products={[fountainPenFixture, bockNibFixture, jowoNibFixture]}
+        />,
+      ),
+    );
+    await act(async () =>
+      edit(input(container, "Display name"), "My retained pen"),
+    );
+    const description = container.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="Description"]',
+    );
+    if (!description) throw new Error("Missing parent description.");
+    await act(async () => edit(description, "Personal pen notes"));
+    await chooseFiles(container, "collection-item-images", [file]);
+    await chooseOption(container, "Installed nib", "Owned nib");
+    await click(container, "Add nib");
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]');
+    if (!dialog) throw new Error("Missing independent nib dialog.");
+    await click(dialog, jowoNibFixture.name);
+    await click(
+      dialog,
+      formatTranslation("web.fountainPen.addNibAndUse", {}, "en-US"),
+    );
+    expect(input(container, "Display name").value).toBe("My retained pen");
+    expect(description.value).toBe("Personal pen notes");
+    expect(container.textContent).toContain("retained-pen.png");
+    expect(input(container, "Owned nib").value).toBe(nib.displayName);
+    await click(container, "Add to collection");
+    expect(addCollectionProduct).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(addCollectionProduct).mock.calls[0]?.[0]).toMatchObject({
+      data: { productTypeSlug: "nib" },
+    });
+    expect(vi.mocked(addCollectionProduct).mock.calls[1]?.[0]).toMatchObject({
+      data: {
+        productTypeSlug: "fountain-pen",
+        displayName: "My retained pen",
+        description: "Personal pen notes",
+        fountainPen: { nib: { mode: "owned", ownedNibCollectionItemId: 80 } },
+      },
+    });
+    await click(container, "Cancel");
+    expect(addCollectionProduct).toHaveBeenCalledTimes(2);
+  });
+
+  it("reuses the pending collection created by the inline nib instead of creating it again for the pen", async () => {
+    const destination = {
+      ...collection,
+      id: 2000,
+      name: "My fountain pens",
+      isPrivate: true,
+    };
+    const nib = {
+      ...collectionFixture(80, jowoNibFixture, 1013),
+      collectionId: destination.id,
+      collectionIsPrivate: true,
+      isPrivate: true,
+      nib: nibItemDefaults(jowoNibFixture),
+    };
+    vi.mocked(addCollectionProduct)
+      .mockResolvedValueOnce({
+        ok: true,
+        collectionId: destination.id,
+        collectionItemId: 80,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        collectionId: destination.id,
+        collectionItemId: 81,
+      });
+    vi.mocked(getCollectionAddContext).mockResolvedValue({
+      collections: [destination],
+      ownedItems: [nib],
+      defaultCollectionName: null,
+      syncIncomplete: false,
+    });
+    await act(async () =>
+      root.render(
+        <CollectionAddPage
+          collections={[]}
+          defaultCollectionName={destination.name}
+          initialProductId={1000}
+          options={fountainCatalogOptions}
+          products={[fountainPenFixture, bockNibFixture, jowoNibFixture]}
+        />,
+      ),
+    );
+    await chooseOption(container, "Installed nib", "Owned nib");
+    await click(container, "Add nib");
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]');
+    if (!dialog) throw new Error("Missing independent nib dialog.");
+    await click(dialog, jowoNibFixture.name);
+    await click(
+      dialog,
+      formatTranslation("web.fountainPen.addNibAndUse", {}, "en-US"),
+    );
+    expect(vi.mocked(addCollectionProduct).mock.calls[0]?.[0]).toMatchObject({
+      data: {
+        collectionId: null,
+        newCollection: { name: destination.name, isPrivate: true },
+      },
+    });
+    await click(container, "Add to collection");
+    expect(addCollectionProduct).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(addCollectionProduct).mock.calls[1]?.[0]).toMatchObject({
+      data: {
+        collectionId: destination.id,
+        newCollection: null,
+        fountainPen: { nib: { mode: "owned", ownedNibCollectionItemId: 80 } },
+      },
+    });
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it("installs an independently created nib while preserving an edited pen draft", async () => {
+    const item = {
+      ...collectionFixture(42, fountainPenFixture, 1003),
+      isOwner: true,
+      fountainPen: fountainPenItemDefaults(fountainPenFixture),
+    };
+    const nib = {
+      ...collectionFixture(80, jowoNibFixture, 1013),
+      nib: nibItemDefaults(jowoNibFixture),
+    };
+    vi.mocked(addCollectionProduct).mockResolvedValue({
+      ok: true,
+      collectionId: 1000,
+      collectionItemId: 80,
+    });
+    vi.mocked(getCollectionAddContext).mockResolvedValue({
+      collections: [collection],
+      ownedItems: [nib],
+      defaultCollectionName: null,
+      syncIncomplete: false,
+    });
+    vi.mocked(updateCollectionItem).mockResolvedValue({ ok: true });
+    await act(async () =>
+      root.render(
+        <CollectionEditPage
+          item={item}
+          product={fountainPenFixture}
+          catalogProducts={[fountainPenFixture, bockNibFixture, jowoNibFixture]}
+          ownedButtons={[]}
+          buttonProducts={[]}
+          collections={[collection]}
+          options={fountainCatalogOptions}
+        />,
+      ),
+    );
+    await act(async () =>
+      edit(input(container, "Display name"), "Pen draft retained on edit"),
+    );
+    await chooseOption(container, "Installed nib", "Owned nib");
+    await click(container, "Add nib");
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]');
+    if (!dialog) throw new Error("Missing independent nib dialog.");
+    await click(dialog, jowoNibFixture.name);
+    await click(
+      dialog,
+      formatTranslation("web.fountainPen.addNibAndUse", {}, "en-US"),
+    );
+    expect(updateCollectionItem).not.toHaveBeenCalled();
+    expect(input(container, "Display name").value).toBe(
+      "Pen draft retained on edit",
+    );
+    expect(input(container, "Owned nib").value).toBe(nib.displayName);
+    await click(container, "Save changes");
+    expect(addCollectionProduct).toHaveBeenCalledTimes(1);
+    expect(updateCollectionItem).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        displayName: "Pen draft retained on edit",
+        fountainPen: expect.objectContaining({
+          nib: expect.objectContaining({
+            mode: "owned",
+            ownedNibCollectionItemId: 80,
+          }),
+        }),
+      }),
+    });
+  });
+
+  it("saves actual two-tone plating and an ebonite upgrade without changing the nib model", async () => {
+    vi.mocked(addCollectionProduct).mockResolvedValue({
+      ok: true,
+      collectionId: 1000,
+      collectionItemId: 80,
+    });
+    await act(async () =>
+      root.render(
+        <CollectionAddPage
+          collections={[collection]}
+          defaultCollectionName={null}
+          initialProductId={1010}
+          options={fountainCatalogOptions}
+          products={[bockNibFixture]}
+        />,
+      ),
+    );
+    expect(input(container, "Materials").disabled).toBe(true);
+    await chooseOption(
+      container,
+      "Writing width",
+      fountainCatalogOptions.fountainPenOptions?.nibWidths.find(
+        (width) => width.id === 21,
+      )?.name ?? "Missing width",
+    );
+    await chooseOption(
+      container,
+      "Feed material",
+      formatTranslation("web.nib.componentMaterials.ebonite", {}, "en-US"),
+    );
+    await chooseOption(
+      container,
+      "Plating style",
+      formatTranslation("web.nib.styles.twoTone", {}, "en-US"),
+    );
+    await chooseOption(
+      container,
+      formatTranslation("web.nib.bodyCoating", {}, "en-US"),
+      "Rhodium",
+    );
+    await click(container, "Add to collection");
+    expect(addCollectionProduct).toHaveBeenCalledTimes(1);
+    expect(addCollectionProduct).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        productTypeSlug: "nib",
+        productId: 1010,
+        materialAssignmentId: 1001,
+        nib: {
+          widthId: 21,
+          feedMaterial: "ebonite",
+          housingMaterial: "plastic",
+          platingStyle: "two-tone",
+          coatingMetalId: null,
+          bodyCoatingMetalId: 30,
+          tinesCoatingMetalId: null,
+        },
+      }),
+    });
+    expect(saveCatalogProduct).not.toHaveBeenCalled();
+  });
+
+  it("preserves existing pen material and nib snapshots when only its display name changes", async () => {
+    const item = {
+      ...collectionFixture(42, fountainPenFixture, 1003),
+      isOwner: true,
+      fountainPen: {
+        ...fountainPenItemDefaults(fountainPenFixture),
+        nib: { mode: "default" as const, defaultNibWidthId: 21 },
+      },
+    };
+    vi.mocked(updateCollectionItem).mockResolvedValue({ ok: true });
+    await act(async () =>
+      root.render(
+        <CollectionEditPage
+          item={item}
+          product={fountainPenFixture}
+          catalogProducts={[fountainPenFixture, bockNibFixture, jowoNibFixture]}
+          ownedButtons={[]}
+          buttonProducts={[]}
+          collections={[collection]}
+          options={fountainCatalogOptions}
+        />,
+      ),
+    );
+    await act(async () =>
+      edit(input(container, "Display name"), "Personal pen name"),
+    );
+    await click(container, "Save changes");
+    expect(updateCollectionItem).toHaveBeenCalledWith({
+      data: expect.objectContaining({ displayName: "Personal pen name" }),
+    });
+    const submitted = vi.mocked(updateCollectionItem).mock.calls[0]?.[0]
+      ?.data as Record<string, unknown>;
+    expect(submitted.fountainPen).toBeUndefined();
+    expect(submitted.materialAssignmentIds).toBeUndefined();
+    expect(submitted.materialAssignmentId).toBeUndefined();
+    expect(addCollectionProduct).not.toHaveBeenCalled();
+  });
+
+  it.each(["inherited", "staff"])(
+    "retains %s privacy when editing an independently owned nib",
+    async (privacy) => {
+      const item = {
+        ...collectionFixture(80, bockNibFixture, 1013),
+        isOwner: true,
+        isPrivate: true,
+        savedIsPrivate: false,
+        privacyInheritedFromItemId: privacy === "inherited" ? 42 : null,
+        isAdminPrivate: privacy === "staff",
+        nib: nibItemDefaults(bockNibFixture),
+      };
+      vi.mocked(updateCollectionItem).mockResolvedValue({ ok: true });
+      await act(async () =>
+        root.render(
+          <CollectionEditPage
+            item={item}
+            product={bockNibFixture}
+            catalogProducts={[bockNibFixture]}
+            ownedButtons={[]}
+            buttonProducts={[]}
+            collections={[collection]}
+            options={fountainCatalogOptions}
+          />,
+        ),
+      );
+      const privacySwitch = collectionVisibilitySwitch(container);
+      expect(privacySwitch.getAttribute("aria-checked")).toBe("false");
+      expect(privacySwitch.hasAttribute("data-disabled")).toBe(true);
+      await act(async () =>
+        edit(input(container, "Display name"), "Reviewed nib name"),
+      );
+      await click(container, "Save changes");
+      const submitted = vi.mocked(updateCollectionItem).mock.calls[0]?.[0]
+        ?.data as Record<string, unknown>;
+      expect(submitted.isPrivate).toBeUndefined();
+      expect(submitted.nib).toBeUndefined();
+    },
+  );
+
+  it.each(["owner", "source collection", "staff"])(
+    "inherits pen privacy for an owned nib with %s privacy while retaining staff restrictions",
+    async (privacy) => {
+      const blocked = privacy === "staff";
+      const nib = {
+        ...collectionFixture(80, jowoNibFixture, 1013),
+        isPrivate: true,
+        isAdminPrivate: blocked,
+        collectionIsPrivate: privacy === "source collection",
+        nib: nibItemDefaults(jowoNibFixture),
+      };
+      vi.mocked(addCollectionProduct).mockResolvedValue({
+        ok: true,
+        collectionId: 1000,
+        collectionItemId: 42,
+      });
+      await act(async () =>
+        root.render(
+          <CollectionAddPage
+            collections={[collection]}
+            defaultCollectionName={null}
+            initialProductId={1000}
+            options={fountainCatalogOptions}
+            products={[fountainPenFixture, jowoNibFixture]}
+            ownedItems={[nib]}
+          />,
+        ),
+      );
+      await chooseOption(container, "Installed nib", "Owned nib");
+      await chooseOption(container, "Owned nib", nib.displayName);
+      expect(
+        collectionVisibilitySwitch(container).getAttribute("aria-checked"),
+      ).toBe(String(!blocked));
+      expect(
+        collectionVisibilitySwitch(container).hasAttribute("data-disabled"),
+      ).toBe(blocked);
+      if (blocked)
+        expect(container.textContent).toContain(
+          formatTranslation(
+            "web.slider.privacy.blockingComponent",
+            { component: nib.displayName },
+            "en-US",
+          ),
+        );
+      await click(container, "Add to collection");
+      expect(addCollectionProduct).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          isPrivate: blocked,
+          fountainPen: expect.objectContaining({
+            nib: expect.objectContaining({
+              mode: "owned",
+              ownedNibCollectionItemId: 80,
+            }),
+          }),
+        }),
+      });
+    },
+  );
+
+  it("can publish a private pen whose installed nib inherits the pen's privacy", async () => {
+    const item = {
+      ...collectionFixture(42, fountainPenFixture, 1003),
+      isOwner: true,
+      isPrivate: true,
+      fountainPen: {
+        ...fountainPenItemDefaults(fountainPenFixture),
+        nib: {
+          mode: "owned" as const,
+          ownedNibCollectionItemId: 80,
+          customizationConfirmed: false,
+        },
+      },
+    };
+    const nib = {
+      ...collectionFixture(80, jowoNibFixture, 1013),
+      isPrivate: true,
+      privacyInheritedFromItemId: item.collectionItemId,
+      nib: nibItemDefaults(jowoNibFixture),
+    };
+    vi.mocked(updateCollectionItem).mockResolvedValue({ ok: true });
+    await act(async () =>
+      root.render(
+        <CollectionEditPage
+          item={item}
+          product={fountainPenFixture}
+          catalogProducts={[fountainPenFixture, jowoNibFixture]}
+          ownedItems={[nib]}
+          ownedButtons={[]}
+          buttonProducts={[]}
+          collections={[collection]}
+          options={fountainCatalogOptions}
+        />,
+      ),
+    );
+    const visibility = collectionVisibilitySwitch(container);
+    expect(visibility.hasAttribute("data-disabled")).toBe(false);
+    await act(async () => visibility.click());
+    expect(visibility.getAttribute("aria-checked")).toBe("true");
+    await click(container, "Save changes");
+    expect(updateCollectionItem).toHaveBeenCalledWith({
+      data: expect.objectContaining({ isPrivate: false }),
+    });
   });
 
   it("submits unknown capabilities and model-owned options, then clears C/C fit when removed", async () => {
