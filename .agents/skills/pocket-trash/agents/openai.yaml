@@ -1,4 +1,0 @@
-interface:
-  display_name: "Pocket Trash"
-  short_description: "List Pocket Trash repo workflow skills"
-  default_prompt: "Use $pocket-trash to list the available Pocket Trash skills."
