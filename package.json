@@ -7,6 +7,13 @@
   "engines": {
     "node": ">=24.21.0 <25"
   },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.21.0",
+      "onFail": "download"
+    }
+  },
   "scripts": {
     "agent-skills:update": "pnpm exec skills add pocket-trash/skills --skill '*' --agent codex claude-code -y",
     "build": "pnpm security:audit && turbo run build",
@@ -58,7 +65,7 @@
     "test:security": "node --import tsx --test scripts/security-policy.test.mjs scripts/security-glob.test.mjs",
     "test:watch": "turbo run test:watch",
     "test:watch:no-infisical": "turbo run test:watch:no-infisical",
-    "test:workflows": "node --import tsx --test scripts/dev-redis.test.mjs scripts/change-classification.test.mjs scripts/database-change-detection.test.mjs scripts/check-changelog-reminder.test.mjs scripts/developer-commands.test.mjs scripts/e2e-local-contract.test.mjs scripts/validate-pr.test.mjs scripts/check-pr-changeset.test.mjs scripts/check-railway-context.test.mjs scripts/release.test.mjs scripts/railway-config.test.mjs scripts/railway-preview-queue.test.mjs scripts/railway-preview-variables.test.mjs scripts/vercel-preview-http.test.mjs scripts/dependabot-changeset.test.mjs scripts/dependabot-config.test.mjs",
+    "test:workflows": "node --import tsx --test scripts/dev-redis.test.mjs scripts/change-classification.test.mjs scripts/database-change-detection.test.mjs scripts/check-changelog-reminder.test.mjs scripts/developer-commands.test.mjs scripts/e2e-local-contract.test.mjs scripts/validate-pr.test.mjs scripts/check-pr-changeset.test.mjs scripts/check-railway-context.test.mjs scripts/release.test.mjs scripts/railway-config.test.mjs scripts/railway-preview-queue.test.mjs scripts/railway-preview-variables.test.mjs scripts/vercel-preview-http.test.mjs scripts/dependabot-changeset.test.mjs scripts/dependabot-config.test.mjs scripts/node-version.test.mjs",
     "typecheck": "turbo run typecheck && pnpm typecheck:railway",
     "typecheck:railway": "tsc -p .railway/tsconfig.json --noEmit",
     "users:reconcile": "pnpm --filter @app/api users:reconcile",
