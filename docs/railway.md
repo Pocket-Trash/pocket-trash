@@ -265,9 +265,9 @@ them only for database-changing PRs with an isolated Neon branch; other previews
 share the preview database and keep cron disabled.
 
 Source schedules are a complete, reviewed registry of standard five-field UTC
-expressions in [`cron.ts`](../apps/scraper/src/cron.ts). Autmog and Grimsmo Saga
-run every 30 minutes during Pens cutover verification; the three Grimsmo knife
-sources remain hourly. Railway invokes the dispatcher with `*/5 * * * *`.
+expressions in [`cron.ts`](../apps/scraper/src/cron.ts). Autmog runs Mondays and
+Grimsmo Saga Thursdays at 02:00 UTC. Matthew Martin current discovery runs daily
+at 02:00 UTC; the three Grimsmo knife sources remain hourly. Railway invokes the dispatcher with `*/5 * * * *`.
 The complete registry is validated before any Redis or task side effects. One
 invocation-wide timestamp determines every source's latest scheduled occurrence.
 
@@ -411,3 +411,47 @@ Railway service reference so it resolves inside the preview environment.
   forward fix is deployed.
 - Before re-enabling cron, confirm `DATABASE_URL` and `REDIS_URL` resolve in the
   target Railway environment and inspect the failed deployment logs.
+
+
+### Matthew Martin fountain pens
+
+`matthew-martin` discovers current public shop/sitemap links daily at 02:00 UTC.
+Run `pnpm scraper:scrape -- matthew-martin` manually for the same current mode.
+Historical enumeration is separate: `pnpm scraper:backfill -- matthew-martin`.
+It resumes the Redis cursor, consumes the 47 saved historical URLs and published
+archive links first, then probes only the confirmed simple numeric URL pattern
+from 1 through the highest observed pen number. At the saved bound of 363,
+numeric probes alone require at least 73 minutes. Random suffixes are never
+guessed. The previously confirmed OG1-250 404 is recorded and skipped.
+
+One Redis request lease coordinates current discovery, historical backfill, and
+source-image downloads across workers. Every source HTTP call, robots check,
+redirect, and retry observes at least 12 seconds between starts. Responses with
+`Retry-After` extend the shared cooldown. Do not run a parallel ad hoc maker
+fetcher that bypasses this budget. Source requests use public HTML, embedded
+structured data, XML sitemaps, and archived HTML, never Squarespace JSON/API
+endpoints. Robots exclusions are enforced before public pages and media.
+
+Checkpoints live at `scraper:matthew-martin:<current|backfill>:checkpoint:v1`.
+They retain discovery provenance, the latest attempt, and the last verified
+normalized observation with its verification time. Hard/soft 404s complete a
+candidate; transient errors pause and retry on a later invocation, up to three
+attempts before recording exhaustion and advancing. A lost queue delivery leaves
+the candidate unfinished. SIGINT/SIGTERM stop cooperatively. Non-production
+runs stop after 30 candidates or HTTP calls, including redirects and robots;
+resume by invoking the same command. Keep the Redis volume to retain progress.
+
+The source writes unnumbered OG1, OG2, OG3, and Shonk family models. It appends
+supported independent body materials, finishes, colors, patterns, source links,
+and images; existing capabilities, privacy, moderation, descriptions, appearance
+options, and cover images remain authored data. Sold or disappeared listings
+never delete catalog appearances. Unmapped source words are reported for review.
+C/C observations use connector family and length; no per-model converter links
+or acceptance/shutoff flags are created. Catalog references from ENG-691 must be
+seeded before processing. Queue processors use the shared image service, with
+source media requests sharing the same robots and request-budget boundary.
+
+`SCRAPER_DRY_RUN=true` reads sources and reports observations without catalog or
+object-storage writes, item/image enqueueing, or discovery checkpoint advancement.
+Operational run logs and the Redis HTTP budget remain active. Run dry discovery
+before draining existing queues if their jobs must also remain untouched.

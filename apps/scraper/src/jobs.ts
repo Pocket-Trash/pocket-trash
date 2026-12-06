@@ -9,6 +9,14 @@ import {
 } from "./db/autmog.js";
 import type { createScraperJobEnv } from "./env.schema.js";
 import { runGrimsmoProducer } from "./grimsmo/producer.js";
+import { MatthewRequestGate } from "./matthew-martin/budget.js";
+import { createMatthewImageFetch } from "./matthew-martin/images.js";
+import { runMatthewProducer } from "./matthew-martin/producer.js";
+import { MatthewSourceClient } from "./matthew-martin/source.js";
+import {
+  type MatthewCrawlMode,
+  MatthewDiscoveryStore,
+} from "./matthew-martin/state.js";
 import {
   runQueueDeadLetterProcessor,
   runQueueProcessor,
@@ -59,6 +67,8 @@ export type ScraperJobContext = {
    * Configured image-storage service.
    */
   imageStorage: ImagesService;
+  /** Shared image service configured with the Matthew request budget. */
+  matthewImageStorage?: ImagesService;
   /** Redis connection used by scraper-owned cron checkpoints. */
   redis: ReturnType<typeof createRedisConnection>;
   /**
@@ -126,6 +136,26 @@ export async function createScraperJobContext(
     });
   }
 
+  const matthewServices = createServices();
+  try {
+    matthewServices.configure({
+      images: {
+        accessKey: env.BUNNY_STORAGE_ACCESS_KEY,
+        endpoint: env.BUNNY_STORAGE_ENDPOINT,
+        zoneName: env.BUNNY_STORAGE_ZONE_NAME,
+        cdnBaseUrl: env.BUNNY_CDN_BASE_URL,
+        dryRun: env.SCRAPER_DRY_RUN,
+        provider: env.IMAGE_STORAGE_PROVIDER,
+        fetch: createMatthewImageFetch(redis, env.BUNNY_STORAGE_ENDPOINT),
+        // Allows robots and explicit redirect cooldowns; each actual request still times out after twenty seconds.
+        fetchTimeoutMs: 300_000,
+      },
+      logger,
+    });
+  } catch (error) {
+    redis.disconnect();
+    throw error;
+  }
   const queues = createScraperQueues(env.REDIS_URL);
 
   return {
@@ -141,6 +171,7 @@ export async function createScraperJobContext(
     db,
     imageFolderPrefix: env.BUNNY_IMAGE_FOLDER_PREFIX,
     imageStorage: services.images,
+    matthewImageStorage: matthewServices.images,
     queues,
     redis,
   };
@@ -233,6 +264,11 @@ export async function runSourceProducerJob({
    */
   source: ScraperSourceName;
 }) {
+  if (source === scraperSources.matthewMartin) {
+    await runMatthewProducerJob({ context, env, logger, mode: "current" });
+    return;
+  }
+
   if (source === scraperSources.autmog) {
     await runAutmogProducerJob({ context, env, logger });
     return;
@@ -418,6 +454,7 @@ export async function runQueueProcessorJob({
         dryRun: env.SCRAPER_DRY_RUN,
         imageFolderPrefix: context.imageFolderPrefix,
         imageStorage: context.imageStorage,
+        matthewImageStorage: context.matthewImageStorage,
         logger,
         queues: context.queues,
       });
@@ -513,6 +550,7 @@ async function runLoggedCommand({
   command:
     | "process:dead-letter"
     | "process:queue"
+    | "backfill:matthew-martin"
     | `scrape:${ScraperSourceName}`;
   /**
    * Database used to persist the scraper-run lifecycle.
@@ -617,4 +655,56 @@ async function runLoggedCommand({
       process.removeListener(signal, listener);
     }
   }
+}
+
+/** Runs current discovery or the separately requested resumable historical crawl.
+ * @param options - Shared resources, limits, dry-run control, and crawl mode.
+ * @rejects When persistence, queue delivery, or process cancellation stops work.
+ */
+export async function runMatthewProducerJob({
+  context,
+  env,
+  logger,
+  mode,
+}: {
+  /** Connected scraper resources. */ context: ScraperJobContext;
+  /** Environment controlling development caps and dry runs. */ env?: ScraperJobEnv;
+  /** Structured lifecycle logger. */ logger: Logger;
+  /** Historical work is explicit and never scheduled daily. */ mode: MatthewCrawlMode;
+}) {
+  const limit = getSourceScrapeLimit(env?.APP_ENV);
+  const gate = new MatthewRequestGate({ store: context.redis });
+  await runLoggedCommand({
+    command:
+      mode === "backfill" ? "backfill:matthew-martin" : "scrape:matthew-martin",
+    db: context.db,
+    jobType: "producer",
+    source: scraperSources.matthewMartin,
+    logger,
+    /** Executes a cancellable, budgeted crawl without implicit numeric daily scans.
+     * @param signal - Process-interruption cancellation.
+     * @returns Numeric discovery and resume statistics.
+     */
+    execute: async (signal) =>
+      await runMatthewProducer({
+        store: new MatthewDiscoveryStore(context.redis),
+        client: new MatthewSourceClient({
+          /** Routes one source call through distributed throttling.
+           * @param url - Public source URL.
+           * @param init - Redirect policy and cancellation.
+           * @returns Budgeted HTTP response.
+           * @rejects When coordination or the HTTP call fails.
+           */
+          request: (url, init) => gate.request(url, init),
+          signal,
+          requestLimit: limit,
+        }),
+        queues: context.queues,
+        logger,
+        mode,
+        dryRun: env?.SCRAPER_DRY_RUN ?? false,
+        limit,
+        signal,
+      }),
+  });
 }

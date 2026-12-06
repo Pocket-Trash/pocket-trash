@@ -200,6 +200,11 @@ export const loggerMessages = {
     update: "resources.update",
   },
   scraper: {
+    source: {
+      candidateCompleted: "scraper.source.candidate.completed",
+      candidateDeferred: "scraper.source.candidate.deferred",
+      unmappedTerms: "scraper.source.terms.unmapped",
+    },
     autmog: {
       fetchCompleted: "scraper.autmog.fetch.completed",
       fetchFailed: "scraper.autmog.fetch.failed",

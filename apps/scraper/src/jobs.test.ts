@@ -5,12 +5,14 @@ import { finishScraperRun, startScraperRun } from "./db/autmog.js";
 import { runGrimsmoProducer } from "./grimsmo/producer.js";
 import {
   runAllSourceProducerJobs,
+  runMatthewProducerJob,
   runQueueProcessorJob,
   runSourceProducerJob,
   ScraperCommandInterruptedError,
   type ScraperJobContext,
   scraperSourceKeys,
 } from "./jobs.js";
+import { runMatthewProducer } from "./matthew-martin/producer.js";
 import { runQueueProcessor } from "./queue/processor.js";
 import { scraperSources } from "./scraper-types.js";
 
@@ -31,6 +33,22 @@ vi.mock("./grimsmo/producer.js", () => ({
     inventoryFetchedCount: 0,
     items: [],
     removedCompletedItemJobs: 0,
+  })),
+}));
+
+vi.mock("./matthew-martin/producer.js", () => ({
+  runMatthewProducer: vi.fn(async () => ({
+    fetchedCount: 0,
+    enqueuedCount: 0,
+    discoveredCount: 0,
+    notFoundCount: 0,
+    excludedCount: 0,
+    unmappedCount: 0,
+    deferredCount: 0,
+    limitReached: 0,
+    pausedUntil: 0,
+    nextNumber: 1,
+    highestObserved: 363,
   })),
 }));
 
@@ -82,6 +100,7 @@ describe("scraper jobs", () => {
   });
 
   afterEach(() => {
+    vi.mocked(runMatthewProducer).mockClear();
     vi.mocked(finishScraperRun).mockReset();
     vi.mocked(startScraperRun).mockReset();
     vi.mocked(runAutmogProducer).mockReset();
@@ -106,6 +125,39 @@ describe("scraper jobs", () => {
     ).resolves.toBeUndefined();
     expect(context.redis.get).not.toHaveBeenCalled();
     expect(context.redis.set).not.toHaveBeenCalled();
+  });
+
+  it("dispatches bounded daily discovery separately from manual backfill", async () => {
+    const context = createContext();
+    const logger = createNoopLogger();
+    await runSourceProducerJob({
+      context,
+      logger,
+      source: scraperSources.matthewMartin,
+    });
+    expect(runMatthewProducer).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        mode: "current",
+        limit: 30,
+        dryRun: false,
+        signal: expect.any(AbortSignal),
+      }),
+    );
+    await runMatthewProducerJob({
+      context,
+      logger,
+      mode: "backfill",
+      env: { APP_ENV: "production", SCRAPER_DRY_RUN: true } as Parameters<
+        typeof runMatthewProducerJob
+      >[0]["env"],
+    });
+    expect(runMatthewProducer).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        mode: "backfill",
+        limit: undefined,
+        dryRun: true,
+      }),
+    );
   });
 
   it("runs Grimsmo source producers", async () => {

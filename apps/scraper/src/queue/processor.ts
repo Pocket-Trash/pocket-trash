@@ -6,6 +6,7 @@ import {
   syncCanonicalAutmogImage,
   syncCanonicalAutmogPen,
 } from "../db/autmog-catalog.js";
+import { syncCanonicalCatalogImage } from "../db/catalog-images.js";
 import {
   reconcileGrimsmoKnifeVariationBatch,
   syncGrimsmoKnifeVariation,
@@ -21,6 +22,7 @@ import {
   markTmpImageFailed,
   markTmpImageUploaded,
 } from "../db/images.js";
+import { syncCanonicalMatthewPen } from "../db/matthew-catalog.js";
 import {
   type GrimsmoKnifeSourceName,
   type ScraperImageJob,
@@ -30,6 +32,7 @@ import {
 import {
   getAutmogImageUploadJobId,
   getGrimsmoSagaImageUploadJobId,
+  getMatthewImageUploadJobId,
   getTmpImageDeleteJobId,
   getTmpImageUploadJobId,
 } from "./job-ids.js";
@@ -88,6 +91,8 @@ export type RunQueueProcessorOptions = {
    * Image service used for upload and deletion operations.
    */
   imageStorage: ImagesService;
+  /** Source-budgeted image service for Matthew downloads. */
+  matthewImageStorage?: ImagesService;
   /**
    * Logger used for scraper lifecycle events.
    */
@@ -301,6 +306,7 @@ export async function runQueueProcessor({
   dryRun = false,
   imageFolderPrefix,
   imageStorage,
+  matthewImageStorage,
   logger,
   queues,
 }: RunQueueProcessorOptions): Promise<RunQueueProcessorResult> {
@@ -351,6 +357,7 @@ export async function runQueueProcessor({
           errorCounter,
           imageFolderPrefix,
           imageStorage,
+          matthewImageStorage,
           job,
           logger,
         }),
@@ -679,6 +686,52 @@ async function processItemJob({
       return;
     }
 
+    if (job.payload.type === "matthew.fountainPen") {
+      const data = job.payload;
+      const result = await syncCanonicalMatthewPen(db, data.item, { dryRun });
+      const imageJobs = result.imageCandidates.map((image) => ({
+        id: getMatthewImageUploadJobId(image),
+        name: "matthew.image.upload",
+        payload: {
+          ...image,
+          source: scraperSources.matthewMartin,
+          type: "matthew.image.upload" as const,
+        },
+      }));
+      if (!dryRun && imageJobs.length)
+        await enqueueScraperJobs(queues.images, imageJobs);
+      if (result.unmappedTerms.length)
+        logger.warn(loggerMessages.scraper.source.unmappedTerms, {
+          attributes: {
+            source: data.source,
+            sourceId: data.item.sourceId,
+            terms: result.unmappedTerms,
+          },
+        });
+      logger.info(loggerMessages.scraper.database.mutationCompleted, {
+        attributes: {
+          source: data.source,
+          sourceProductId: data.item.sourceId,
+          created: result.created,
+          updated: result.updated,
+          dryRun,
+          uploadImageJobs: imageJobs.length,
+          deleteImageJobs: 0,
+          durationMs: Date.now() - startedAt,
+          jobId: job.id,
+        },
+      });
+      logger.info(loggerMessages.scraper.processor.itemJobCompleted, {
+        attributes: {
+          source: data.source,
+          jobId: job.id,
+          type: data.type,
+          durationMs: Date.now() - startedAt,
+        },
+      });
+      return;
+    }
+
     const data = job.payload;
     const result = await syncCanonicalAutmogPen(db, data.item, { dryRun });
     const imageJobs = result.imageCandidates.map((image) => ({
@@ -777,6 +830,7 @@ async function processImageJob({
   errorCounter,
   imageFolderPrefix,
   imageStorage,
+  matthewImageStorage,
   job,
   logger,
 }: {
@@ -798,6 +852,8 @@ async function processImageJob({
    * Image service used for upload and deletion operations.
    */
   imageStorage: ImagesService;
+  /** Source-budgeted image service for Matthew downloads. */
+  matthewImageStorage?: ImagesService;
   /**
    * Portable queue job being processed.
    */
@@ -810,6 +866,7 @@ async function processImageJob({
   const startedAt = Date.now();
 
   if (
+    job.payload.type === "matthew.image.upload" ||
     job.payload.type === "autmog.image.upload" ||
     job.payload.type === "grimsmo.sagaImage.upload"
   ) {
@@ -824,7 +881,15 @@ async function processImageJob({
       });
       return "skipped";
     }
-    const uploaded = await imageStorage.uploadRemoteImage({
+    const storage =
+      job.payload.type === "matthew.image.upload"
+        ? matthewImageStorage
+        : imageStorage;
+    if (!storage)
+      throw new Error(
+        "Matthew images require the budgeted source image service.",
+      );
+    const uploaded = await storage.uploadRemoteImage({
       entity: "products",
       entityId: job.payload.productId,
       prefix: imageFolderPrefix,
@@ -851,6 +916,13 @@ async function processImageJob({
         listingId: job.payload.listingId,
         productId: job.payload.productId,
         uploaded: uploadedImage,
+      });
+    else if (job.payload.type === "matthew.image.upload")
+      await syncCanonicalCatalogImage(db, {
+        listingId: job.payload.listingId,
+        productId: job.payload.productId,
+        uploaded: uploadedImage,
+        append: true,
       });
     else
       await syncCanonicalSagaImage(db, {

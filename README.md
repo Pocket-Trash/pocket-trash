@@ -181,7 +181,8 @@ scraper secrets from Infisical.
 | `pnpm scraper:cron` | Runs one local scraper cron cycle and exits. |
 | `pnpm scraper:process:dead-letter` | Processes the scraper dead-letter queue. |
 | `pnpm scraper:process:queue` | Processes the scraper work queue. |
-| `pnpm scraper:scrape -- <source>` | Scrapes one source, such as `autmog` or `grimsmo-saga`. |
+| `pnpm scraper:backfill -- matthew-martin` | Resumes historical fountain-pen discovery separately from daily scraping. |
+| `pnpm scraper:scrape -- <source>` | Scrapes one source, such as `autmog`, `grimsmo-saga`, or `matthew-martin`. |
 | `pnpm start` | Starts the built scraper cron service. |
 
 See [Railway](docs/railway.md) for deployment behavior and all supported source

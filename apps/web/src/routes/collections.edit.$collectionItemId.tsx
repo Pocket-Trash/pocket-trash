@@ -57,8 +57,10 @@ export const Route = createFileRoute("/collections/edit/$collectionItemId")({
     return {
       assemblyMoveItemCount: data.assemblyMoveItemCount,
       buttonProducts: data.buttonProducts,
+      catalogProducts: data.catalogProducts,
       collections: data.collections,
       item: data.item,
+      ownedItems: data.ownedItems,
       ownedButtons: data.ownedButtons,
       ownedSliderComponents: data.ownedSliderComponents,
       options,
