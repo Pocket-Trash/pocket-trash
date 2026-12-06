@@ -84,7 +84,7 @@ test("provides the locked deployment executables", async () => {
   const commands = [
     ["skills", "1.7.4"],
     ["railway", "5.71.0"],
-    ["vercel", "59.26.0"],
+    ["vercel", "68.0.0"],
   ];
 
   for (const [command, version] of commands) {
@@ -444,15 +444,14 @@ test("scoped installs omit private icon payloads while warm stores reuse web pac
   );
 });
 
-test("retains only the approved scoped Vercel Zod exception", async () => {
+test("keeps no audit exceptions and no Zod 3 tooling path", async () => {
   const exceptions = JSON.parse(
     await readFile("security-audit-exceptions.json", "utf8"),
   );
-  assert.deepEqual(
-    exceptions.map(({ advisory }) => advisory),
-    ["GHSA-mrhx-c7xc-m3w5"],
-  );
-  assert.doesNotMatch(workspacePolicy, /GHSA-vfj7-8cjw-p6xm|ignoreGhsas:/);
+  assert.deepEqual(exceptions, []);
+  assert.doesNotMatch(workspacePolicy, /ignoreGhsas:/);
+  // GHSA-mrhx-c7xc-m3w5 has no patched Zod 3 release.
+  assert.doesNotMatch(workspaceLockfile, /^ {2}zod@3\./mu);
 });
 
 test("locks mature security fixes across qualified package versions", () => {
@@ -476,109 +475,31 @@ test("locks mature security fixes across qualified package versions", () => {
     assert.ok(!workspaceLockfile.includes(version), version);
 });
 
-test("allows only the reviewed Vercel development Zod finding", async (t) => {
-  const result = await runScopedZodAudit(t, scopedZodAudit);
-  assert.equal(result.code, 0, result.output);
-});
-
-test("a returned Picomatch high advisory is never suppressed", async (t) => {
-  const audit = structuredClone(scopedZodAudit);
-  audit.advisories[456] = {
-    github_advisory_id: "GHSA-fc5q-39xc-vjpf",
-    module_name: "picomatch",
-    severity: "high",
-    title: "Picomatch advisory returned by the registry",
-    findings: [{ version: "4.0.7", paths: [".>vercel>picomatch"] }],
-  };
-  const result = await runScopedZodAudit(t, audit);
-  assert.notEqual(result.code, 0, result.output);
-  assert.match(
-    result.output,
-    /high: Picomatch advisory returned by the registry/,
-  );
-});
-
-test("blocks changes to the reviewed Zod version, development status or paths", async (t) => {
-  for (const change of [
-    { version: "4.4.3" },
-    { version: "3.25.76" },
-    { dev: false },
-    { paths: ["apps/api>zod"] },
-    { paths: [".>vercel>@vercel/new-consumer>zod"] },
-    { paths: [] },
-  ]) {
-    const audit = structuredClone(scopedZodAudit);
-    Object.assign(audit.advisories[123].findings[0], change);
-    const result = await runScopedZodAudit(t, audit);
-    assert.notEqual(result.code, 0, result.output);
-    assert.match(result.output, /outside the reviewed Vercel Zod scope/);
-  }
-});
-
-test("scoped Zod approval never suppresses another high advisory or an invalid audit response", async (t) => {
-  const other = structuredClone(scopedZodAudit);
-  other.advisories[456] = {
-    ...other.advisories[123],
-    github_advisory_id: "GHSA-grv7-fg5c-xmjg",
-    title: "Other high advisory",
-  };
-  for (const audit of [
-    other,
-    { error: "registry unavailable" },
-    { advisories: {} },
-    "not json",
-  ]) {
-    const result = await runScopedZodAudit(t, audit);
-    assert.notEqual(result.code, 0, result.output);
-  }
-});
-
-test("a higher severity requires a new review of the Zod exception", async (t) => {
-  const audit = structuredClone(scopedZodAudit);
-  audit.advisories[123].severity = "critical";
-  const result = await runScopedZodAudit(t, audit);
-  assert.notEqual(result.code, 0, result.output);
-  assert.match(result.output, /outside the reviewed Vercel Zod scope/);
+test("the audit fails on any high finding pnpm reports", async (t) => {
+  const failed = await runAuditWithPnpmStatus(t, 1);
+  assert.notEqual(failed.code, 0, failed.output);
+  const passed = await runAuditWithPnpmStatus(t, 0);
+  assert.equal(passed.code, 0, passed.output);
 });
 
 /**
- * Exercises the public audit command with a deterministic package-manager response.
+ * Runs the public audit command against a stub package manager.
  * @param t - Test context owning the temporary executable.
- * @param audit - Audit JSON or malformed output.
+ * @param status - Exit status the stub `pnpm audit` returns.
  * @returns The captured audit command result.
  */
-async function runScopedZodAudit(t, audit) {
-  const directory = await mkdtemp(path.join(tmpdir(), "scoped-zod-audit-"));
+async function runAuditWithPnpmStatus(t, status) {
+  const directory = await mkdtemp(path.join(tmpdir(), "security-audit-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const output = typeof audit === "string" ? audit : JSON.stringify(audit);
   await writeFile(
     path.join(directory, "pnpm"),
-    `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(output)}); process.exitCode=1;\n`,
+    `#!${process.execPath}\nprocess.exitCode = ${status};\n`,
     { mode: 0o700 },
   );
   return run(process.execPath, ["scripts/security-audit.mjs"], process.cwd(), {
     PATH: directory + path.delimiter + process.env.PATH,
   });
 }
-
-/** Reviewed Zod 3 package-manager finding; no application dependency is exempted. */
-const scopedZodAudit = {
-  advisories: {
-    123: {
-      github_advisory_id: "GHSA-mrhx-c7xc-m3w5",
-      module_name: "zod",
-      severity: "high",
-      title: "Reviewed Vercel Zod finding",
-      findings: [
-        {
-          version: "3.22.4",
-          dev: true,
-          paths: [".>vercel>@vercel/backends>zod"],
-        },
-      ],
-    },
-  },
-};
 
 test("rejects an incomplete audit exception", async (t) => {
   const result = await runAuditWithExceptions(t, [
