@@ -54,7 +54,6 @@ corepack enable
 pnpm config set --global //npm.fontawesome.com/:tokenHelper \
   "$(command -v infisical) secrets get FONTAWESOME_PACKAGE_TOKEN --env=dev --path=/tools/package-manager --projectId=1d68bea3-0525-453f-b380-3cdc82cad1f8 --plain --silent"
 pnpm install
-pnpm agent-skills:update
 pnpm infisical:check
 ```
 
@@ -69,12 +68,12 @@ Thin, Duotone, Sharp, Kit, and aggregate Pro packages are intentionally not
 installed. Import icon definitions directly instead of registering a global
 library.
 
-`pnpm agent-skills:update` installs the shared Pocket Trash agent skills in a
-Git clone. Worktrees created by the Pocket Trash CLI install them automatically.
+Agent skills come from the `pt` plugin in the Pocket Trash skills repository.
+Install it once per machine in Claude Code and Codex; this repository commits
+no skill copies.
 
 | Command | What it does |
 | --- | --- |
-| `pnpm agent-skills:update` | Installs or updates the shared Pocket Trash agent skills. |
 | `pnpm infisical:check` | Verifies local Infisical CLI authentication. |
 
 ### Test localizations with yalc
@@ -201,11 +200,13 @@ keys.
 
 ## AI commands
 
+Skills come from the `pt` plugin.
+
 | Task | Claude | Codex | What it does |
 | --- | --- | --- | --- |
-| List workflows | `/pocket-trash` | `$pocket-trash` | Lists Pocket Trash workflow subcommands. |
-| Commit | `/pocket-trash commit` | `$pocket-trash commit` | Writes conventional commits for this monorepo. |
-| Create PR | `/pocket-trash pr-create` | `$pocket-trash pr-create` | Creates a GitHub PR from the current branch and commits. |
-| Grill me | `/pocket-trash grill-me` | `$pocket-trash grill-me` | Stress-tests a plan or design with focused questions. |
-| Update PR | `/pocket-trash pr-update` | `$pocket-trash pr-update` | Refreshes an existing PR title and description. |
-| Review PR | `/pocket-trash pr-review` | `$pocket-trash pr-review` | Runs repository checks and reviews a PR diff for defects. |
+| List workflows | `/pt:help` | `$pt:help` | Lists Pocket Trash workflows. |
+| Commit | `/pt:commit` | `$pt:commit` | Writes conventional commits for this monorepo. |
+| Create PR | `/pt:pr-create` | `$pt:pr-create` | Creates a GitHub PR from the current branch and commits. |
+| Grill me | `/pt:grill-me` | `$pt:grill-me` | Stress-tests a plan or design with focused questions. |
+| Update PR | `/pt:pr-update` | `$pt:pr-update` | Refreshes an existing PR title and description. |
+| Review PR | `/pt:pr-review` | `$pt:pr-review` | Runs repository checks and reviews a PR diff for defects. |
