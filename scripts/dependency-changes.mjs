@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { posix } from "node:path";
-import { parse } from "yaml";
+import { parse, parseAllDocuments } from "yaml";
 
 /** Build entrypoints that never execute in deployed application request paths. */
 const buildEntrypoints = new Set([
@@ -19,8 +19,8 @@ const buildEntrypoints = new Set([
  * @throws When either lockfile lacks the supported importer/snapshot format.
  */
 export function findDependencyChanges(base, head) {
-  const before = parse(base);
-  const after = parse(head);
+  const before = parseLockfile(base);
+  const after = parseLockfile(head);
   for (const lock of [before, after]) {
     if (
       !lock?.importers ||
@@ -69,6 +69,20 @@ export function findDependencyChanges(base, head) {
       });
   }
   return changes;
+}
+
+/**
+ * Parses the dependency graph document of a pnpm lockfile. pnpm 12 writes a
+ * document for its own version and config dependencies before the graph.
+ * @param {string} text - pnpm lockfile YAML.
+ * @returns {object} The last YAML document, which holds the dependency graph.
+ * @throws When the YAML is invalid.
+ */
+function parseLockfile(text) {
+  const documents = parseAllDocuments(text);
+  const graph = Array.isArray(documents) ? documents.at(-1) : undefined;
+  if (graph?.errors.length) throw graph.errors[0];
+  return graph?.toJS();
 }
 
 /**

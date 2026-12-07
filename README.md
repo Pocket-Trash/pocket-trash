@@ -8,7 +8,7 @@ Monorepo for the pocket-trash.app apps and shared packages.
 
 - Node.js 24.21.0 or newer within Node 24 to start pnpm
 - Corepack, enabled with `corepack enable`
-- pnpm 11.27.1, provided by the repo `packageManager` setting
+- pnpm 12.25.1, provided by the repo `packageManager` setting
 
 pnpm runs every install and script on Node 24.21.0, whatever Node version is
 active. `devEngines.runtime` in `package.json` pins it, and pnpm downloads it
