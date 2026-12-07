@@ -1215,6 +1215,9 @@ test("root build and lint policy select safe checks without mutation isolation",
   return import("./dependency-changes.mjs").then(
     ({ findDependencyChanges }) => {
       assert.deepEqual(findDependencyChanges(lock, lock), []);
+      // A pnpm 11 base has only the graph document.
+      const graphOnly = lock.slice(lock.indexOf("\n---\n") + 5);
+      assert.deepEqual(findDependencyChanges(graphOnly, lock), []);
       const before = lock
         .replaceAll("source-map-js@1.2.2", "source-map-js@1.2.1")
         .replaceAll("source-map-js: 1.2.2", "source-map-js: 1.2.1");
