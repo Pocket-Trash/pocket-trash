@@ -8,4 +8,7 @@ validation, dependencies/secrets, and documentation placement.
 
 Pocket Trash agent skills come from the `pt` plugin (`$pt:<skill>` in Codex,
 `/pt:<skill>` in Claude Code). This repository commits no skill copies; change
-skills in the Pocket Trash skills repository.
+skills in the Pocket Trash skills repository. `pnpm install` also links the
+skills that approved dependencies ship, such as `drizzle-kit`, into
+`.claude/skills/` and `.agents/skills/`; `permissions` in `pnpm-workspace.yaml`
+lists the approved packages.
