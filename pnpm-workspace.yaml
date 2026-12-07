@@ -63,8 +63,16 @@ overrides:
   "eslint-plugin-jsx-a11y-x@0.2>minimatch": "11.0.9"
   "eslint@10>minimatch": "11.0.9"
   "glob@14>minimatch": "11.0.9"
-# ENG-718: link drizzle-kit's bundled agent skills; the pt plugin has none.
+# ENG-718: link the agent skills these packages ship for their installed
+# versions. The pt plugin has no Drizzle skill, and its TanStack Router, Start,
+# and Table skills are community snapshots that predate Table v9.
 permissions:
+  "@tanstack/react-router":
+    skills: true
+  "@tanstack/react-start":
+    skills: true
+  "@tanstack/react-table":
+    skills: true
   drizzle-kit:
     skills: true
 # Link them for Claude Code and Codex, whichever agent runs the install.
