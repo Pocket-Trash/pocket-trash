@@ -47,3 +47,7 @@ pr-summarys/
 .linear.toml
 
 .wrangler/
+
+# Agent skills that pnpm links from approved dependencies
+/.claude/skills/
+/.agents/skills/
