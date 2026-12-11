@@ -23,7 +23,7 @@ runs:
         echo "pnpm=$(pnpm --version)" >> "$GITHUB_OUTPUT"
         echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
     - name: Cache scoped pnpm store
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ${{ steps.identity.outputs.store }}
         key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.identity.outputs.node }}-${{ steps.identity.outputs.pnpm }}-${{ inputs.scope }}-${{ hashFiles('pnpm-lock.yaml') }}
