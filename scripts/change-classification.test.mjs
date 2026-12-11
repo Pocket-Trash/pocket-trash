@@ -210,7 +210,7 @@ test("the manual credential check reads one masked secret per isolated job witho
   });
   assert.equal(job.steps.length, 3);
   assert.deepEqual(job.steps[0], {
-    uses: "actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+    uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
     with: {
       repository: "Pocket-Trash/pr-review-tool",
       ref: caller.uses.split("@")[1],
@@ -219,8 +219,8 @@ test("the manual credential check reads one masked secret per isolated job witho
     },
   });
   assert.deepEqual(job.steps[1], {
-    uses: "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020",
-    with: { "node-version": 22 },
+    uses: "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+    with: { "node-version": "24.21.0" },
   });
   assert.equal(
     job.steps[2].run,
@@ -572,7 +572,7 @@ test("dependency caches isolate scopes and reuse older compatible lockfiles", ()
     ),
   );
   const steps = action.runs.steps;
-  const cache = steps.find((step) => step.uses === "actions/cache@v4");
+  const cache = steps.find((step) => step.uses === "actions/cache@v6");
   assert.ok(cache);
   for (const identity of [
     "runner.os",

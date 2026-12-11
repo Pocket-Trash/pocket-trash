@@ -9,11 +9,6 @@ const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 const pinned = pkg.devEngines?.runtime?.version;
 /** Shared CI action that sets up Node before every pnpm install. */
 const setupAction = ".github/actions/setup-dependencies/action.yml";
-/** Workflows that run another repository's code on that repository's Node version. */
-const externalRuntimes = new Set([
-  // Runs pr-review-tool's promoted `current-release`, which pins its own Node.
-  "pr-visuals-credentials.yml",
-]);
 
 test("pnpm pins one exact Node version inside the engines range", () => {
   assert.deepEqual(pkg.devEngines.runtime, {
@@ -50,7 +45,7 @@ test("CI sets up the same Node version pnpm pins", () => {
 test("every workflow that sets up Node uses the pinned version", () => {
   const workflows = ".github/workflows/";
   const versions = readdirSync(workflows)
-    .filter((name) => name.endsWith(".yml") && !externalRuntimes.has(name))
+    .filter((name) => name.endsWith(".yml"))
     .flatMap((name) =>
       [
         ...readFileSync(`${workflows}${name}`, "utf8").matchAll(

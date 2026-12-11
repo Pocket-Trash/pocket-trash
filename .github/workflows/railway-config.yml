@@ -27,7 +27,7 @@ jobs:
         environment: [production, preview]
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Fetch GitHub secrets from Infisical
         uses: Infisical/secrets-action@v1.0.16
