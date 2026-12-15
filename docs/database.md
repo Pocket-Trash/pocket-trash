@@ -76,6 +76,10 @@ pnpm db:drop pocket_trash_eng500
 `pnpm db:drop` deletes that database and its data. It accepts only local database
 names and fails while an app is connected.
 
+Local databases do not isolate files. Every local app reads, uploads, and deletes
+images and resources in the `images/dev` and `resources/dev` folders, which
+deployed development also uses.
+
 Keep real data out of local databases. The password is in this repository, and a
 web page open in a local browser can reach the proxy port.
 
