@@ -110,6 +110,20 @@ export function destinationPath(
 }
 
 /**
+ * Limits deletion to preview folders, whose references all live in Neon branches.
+ *
+ * Production references are never loaded, and local databases reference
+ * development files, so neither folder can be checked for orphans here.
+ *
+ * @param objectPath - Bunny object path considered for deletion.
+ * @returns Whether reconciliation may delete the object.
+ * @internal
+ */
+export function isDeletable(objectPath: string): boolean {
+  return /^(?:images|resources)\/preview\//u.test(objectPath);
+}
+
+/**
  * Plans non-production storage reconciliation and applies it only with `--apply`.
  *
  * @rejects When configuration, Neon, database, or Bunny operations fail.
@@ -159,7 +173,9 @@ async function main(): Promise<void> {
     ...finalReferences,
     ...moves.map(({ source }) => source),
   ]);
-  const orphans = existing.filter((path) => !protectedPaths.has(path));
+  const orphans = existing.filter(
+    (path) => isDeletable(path) && !protectedPaths.has(path),
+  );
 
   console.log(
     `${apply ? "Applying" : "Dry run:"} ${moves.length} move(s), ${orphans.length} orphan deletion(s).`,
@@ -180,7 +196,9 @@ async function main(): Promise<void> {
       await updateStoredObject(record, move.destination, url);
   }
 
-  for (const source of new Set(moves.map(({ source }) => source)))
+  for (const source of new Set(
+    moves.map(({ source }) => source).filter(isDeletable),
+  ))
     await bunnyRequest(source, "DELETE", [200, 404], bunnyConfig);
 
   for (const objectPath of orphans)
