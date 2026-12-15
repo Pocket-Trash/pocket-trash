@@ -1064,52 +1064,40 @@ export async function seedKapedcImages(
         continue;
       }
 
-      const targetAlreadyReferenced = images.some(
-        ({ objectPath }) => objectPath === target.objectPath,
-      );
-
-      try {
-        await ensureSeedImage({
-          config,
-          productName: seeded.product.name,
-          source,
-          storage,
-          storageOwned,
-          target,
+      // Other databases may use the same image, so a failed seed keeps the upload.
+      await ensureSeedImage({
+        config,
+        productName: seeded.product.name,
+        source,
+        storage,
+        storageOwned,
+        target,
+      });
+      const imageValues = {
+        contentType: target.contentType,
+        deletedAt: null,
+        deletedByClerkId: null,
+        deletedByRole: null,
+        fileName: target.fileName,
+        objectPath: target.objectPath,
+        position,
+        sha256: target.sha256,
+        size: target.size,
+        storageProvider: "bunny",
+        storageOwned,
+        uploadedByClerkId: storageOwned ? seedOwnerClerkId : null,
+        url: target.url,
+      };
+      if (matching) {
+        await db
+          .update(productImage)
+          .set(imageValues)
+          .where(eq(productImage.id, matching.id));
+      } else {
+        await db.insert(productImage).values({
+          ...imageValues,
+          productId: seeded.productId,
         });
-        const imageValues = {
-          contentType: target.contentType,
-          deletedAt: null,
-          deletedByClerkId: null,
-          deletedByRole: null,
-          fileName: target.fileName,
-          objectPath: target.objectPath,
-          position,
-          sha256: target.sha256,
-          size: target.size,
-          storageProvider: "bunny",
-          storageOwned,
-          uploadedByClerkId: storageOwned ? seedOwnerClerkId : null,
-          url: target.url,
-        };
-        if (matching) {
-          await db
-            .update(productImage)
-            .set(imageValues)
-            .where(eq(productImage.id, matching.id));
-        } else {
-          await db.insert(productImage).values({
-            ...imageValues,
-            productId: seeded.productId,
-          });
-        }
-      } catch (error) {
-        if (storageOwned && !targetAlreadyReferenced)
-          await bunnySeedOperation(
-            "image cleanup",
-            async () => await storage.delete(target.objectPath),
-          ).catch(() => undefined);
-        throw error;
       }
     }
   }
