@@ -1418,6 +1418,14 @@ test("audited standalone scripts require validation without preview isolation", 
   }
 });
 
+test("local database tooling needs no deployment or mutation preview", () => {
+  for (const file of [
+    "scripts/dev-postgres.mjs",
+    "scripts/dev-postgres.test.mjs",
+  ])
+    assert.deepEqual(classifyChanges([file]), expected(["validation"]), file);
+});
+
 test("local scraper tooling gets scraper checks without a mutation preview", () => {
   for (const file of [
     "scripts/dev-scraper.mjs",

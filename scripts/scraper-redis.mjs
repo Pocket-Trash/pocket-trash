@@ -162,7 +162,7 @@ export function printScriptError(error) {
  * @returns A promise for captured standard output.
  * @rejects When the process cannot start or exits unsuccessfully.
  */
-function capture(command, args, timeout = 10_000) {
+export function capture(command, args, timeout = 10_000) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       stdio: ["ignore", "pipe", "pipe"],
