@@ -65,7 +65,7 @@ describe("mutation isolation guard", () => {
       BUNNY_RESOURCE_FOLDER_PREFIX: "resources/preview/pr-42/run-123-1",
       E2E_BASE_URL: "http://localhost:4005",
       API_URL: "http://127.0.0.1:4006",
-      DATABASE_URL: "postgresql://e2e:e2e@127.0.0.1:54330/pocket_trash_e2e",
+      DATABASE_URL: "postgresql://e2e:e2e@127.0.0.1:54329/pocket_trash_e2e",
     };
     await expect(
       verifyMutationTargets(environment, async () => {
@@ -77,7 +77,7 @@ describe("mutation isolation guard", () => {
       { E2E_RUN_ID: "" },
       { BUNNY_IMAGE_FOLDER_PREFIX: "images/preview/pr-42" },
       { BUNNY_RESOURCE_FOLDER_PREFIX: "resources/preview/pr-42/run-122-1" },
-      { DATABASE_URL: "postgresql://e2e:e2e@127.0.0.1:54330/production" },
+      { DATABASE_URL: "postgresql://e2e:e2e@127.0.0.1:54329/production" },
       { E2E_BASE_URL: isolatedEnvironment.E2E_BASE_URL },
       { API_URL: "https://api.pocket-trash.app" },
       { CLERK_SECRET_KEY: "sk_live_nope" },

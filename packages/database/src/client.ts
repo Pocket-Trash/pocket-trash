@@ -20,14 +20,10 @@ export function createDb({ databaseUrl }: DatabaseConfig) {
     throw new Error("Database configuration requires databaseUrl.");
   }
 
-  const url = new URL(databaseUrl);
-  const local =
-    url.hostname === "127.0.0.1" &&
-    url.port === "54330" &&
-    url.pathname === "/pocket_trash_e2e";
   const pool = new Pool({ connectionString: databaseUrl });
   // Neon overrides the constructor option, so select the local client on the pool.
-  if (local) Object.assign(pool, { Client: LocalTestClient });
+  if (new URL(databaseUrl).hostname === "127.0.0.1")
+    Object.assign(pool, { Client: LocalClient });
   return drizzle({
     client: pool,
     relations: schema.relations,
@@ -37,16 +33,22 @@ export function createDb({ databaseUrl }: DatabaseConfig) {
 /** Schema-aware database client returned by {@link createDb}. */
 export type Database = ReturnType<typeof createDb>;
 
-/** Neon transport for the disposable CI Postgres service through its loopback proxy. */
-class LocalTestClient extends Client {
+/** Neon transport for a loopback Postgres with a WebSocket proxy on the next port. */
+class LocalClient extends Client {
   /**
-   * Keeps test transport settings on this connection, leaving remote pools unchanged.
+   * Keeps local transport settings on this connection, leaving remote pools unchanged.
    * @param config - Pool connection settings.
    */
   constructor(config?: ClientConfig) {
     super(config);
-    /** Routes only to the disposable Compose Postgres service. */
-    this.neonConfig.wsProxy = () => "127.0.0.1:54330/v1?address=postgres:5432";
+    /**
+     * Routes to the proxy beside the database, so migrations and the app share one URL.
+     * @param host - Loopback database host.
+     * @param port - Database TCP port.
+     * @returns Proxy address.
+     */
+    this.neonConfig.wsProxy = (host, port) =>
+      `${host}:${Number(port) + 1}/v1?address=postgres:5432`;
     this.neonConfig.useSecureWebSocket = false;
     this.neonConfig.pipelineConnect = false;
   }

@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 export E2E_TARGET=local E2E_RUN_MUTATIONS=true
 export E2E_BASE_URL=http://localhost:4005 API_URL=http://127.0.0.1:4006
 export VITE_API_URL="$API_URL"
-export DATABASE_URL=postgresql://e2e:e2e@127.0.0.1:54330/pocket_trash_e2e
+export DATABASE_URL=postgresql://e2e:e2e@127.0.0.1:54329/pocket_trash_e2e
 export E2E_RUN_ID="${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"
 export BUNNY_IMAGE_FOLDER_PREFIX="images/preview/pr-${E2E_PR_NUMBER}/run-${E2E_RUN_ID}"
 export BUNNY_RESOURCE_FOLDER_PREFIX="resources/preview/pr-${E2E_PR_NUMBER}/run-${E2E_RUN_ID}"
@@ -27,7 +27,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 "${compose[@]}" up -d --wait
-DATABASE_URL=postgresql://e2e:e2e@127.0.0.1:54329/pocket_trash_e2e pnpm --filter @package/database db:migrate:direct
+pnpm --filter @package/database db:migrate:direct
 pnpm exec tsx apps/web/e2e/prepare-local.ts
 if [[ $# -eq 0 ]]; then
   mutation_specs=()
