@@ -6,6 +6,7 @@
       "dependsOn": ["^build"],
       "cache": false,
       "passThroughEnv": [
+        "CONTAINER_ENGINE",
         "INFISICAL_RUNNER_VERBOSE",
         "REDIS_URL",
         "SCRAPER_REDIS_PORT"

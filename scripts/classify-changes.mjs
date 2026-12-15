@@ -310,7 +310,12 @@ const changeClassificationRules = [
   },
   {
     category: "local-redis-tooling",
-    paths: ["scripts/dev-redis.mjs", "scripts/dev-redis.test.mjs"],
+    paths: [
+      "scripts/container-engine.mjs",
+      "scripts/container-engine.test.mjs",
+      "scripts/dev-redis.mjs",
+      "scripts/dev-redis.test.mjs",
+    ],
     domains: ["discord_bot", "scraper", "validation"],
   },
   {

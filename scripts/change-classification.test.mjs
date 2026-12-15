@@ -89,7 +89,12 @@ test("icon inventory and validator changes select web and browser validation", (
 });
 
 test("shared local Redis tooling validates both consumers", () => {
-  for (const path of ["scripts/dev-redis.mjs", "scripts/dev-redis.test.mjs"]) {
+  for (const path of [
+    "scripts/container-engine.mjs",
+    "scripts/container-engine.test.mjs",
+    "scripts/dev-redis.mjs",
+    "scripts/dev-redis.test.mjs",
+  ]) {
     assert.deepEqual(
       classifyChanges([path]),
       expected(["discord_bot", "scraper", "validation"]),

@@ -70,7 +70,7 @@ try {
     }
     if (!ready)
       throw new Error(
-        "Development Redis is not ready. Start Docker/OrbStack or check the explicit REDIS_URL; credentials are not displayed.",
+        "Development Redis is not ready. Start Docker or Podman, or check the explicit REDIS_URL; credentials are not displayed.",
       );
   } finally {
     redis.disconnect();
