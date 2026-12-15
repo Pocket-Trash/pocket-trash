@@ -1,10 +1,5 @@
 import { fileURLToPath } from "node:url";
-import {
-  NeonDbError,
-  type NeonQueryFunction,
-  neon,
-} from "@neondatabase/serverless";
-
+import { createDb } from "../src/client.js";
 import {
   type AppliedMigration,
   compareMigrationHistories,
@@ -15,22 +10,21 @@ import {
 const migrationsFolder = fileURLToPath(new URL("../drizzle", import.meta.url));
 
 /**
- * Reads and validates the selected personal Neon migration history.
+ * Reads and validates the selected local migration history.
  *
- * The Neon query client is configured read-only and this command never applies
- * migrations or repairs history.
+ * The transaction is read-only and this command never applies migrations or
+ * repairs history.
  *
  * @rejects When configuration, database access, or history validation fails.
  */
 async function main(): Promise<void> {
-  const databaseUrl = getPersonalDatabaseUrl();
+  const databaseUrl = getLocalDatabaseUrl();
 
   const migrations = loadRepositoryMigrations(migrationsFolder);
-  const database = neon(databaseUrl);
-  const applied = await readAppliedMigrations(database);
+  const applied = await readAppliedMigrations(databaseUrl);
   const comparison = compareMigrationHistories(migrations, applied);
 
-  console.log(`Personal Neon migration state: ${comparison.state}.`);
+  console.log(`Local migration state: ${comparison.state}.`);
   console.log(comparison.summary);
   if (comparison.state !== "exact") {
     throw new Error(comparison.guidance);
@@ -38,25 +32,19 @@ async function main(): Promise<void> {
 }
 
 /**
- * Requires proof that the Infisical runner selected a personal database URL.
+ * Requires proof that the Infisical runner selected the local database.
  *
- * @returns Selected personal Neon connection URL.
- * @throws When no personal selector was applied or its URL does not match.
+ * @returns Selected local connection URL.
+ * @throws When the URL is not local or does not match the selector.
  */
-function getPersonalDatabaseUrl(): string {
-  const initials = process.env.URL_INITIALS?.trim().toUpperCase();
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!initials || !/^[A-Z0-9]+$/u.test(initials)) {
+function getLocalDatabaseUrl(): string {
+  const initials = process.env.URL_INITIALS?.trim().toLowerCase();
+  const expected = initials ? `pocket_trash_${initials}` : "pocket_trash";
+  const databaseUrl = process.env.DATABASE_URL ?? "";
+  const url = URL.canParse(databaseUrl) ? new URL(databaseUrl) : undefined;
+  if (url?.hostname !== "127.0.0.1" || url.pathname !== `/${expected}`) {
     throw new Error(
-      "No personal database selector was applied. Set URL_INITIALS in .env.local and configure its DATABASE_URL_<INITIALS> secret in Infisical /local/database.",
-    );
-  }
-
-  const selectedName = `DATABASE_URL_${initials}`;
-  const selectedUrl = process.env[selectedName];
-  if (!databaseUrl || !selectedUrl || databaseUrl !== selectedUrl) {
-    throw new Error(
-      `${selectedName} was not positively selected as DATABASE_URL. Check .env.local and Infisical /local/database, then retry.`,
+      `The local database ${expected} was not selected as DATABASE_URL. Run this check with pnpm db:validate:personal.`,
     );
   }
 
@@ -66,33 +54,39 @@ function getPersonalDatabaseUrl(): string {
 /**
  * Reads Drizzle history inside a database-enforced read-only transaction.
  *
- * @param database - Neon query client for the selected personal branch.
+ * @param databaseUrl - Selected local connection URL.
  * @returns Applied rows, or `null` when the history table is absent.
- * @rejects When Neon rejects the query for any reason other than a missing table.
+ * @rejects When the query fails for any reason other than a missing table.
  */
 async function readAppliedMigrations(
-  database: NeonQueryFunction<false, false>,
+  databaseUrl: string,
 ): Promise<AppliedMigration[] | null> {
+  const { $client: pool } = createDb({ databaseUrl });
   try {
-    const [rows] = await database.transaction(
-      (transaction) => [
-        transaction`
-          select hash, created_at::float8 as "createdAt", name as tag
-          from drizzle.__drizzle_migrations
-          order by id
-        `,
-      ],
-      { readOnly: true },
-    );
-    return rows as AppliedMigration[];
+    const client = await pool.connect();
+    try {
+      await client.query("begin read only");
+      const { rows } = await client.query<AppliedMigration>(`
+        select hash, created_at::float8 as "createdAt", name as tag
+        from drizzle.__drizzle_migrations
+        order by id
+      `);
+      return rows;
+    } finally {
+      // Closing the connection ends the read-only transaction.
+      client.release(true);
+    }
   } catch (error) {
-    if (error instanceof NeonDbError && error.code === "42P01") return null;
-    if (error instanceof NeonDbError && error.code === "42703") {
+    const code = error instanceof Error && "code" in error && error.code;
+    if (code === "42P01") return null;
+    if (code === "42703") {
       throw new Error(
-        "The selected personal branch has a legacy migration ledger. Rebuild the approved local target before applying the fresh baseline; do not convert or edit ledger rows.",
+        "The selected local database has a legacy migration ledger. Drop it with pnpm db:drop, then run pnpm db:migrate; do not convert or edit ledger rows.",
       );
     }
     throw error;
+  } finally {
+    await pool.end();
   }
 }
 
