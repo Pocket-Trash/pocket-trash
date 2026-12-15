@@ -26,7 +26,6 @@ and the scraper and Discord bot on Railway.
 | `/apps/api` | Local API development and Cloudflare Worker deployment |
 | `/apps/scraper` | Local scraper commands and Railway services |
 | `/apps/discord-bot` | Local Discord-bot development and its Railway service; Discord, GitHub, logger, Linear, and AI credentials stay app-owned |
-| `/local/database` | Optional developer-specific database URLs |
 | `/tools/package-manager` | Local package installation credentials |
 | `/tools/logger-axiom-test` | Local live Axiom integration test |
 | `/tools/github/logger-live` | Preview Axiom credentials used by Logger Live, plus the management token used by deployment map-field checks |
@@ -107,25 +106,22 @@ Keep it stable until every receipt created with it has expired. Vercel must
 receive the matching web value during deployment because a deployed build does
 not read `/apps/web` directly.
 
-### Local database override
+### Local database
 
-The `dev` application paths provide the shared development database. To select
-a personal Neon branch for local web, API, scraper, and database commands, store
-its URL in `/local/database` as `DATABASE_URL_<INITIALS>` and set the
-repository-root selector:
+Local web, API, scraper, and database commands ignore the injected
+`DATABASE_URL` and use a local Postgres container. Set `URL_INITIALS` in the
+repository-root `.env.local` to select a separate database:
 
 ```dotenv
 URL_INITIALS=RA
 ```
 
-`.env.local` takes precedence over `.env`. A selector without a matching
-Infisical secret fails before a database connection is attempted. See
-[Database Operations](./database.md) for the workflow.
+`.env.local` takes precedence over `.env`. The runner also passes the selector to
+the API, which uses it to match forwarded webhooks. See
+[Local Databases](./database.md#local-databases) for setup.
 
-Neon connection strings may contain `sslmode=require`. The Infisical runner
-promotes that value to `sslmode=verify-full` after selecting the final URL and
-preserves `channel_binding=require` and all other connection details. Do not
-add `uselibpqcompat=true`; that opts into weaker libpq `require` semantics.
+For Neon URLs, use `sslmode=verify-full` and keep `channel_binding=require`. Do
+not add `uselibpqcompat=true`; that opts into weaker libpq `require` semantics.
 
 ### Web build values
 

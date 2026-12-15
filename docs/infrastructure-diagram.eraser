@@ -82,7 +82,7 @@ dev [color: blue, label: "Local Development"] {
     dev_scraper [color: purple, icon: server, label: "apps/scraper"]
   }
   dev_Data [label: "Data"] {
-    dev_neon [color: green, icon: postgresql, label: "developer database"]
+    dev_postgres [icon: postgresql, label: "local Postgres container"]
     dev_queue [color: purple, icon: server, label: "local Redis queue"]
   }
   dev_Secrets [label: "Secrets"] {
@@ -92,7 +92,7 @@ dev [color: blue, label: "Local Development"] {
 
 dev_infisical > dev_web: local env
 dev_infisical > dev_scraper: local env
-dev_web > dev_neon: read/write
+dev_web > dev_postgres: read/write
 dev_scraper > dev_queue: scraper queues
 
 shared_packages [label: "Shared packages and detected runtime links", color: "gray"] {
@@ -117,7 +117,6 @@ shared_packages [label: "Shared packages and detected runtime links", color: "gr
   service_discord [color: indigo, icon: message-circle, label: "Discord"]
 }
 
-app_api > package_database: workspace dependency
 app_api > package_logger: workspace dependency
 app_api > package_services: workspace dependency
 app_discord_bot > package_logger: workspace dependency
@@ -132,7 +131,6 @@ app_web > package_logger: workspace dependency
 app_web > package_markdown: workspace dependency
 app_web > package_services: workspace dependency
 app_web > package_database: workspace dependency
-package_database > package_feature_flags: workspace dependency
 package_services > package_database: workspace dependency
 package_services > package_feature_flags: workspace dependency
 package_services > package_logger: workspace dependency
