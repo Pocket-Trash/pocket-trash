@@ -5,6 +5,7 @@ import {
   buildMoves,
   destinationPath,
   getPendingUploadPaths,
+  isDeletable,
   type StoredObject,
 } from "../scripts/reconcile-resource-storage.js";
 
@@ -17,6 +18,18 @@ describe("resource storage reconciliation", () => {
       "resources/preview/pr-147",
     );
     expect(branchResourcePrefix("production")).toBeUndefined();
+  });
+
+  it.each([
+    ["resources/preview/1000/v1/hash.pdf", true],
+    ["resources/preview/pr-147/1000/v1/hash.pdf", true],
+    ["images/preview/resources/1000/hash.png", true],
+    ["resources/dev/1000/v1/hash.pdf", false],
+    ["resources/files/1000/v1/hash.pdf", false],
+    ["images/dev/resources/1000/hash.png", false],
+    ["images/resources/1000/hash.png", false],
+  ])("decides whether %s may be deleted", (path, expected) => {
+    expect(isDeletable(path)).toBe(expected);
   });
 
   it("moves a preview reference out of the production folder", () => {

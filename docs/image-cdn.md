@@ -42,7 +42,9 @@ across non-production Neon branches. Review the output, then rerun with
 `pnpm resources:reconcile-storage -- --apply`. Production is always skipped.
 The command maps local, shared-preview, and PR-preview branches to the prefixes
 above and protects database references, active upload reservations, and queued
-deletions.
+deletions. It deletes only under `resources/preview/` and `images/preview/`.
+Files it copies out of a production or development folder keep their original,
+because this command cannot see production or local database references.
 
 ## Runtime Env Vars
 
