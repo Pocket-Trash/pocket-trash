@@ -117,7 +117,7 @@ Set `INFISICAL_RUNNER_VERBOSE=1` when running `pnpm dev:all` if provider details
 are needed. Webhook setup and relay requirements are documented in
 [Development Webhook Forwarding](docs/clerk-webhooks.md).
 
-Start Docker/OrbStack before `pnpm dev:all`. Bot and scraper development commands
+Install [Docker or Podman](docs/docker.md) before `pnpm dev:all`. Bot and scraper development commands
 start or reuse `pocket-trash-scraper-redis` on localhost port `4008`, wait for an
 Redis PING, and leave the container/data running after Ctrl+C.
 No hosted Redis service or Infisical Redis secret is required. See
@@ -171,7 +171,7 @@ suite without the Infisical authentication check.
 
 ## Scraper
 
-Root scraper commands start or reuse local Docker/OrbStack Redis and inject the
+Root scraper commands start or reuse a local Redis container and inject the
 scraper secrets from Infisical.
 
 | Command | What it does |

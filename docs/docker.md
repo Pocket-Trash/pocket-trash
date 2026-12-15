@@ -1,12 +1,17 @@
-# Docker
+# Local Containers
 
-Use Docker for local infrastructure that should not be installed directly on the
-host. For scraper development, Docker runs the local Redis queue used by
-BullMQ.
+Local infrastructure that should not be installed on the host runs in
+containers. For scraper and Discord bot development, a container runs the Redis
+queue used by BullMQ.
 
-## OrbStack On macOS
+Scripts use Docker if it is installed, then Podman. Set
+`CONTAINER_ENGINE=docker` or `CONTAINER_ENGINE=podman` to choose one. The two
+engines keep separate containers and data, so scripts never switch by
+themselves when the selected engine is stopped.
 
-OrbStack is the recommended local Docker runtime on macOS.
+## Docker or OrbStack on macOS
+
+OrbStack is the recommended runtime on macOS.
 
 1. Install OrbStack from [orbstack.dev](https://orbstack.dev).
 2. Open OrbStack once so it can install and start its Docker-compatible runtime.
@@ -15,6 +20,18 @@ OrbStack is the recommended local Docker runtime on macOS.
 ```sh
 docker version
 ```
+
+## Podman on Linux
+
+Rootless Podman works without a compose provider or a background service:
+
+```sh
+sudo apt install podman
+podman info
+```
+
+Containers stop when you log out or reboot. The development commands start them
+again. `scripts/e2e-mutations.sh` still needs Docker Compose.
 
 ## Scraper Redis
 
@@ -46,13 +63,14 @@ pnpm scraper:scrape -- autmog
 ```
 
 The helper does not delete Redis data. To remove the local scraper Redis
-container and its data:
+container and its data, use your engine's command:
 
 ```sh
-docker rm -f pocket-trash-scraper-redis
+docker rm -f -v pocket-trash-scraper-redis
+podman rm -f -v pocket-trash-scraper-redis
 ```
 
-Docker does not allow changing published ports on an existing container. If
+Published ports cannot change on an existing container. If
 `pocket-trash-scraper-redis` was created before the scraper Redis port moved to
-`4008`, remove it once with the command above and rerun `pnpm dev:scraper` or
+`4008`, remove it once as shown above and rerun `pnpm dev:scraper` or
 `pnpm scraper:scrape -- autmog`.

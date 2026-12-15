@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
+import { createEngineError, getContainerEngine } from "./container-engine.mjs";
 
-/** Stable Docker container name for the local scraper Redis instance. */
+/** Stable container name for the local scraper Redis instance. */
 export const scraperRedisContainerName = "pocket-trash-scraper-redis";
 
 /**
@@ -30,25 +31,28 @@ export function getScraperRedisUrl(env = process.env) {
  * @param options.env - Environment variables used to resolve defaults.
  * @param options.redisPort - Expected host port for Redis.
  * @returns A promise that settles when the container is ready.
- * @rejects When Docker fails or the existing container uses another port.
+ * @rejects When the container engine fails or the existing container uses another port.
  */
 export async function ensureScraperRedisContainer({
   env = process.env,
   redisPort = getScraperRedisPort(env),
 } = {}) {
-  const existing = await capture("docker", [
+  const engine = getContainerEngine(env);
+  const existing = await capture(engine, [
     "ps",
     "-a",
     "--filter",
     `name=^/${scraperRedisContainerName}$`,
     "--format",
     "{{.Names}} {{.Status}}",
-  ]);
+  ]).catch((error) => {
+    throw createEngineError(engine, error);
+  });
 
   if (!existing.trim()) {
     try {
       await capture(
-        "docker",
+        engine,
         [
           "run",
           "--name",
@@ -56,7 +60,7 @@ export async function ensureScraperRedisContainer({
           "-p",
           `127.0.0.1:${redisPort}:6379`,
           "-d",
-          "redis:8.2.1",
+          "docker.io/library/redis:8.2.1",
           "redis-server",
           "--appendonly",
           "yes",
@@ -65,9 +69,9 @@ export async function ensureScraperRedisContainer({
         ],
         300_000,
       );
-    } catch {
+    } catch (error) {
       // A concurrent app may have created the same container after our lookup.
-      const created = await capture("docker", [
+      const created = await capture(engine, [
         "ps",
         "-a",
         "--filter",
@@ -77,17 +81,18 @@ export async function ensureScraperRedisContainer({
       ]);
       if (!created.trim())
         throw new Error(
-          "Cannot start local Redis. Start Docker/OrbStack and check SCRAPER_REDIS_PORT.",
+          `Cannot start local Redis on port ${redisPort}. Check SCRAPER_REDIS_PORT.\n${error.message}`,
+          { cause: error },
         );
-      await runCommand("docker", ["start", scraperRedisContainerName]);
+      await runCommand(engine, ["start", scraperRedisContainerName]);
     }
   }
 
   if (existing.trim() && !existing.includes("Up ")) {
-    await runCommand("docker", ["start", scraperRedisContainerName]);
+    await runCommand(engine, ["start", scraperRedisContainerName]);
   }
 
-  await assertScraperRedisPort(redisPort);
+  await assertScraperRedisPort(engine, redisPort);
 }
 
 /**
@@ -187,12 +192,13 @@ function capture(command, args, timeout = 10_000) {
 /**
  * Verifies that the scraper Redis container exposes the expected host port.
  *
+ * @param engine - Selected container CLI.
  * @param expectedPort - Required host port.
  * @returns A promise that resolves when the mapping matches.
- * @rejects When Docker fails or the mapping differs.
+ * @rejects When the container engine fails or the mapping differs.
  */
-async function assertScraperRedisPort(expectedPort) {
-  const portOutput = await capture("docker", [
+async function assertScraperRedisPort(engine, expectedPort) {
+  const portOutput = await capture(engine, [
     "port",
     scraperRedisContainerName,
     "6379/tcp",
@@ -205,8 +211,8 @@ async function assertScraperRedisPort(expectedPort) {
 
   throw new Error(
     [
-      `Existing Docker container "${scraperRedisContainerName}" is mapped to host port ${hostPorts.join(", ") || "unknown"}, but the scraper expects ${expectedPort}.`,
-      "Docker cannot change port mappings on an existing container.",
+      `Existing container "${scraperRedisContainerName}" is mapped to host port ${hostPorts.join(", ") || "unknown"}, but the scraper expects ${expectedPort}.`,
+      "Port mappings cannot change on an existing container.",
       "",
       "Do not remove the container unless you intend to discard its local state.",
       "",
@@ -217,9 +223,9 @@ async function assertScraperRedisPort(expectedPort) {
 }
 
 /**
- * Extracts unique host ports from `docker port` output.
+ * Extracts unique host ports from container port output.
  *
- * @param portOutput - Docker port mapping output.
+ * @param portOutput - Container port mapping output.
  * @returns Host port strings in encounter order.
  */
 function getHostPorts(portOutput) {

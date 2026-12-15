@@ -267,6 +267,7 @@ change; runtime source changes and explicit `test:e2e` labels add their normal c
 | `scraper-command.mjs` | Scraper and validation | Scraper build-context checking or local scraper orchestration |
 | `scraper-redis.mjs` | Scraper and validation | Scraper build-context checking or local scraper orchestration |
 | `workspace-packages.mjs` | Scraper and validation | Scraper build-context checking or local scraper orchestration |
+| `container-engine.mjs`, `dev-redis.mjs`, and their tests | Discord bot, scraper, and validation | Local container engine selection and Redis startup |
 | `dev-webhooks.mjs` | API, preview, safe E2E, mutation E2E, and validation | Registers webhook targets and runs the local API/web workflow |
 
 New, unreviewed scripts retain full conservative checks. Add a reviewed explicit

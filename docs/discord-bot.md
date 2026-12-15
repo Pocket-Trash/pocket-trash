@@ -13,23 +13,23 @@ service. Do not require a separate webhook-ID secret: derive its identity from
 
 Prerequisites: the repository's Node/pnpm versions, `infisical login`, matching
 development Discord/Linear credentials in **dev** `/apps/discord-bot`, and
-Docker/OrbStack running. Run `pnpm dev:all` for all apps, or
+[Docker or Podman](docker.md). Run `pnpm dev:all` for all apps, or
 `pnpm --filter @app/discord-bot dev` for the bot alone. The scraper-only
 `pnpm dev:scraper` command remains supported.
 
 When `REDIS_URL` is absent, bot and scraper development commands reuse the
 existing local Redis manager. It creates or starts `pocket-trash-scraper-redis`,
 checks its port mapping, and waits for PING before starting the app. New containers
-bind only `127.0.0.1:4008` and use Redis AOF persistence in their Docker data
+bind only `127.0.0.1:4008` and use Redis AOF persistence in their data
 volume. Existing containers are not recreated or reconfigured. Ctrl+C stops the
-application, not Redis; `docker stop pocket-trash-scraper-redis` safely stops it
-later. Do not remove the container/volume to resolve a port conflict if you need
+application, not Redis; `docker stop pocket-trash-scraper-redis` (or
+`podman stop`) safely stops it later. Do not remove the container/volume to resolve a port conflict if you need
 its data.
 
 An explicit `REDIS_URL` from the shell takes precedence over the dev Infisical
 value; a dev Infisical value takes precedence over the localhost default. An
 explicit URL is treated as externally managed: the launcher only checks PING,
-and never starts/stops Docker for it. Use only isolated **non-production** Redis;
+and never starts/stops a container for it. Use only isolated **non-production** Redis;
 never copy production credentials. Malformed URLs, Railway expressions and
 private `.railway.internal` hosts fail with redacted errors. URL validation in
 the production bot is unchanged.

@@ -6,12 +6,15 @@ import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
+import { getContainerEngine } from "../../../scripts/container-engine.mjs";
 
-/** Unique Docker container name for the isolated storage integration test. */
+/** Container CLI that runs the disposable database. */
+const engine = getContainerEngine();
+/** Unique container name for the isolated storage integration test. */
 const container = `pocket-trash-storage-test-${randomUUID()}`;
 try {
   execFileSync(
-    "docker",
+    engine,
     [
       "run",
       "--detach",
@@ -24,11 +27,11 @@ try {
       "POSTGRES_DB=storage_test",
       "-p",
       "127.0.0.1::5432",
-      "postgres:17.7",
+      "docker.io/library/postgres:17.7",
     ],
     { stdio: "pipe" },
   );
-  const port = execFileSync("docker", ["port", container, "5432"], {
+  const port = execFileSync(engine, ["port", container, "5432"], {
     encoding: "utf8",
   })
     .trim()
@@ -64,5 +67,5 @@ try {
     await pool.end();
   }
 } finally {
-  execFileSync("docker", ["stop", container], { stdio: "pipe" });
+  execFileSync(engine, ["stop", container], { stdio: "pipe" });
 }

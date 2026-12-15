@@ -15,6 +15,7 @@ import test from "node:test";
 function launch(redisUrl, extra = {}) {
   const env = { ...process.env, ...extra };
   delete env.REDIS_URL;
+  delete env.CONTAINER_ENGINE;
   if (redisUrl !== undefined) env.REDIS_URL = redisUrl;
   return spawnSync(
     process.execPath,
@@ -108,8 +109,12 @@ test("an unreachable explicit URL fails readiness without starting the child or 
   );
 });
 
-for (const coldStart of [false, true]) {
-  test(`missing URL ${coldStart ? "waits for a cold image download" : "reuses local Redis"} and passes its port to the child`, async () => {
+for (const [engine, coldStart] of [
+  ["docker", false],
+  ["docker", true],
+  ["podman", false],
+]) {
+  test(`${engine}: missing URL ${coldStart ? "waits for a cold image download" : "reuses local Redis"} and passes its port to the child`, async () => {
     const directory = mkdtempSync(join(tmpdir(), "eng540-docker-"));
     const server = createServer((socket) =>
       socket.on("data", (chunk) => {
@@ -123,12 +128,13 @@ for (const coldStart of [false, true]) {
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = String(server.address().port);
     writeFileSync(
-      join(directory, "docker"),
+      join(directory, engine),
       `#!/bin/sh\ncase "$1" in\nps) ${coldStart ? `[ -f '${directory}/created' ] && ` : ""}echo 'pocket-trash-scraper-redis Up 1 minute'; exit 0;;\nrun) /bin/sleep 11; /usr/bin/touch '${directory}/created';;\nport) echo '127.0.0.1:${port}';;\n*) exit 99;;\nesac\n`,
       { mode: 0o700 },
     );
     try {
       const env = { ...process.env, SCRAPER_REDIS_PORT: port, PATH: directory };
+      delete env.CONTAINER_ENGINE;
       delete env.REDIS_URL;
       delete env.POCKET_TRASH_DEV_REDIS_URL;
       const child = spawn(
@@ -155,8 +161,9 @@ for (const coldStart of [false, true]) {
   });
 }
 
-test("missing Docker fails before starting the child", () => {
+test("a missing container engine fails before starting the child", () => {
   const result = launch(undefined, { PATH: "/no-docker" });
   assert.equal(result.status, 1);
+  assert.match(result.stderr, /need Docker or Podman/u);
   assert.doesNotMatch(result.stdout, /CHILD_STARTED/);
 });

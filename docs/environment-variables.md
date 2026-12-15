@@ -50,11 +50,12 @@ password, or public endpoint into Infisical. Sharing this credential also shares
 capacity and outage scope, while stable app-specific queue names and payload
 schemas prevent logical overlap.
 
-Local bot/scraper `dev` commands instead default to Docker Redis on localhost
+Local bot/scraper `dev` commands instead default to a Redis container on localhost
 port `4008`, after loading dev secrets. No new Infisical key or import is needed.
 An explicit shell `REDIS_URL` overrides the dev Infisical value; either overrides
 the local default and must target reachable, isolated non-production Redis.
-Turbo forwards `REDIS_URL` and `SCRAPER_REDIS_PORT` for development only. The
+Turbo forwards `CONTAINER_ENGINE`, `REDIS_URL`, and `SCRAPER_REDIS_PORT` for
+development only. The
 runner carries a shell override privately across secret injection, never in
 command arguments. See [Discord local development](discord-bot.md#local-development).
 
