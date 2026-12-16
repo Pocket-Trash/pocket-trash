@@ -32,7 +32,9 @@ local API runs.
 
 ## Local development
 
-Set `URL_INITIALS` in repository-root `.env.local` or `.env`, then run:
+Set `URL_INITIALS` in repository-root `.env.local` or `.env`. It also selects a
+[separate local database](./database.md#local-databases), so run `pnpm db:migrate`
+and `pnpm db:seed` once for a new selector. Then run:
 
 ```sh
 pnpm dev:webhooks

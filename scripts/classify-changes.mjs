@@ -319,6 +319,11 @@ const changeClassificationRules = [
     domains: ["discord_bot", "scraper", "validation"],
   },
   {
+    category: "local-database-tooling",
+    paths: ["scripts/dev-postgres.mjs", "scripts/dev-postgres.test.mjs"],
+    domains: ["validation"],
+  },
+  {
     category: "local-scraper-tooling",
     paths: [
       "scripts/dev-scraper.mjs",

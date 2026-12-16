@@ -44,7 +44,7 @@ export function assertMutationIsolation(
       environment.API_URL !== "http://127.0.0.1:4006" ||
       database.protocol !== "postgresql:" ||
       database.hostname !== "127.0.0.1" ||
-      database.port !== "54330" ||
+      database.port !== "54329" ||
       database.pathname !== "/pocket_trash_e2e" ||
       database.username !== "e2e" ||
       database.search ||

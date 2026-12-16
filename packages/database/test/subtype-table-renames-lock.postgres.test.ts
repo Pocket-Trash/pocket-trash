@@ -1,11 +1,14 @@
-import { Pool } from "@neondatabase/serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDb } from "../src/client.js";
 
 /** PostgreSQL connection used only when live database tests are enabled. */
-const databaseUrl = process.env.DATABASE_URL;
+const databaseUrl = process.env.DATABASE_URL ?? "";
 
 describe.skipIf(!databaseUrl)("current subtype table row locking", () => {
-  const pool = new Pool({ connectionString: databaseUrl });
+  // Vitest runs this body even when the suite is skipped, so supply a valid placeholder.
+  const { $client: pool } = createDb({
+    databaseUrl: databaseUrl || "postgresql://localhost/unused",
+  });
   const schemaName = `subtype_rename_lock_${process.pid}_${Date.now()}`;
 
   beforeAll(async () => {

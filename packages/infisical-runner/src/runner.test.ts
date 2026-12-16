@@ -13,7 +13,7 @@ import {
  * Reads serialized environment-helper options from generated runner arguments.
  *
  * @param args - Generated Infisical CLI arguments.
- * @returns The database override options passed to the helper.
+ * @returns The local database options passed to the helper.
  * @throws When the environment helper is absent from the arguments.
  */
 function getEnvAliasRunnerOptions(args: readonly string[]) {
@@ -26,10 +26,10 @@ function getEnvAliasRunnerOptions(args: readonly string[]) {
   }
 
   return JSON.parse(args[runnerIndex + 1] ?? "{}") as {
-    /** Whether a user-specific database URL is enabled. */
-    databaseUrlUserOverride?: boolean;
-    /** Environment files searched for a user database selector. */
-    databaseUrlUserOverrideFilePaths?: string[];
+    /** How the command prepares the local database. */
+    localDatabase?: string;
+    /** Environment files searched for a local database selector. */
+    selectorFilePaths?: string[];
   };
 }
 
@@ -67,7 +67,7 @@ describe("buildInfisicalRunArgs", () => {
     "--",
   ];
 
-  it("builds API dev args with API and personal database secrets", () => {
+  it("builds API dev args with API secrets and the local database", () => {
     const args = buildInfisicalRunArgs({
       app: "api",
       command: "dev",
@@ -76,11 +76,10 @@ describe("buildInfisicalRunArgs", () => {
     });
 
     expect(getEnvAliasRunnerOptions(args)).toMatchObject({
-      databaseUrlUserOverride: true,
-      databaseUrlUserOverrideFilePaths: ["/repo/.env.local", "/repo/.env"],
+      localDatabase: "require",
+      selectorFilePaths: ["/repo/.env.local", "/repo/.env"],
     });
     expect(args).toContain("--path=/apps/api");
-    expect(args).toContain("--path=/local/database");
     expect(args).not.toContain("--path=/apps/web");
   });
 
@@ -130,8 +129,8 @@ describe("buildInfisicalRunArgs", () => {
 
     expect(args).toContain("--path=/apps/scraper");
     expect(getEnvAliasRunnerOptions(args)).toMatchObject({
-      databaseUrlUserOverride: true,
-      databaseUrlUserOverrideFilePaths: ["/repo/.env.local", "/repo/.env"],
+      localDatabase: "require",
+      selectorFilePaths: ["/repo/.env.local", "/repo/.env"],
     });
   });
 
@@ -194,7 +193,7 @@ describe("buildInfisicalRunArgs", () => {
     ]);
   });
 
-  it("builds the web build command with local database secrets", () => {
+  it("builds the web build command without starting the local database", () => {
     expect(
       buildInfisicalRunArgs({
         app: "web",
@@ -204,11 +203,9 @@ describe("buildInfisicalRunArgs", () => {
       }),
     ).toEqual([
       ...quietRunArgs("/apps/web"),
-      "infisical",
-      ...quietRunArgs("/local/database"),
       "tsx",
       "/repo/packages/infisical-runner/src/env-alias-runner.ts",
-      expect.stringContaining("databaseUrlUserOverride"),
+      expect.stringContaining('"localDatabase":"url"'),
       "--",
       "playwright",
       "test",
@@ -256,11 +253,9 @@ describe("buildInfisicalRunArgs", () => {
       }),
     ).toEqual([
       ...quietRunArgs("/apps/scraper"),
-      "infisical",
-      ...quietRunArgs("/local/database"),
       "tsx",
       "/repo/packages/infisical-runner/src/env-alias-runner.ts",
-      expect.stringContaining("databaseUrlUserOverride"),
+      expect.stringContaining("localDatabase"),
       "--",
       "tsx",
       "apps/scraper/src/cli.ts",
@@ -279,11 +274,9 @@ describe("buildInfisicalRunArgs", () => {
       }),
     ).toEqual([
       ...quietRunArgs("/apps/scraper"),
-      "infisical",
-      ...quietRunArgs("/local/database"),
       "tsx",
       "/repo/packages/infisical-runner/src/env-alias-runner.ts",
-      expect.stringContaining("databaseUrlUserOverride"),
+      expect.stringContaining("localDatabase"),
       "--",
       "tsx",
       "apps/scraper/src/cli.ts",
@@ -313,7 +306,7 @@ describe("buildInfisicalRunArgs", () => {
     ]);
   });
 
-  it("builds database migrate args with the database URL user override", () => {
+  it("builds database migrate args with the local database", () => {
     const args = buildInfisicalRunArgs({
       app: "database",
       command: "db:migrate",
@@ -323,23 +316,21 @@ describe("buildInfisicalRunArgs", () => {
 
     expect(args).toEqual([
       ...quietRunArgs("/apps/web"),
-      "infisical",
-      ...quietRunArgs("/local/database"),
       "tsx",
       "/repo/packages/infisical-runner/src/env-alias-runner.ts",
-      expect.stringContaining("databaseUrlUserOverride"),
+      expect.stringContaining("localDatabase"),
       "--",
       "drizzle-kit",
       "migrate",
       "--config=drizzle.config.ts",
     ]);
     expect(getEnvAliasRunnerOptions(args)).toMatchObject({
-      databaseUrlUserOverride: true,
-      databaseUrlUserOverrideFilePaths: ["/repo/.env.local", "/repo/.env"],
+      localDatabase: "create",
+      selectorFilePaths: ["/repo/.env.local", "/repo/.env"],
     });
   });
 
-  it("builds database seed args with the database URL user override", () => {
+  it("builds database seed args with the local database", () => {
     const args = buildInfisicalRunArgs({
       app: "database",
       command: "db:seed",
@@ -349,22 +340,20 @@ describe("buildInfisicalRunArgs", () => {
 
     expect(args).toEqual([
       ...quietRunArgs("/apps/web"),
-      "infisical",
-      ...quietRunArgs("/local/database"),
       "tsx",
       "/repo/packages/infisical-runner/src/env-alias-runner.ts",
-      expect.stringContaining("databaseUrlUserOverride"),
+      expect.stringContaining("localDatabase"),
       "--",
       "tsx",
       "scripts/seed.ts",
     ]);
     expect(getEnvAliasRunnerOptions(args)).toMatchObject({
-      databaseUrlUserOverride: true,
-      databaseUrlUserOverrideFilePaths: ["/repo/.env.local", "/repo/.env"],
+      localDatabase: "require",
+      selectorFilePaths: ["/repo/.env.local", "/repo/.env"],
     });
   });
 
-  it("builds database studio args with the database URL user override", () => {
+  it("builds database studio args with the local database", () => {
     const args = buildInfisicalRunArgs({
       app: "database",
       command: "db:studio",
@@ -380,11 +369,9 @@ describe("buildInfisicalRunArgs", () => {
 
     expect(args).toEqual([
       ...quietRunArgs("/apps/web"),
-      "infisical",
-      ...quietRunArgs("/local/database"),
       "tsx",
       "/repo/packages/infisical-runner/src/env-alias-runner.ts",
-      expect.stringContaining("databaseUrlUserOverride"),
+      expect.stringContaining("localDatabase"),
       "--",
       "drizzle-kit",
       "studio",
@@ -393,8 +380,8 @@ describe("buildInfisicalRunArgs", () => {
       "--port=4009",
     ]);
     expect(getEnvAliasRunnerOptions(args)).toMatchObject({
-      databaseUrlUserOverride: true,
-      databaseUrlUserOverrideFilePaths: ["/repo/.env.local", "/repo/.env"],
+      localDatabase: "require",
+      selectorFilePaths: ["/repo/.env.local", "/repo/.env"],
     });
   });
 

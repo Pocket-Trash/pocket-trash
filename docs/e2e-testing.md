@@ -76,8 +76,9 @@ for canceled runs. Local tests use a per-run folder below the PR's guarded Bunny
 so retries and deployed previews cannot share mutable objects.
 
 The local mutation guard accepts only `http://localhost:4005`, the API at
-`http://127.0.0.1:4006`, and the `pocket_trash_e2e` database through the proxy at
-`127.0.0.1:54330`. Playwright starts fresh servers rather than reusing existing
+`http://127.0.0.1:4006`, and the `pocket_trash_e2e` database at
+`127.0.0.1:54329`. For a `127.0.0.1` URL, the app's Neon driver connects through
+the WebSocket proxy on the next port, here 54330. Playwright starts fresh servers rather than reusing existing
 processes. Both local and deployed mutation guards require development Clerk
 keys and the current PR's image/resource prefixes. Existing deployed-target
 verification still checks Vercel and Neon ownership if that mode is used.

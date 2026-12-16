@@ -105,7 +105,7 @@ export function compareMigrationHistories(
       state: "missing-history",
       summary: "The drizzle.__drizzle_migrations history table is missing.",
       guidance:
-        "Do not create history rows by hand. Confirm the selected personal branch has the fresh baseline, then run pnpm db:migrate.",
+        "Do not create history rows by hand. Confirm the selected local database, then run pnpm db:migrate.",
     };
   }
   const repository = new Map(
@@ -139,7 +139,7 @@ export function compareMigrationHistories(
         unknown.length +
         " migration(s) absent from the repository.",
       guidance:
-        "Do not delete migrations or history rows. Confirm you are on the correct code and personal branch; recreate the personal branch from rebuilt development if needed.",
+        "Do not delete migrations or history rows. Confirm you are on the correct code and local database; if needed, drop the local database with pnpm db:drop and run pnpm db:migrate.",
     };
   }
   if (missing.length) {
@@ -148,7 +148,7 @@ export function compareMigrationHistories(
       summary:
         "The database is missing " + missing.length + " named migration(s).",
       guidance:
-        "Confirm the selected personal branch, run pnpm db:migrate, and retry. Never migrate production from a local command.",
+        "Confirm the selected local database, run pnpm db:migrate, and retry. Never migrate production from a local command.",
     };
   }
   return {
@@ -172,6 +172,6 @@ function divergedHistory(): MigrationHistoryComparison {
     summary:
       "Database history contains conflicting, duplicate, or legacy migration identities.",
     guidance:
-      "Do not rewrite migration files or history rows. Confirm the selected personal database and recreate it from rebuilt development if needed.",
+      "Do not rewrite migration files or history rows. Confirm the selected local database; if needed, drop it with pnpm db:drop and run pnpm db:migrate.",
   };
 }

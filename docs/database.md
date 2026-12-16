@@ -25,7 +25,7 @@ committed migrations with:
 pnpm db:migrate
 ```
 
-The migrate command loads `DATABASE_URL` through the Infisical runner. CI
+The migrate command runs against the selected [local database](#local-databases). CI
 checks migration-history consistency with:
 
 ```sh
@@ -38,25 +38,54 @@ Generate custom SQL for functions or triggers after their dependent tables:
 pnpm --filter @package/database db:generate --custom --name=database_protections
 ```
 
-Follow [database coding standards](coding-standards-references/database.md) for immutable artifacts, custom SQL ordering, verified TLS, and chain/personal-history validation.
+Follow [database coding standards](coding-standards-references/database.md) for immutable artifacts, custom SQL ordering, verified TLS, and chain/local-history validation.
 
-## Local Database Selection
+## Local Databases
 
-Local database commands use the shared development URL unless a personal
-Infisical secret is selected. Store the personal branch connection string in
-`/local/database` as `DATABASE_URL_<INITIALS>`, then add the selector to the
-repository-root `.env.local`:
+Local commands use a Postgres container, not Neon. The Infisical runner replaces
+the injected `DATABASE_URL` with the local URL, starts the container if needed,
+and prints the database it uses. See [Local Containers](./docker.md#postgres)
+for the container itself.
 
-```dotenv
-URL_INITIALS=RA
+Set up a new database from the repository root:
+
+```sh
+pnpm db:migrate && pnpm db:seed && pnpm users:reconcile
 ```
 
-`.env.local` takes precedence over `.env`. If a selector is present but the
-matching secret is missing, the command fails before accessing a database.
-The Infisical runner promotes Neon's `sslmode=require` query parameter to
-`sslmode=verify-full` after selecting the shared or personal URL.
-See [Local Database Override](./environment-variables.md#local-database-override)
-for the complete selection contract.
+Only `pnpm db:migrate` creates a database. Other commands stop and name these
+commands when the database does not exist. Run `pnpm db:migrate` again after you
+pull new migrations.
+
+The default database is `pocket_trash`. To use a separate one, for example while
+you change the schema, set a selector in the repository-root `.env.local`:
+
+```dotenv
+URL_INITIALS=ENG500
+```
+
+This selects `pocket_trash_eng500`. `.env.local` takes precedence over `.env`.
+Worktrees without a selector share `pocket_trash`, so give each worktree that has
+its own migrations a selector. If you switch to a branch whose migration history
+differs, change the selector, or drop the database and migrate again:
+
+```sh
+pnpm db:drop pocket_trash_eng500
+```
+
+`pnpm db:drop` deletes that database and its data. It accepts only local database
+names and fails while an app is connected.
+
+Local databases do not isolate files. Every local app reads, uploads, and deletes
+images and resources in the `images/dev` and `resources/dev` folders, which
+deployed development also uses.
+
+Keep real data out of local databases. The password is in this repository, and a
+web page open in a local browser can reach the proxy port.
+
+To return to Neon development databases, revert the change that introduced this
+section. That works only while the personal Neon branches and their
+`/local/database` secrets exist.
 
 ## Database Viewer
 
@@ -78,7 +107,6 @@ Committed Drizzle migrations are the source of truth for the production schema.
 | `production` | Permanent | Root | Production data and schema |
 | `development` | Permanent | Root | Shared non-production baseline |
 | `preview` | Permanent | `development` | Shared previews without database changes |
-| Developer branch | Permanent | `development` | Optional personal local work |
 | `preview-pr-<number>` | Ephemeral | `development` | Isolated mutation-relevant PR |
 
 Database-changing PRs use an isolated `preview-pr-<number>` branch. The Deploy
@@ -124,7 +152,6 @@ Recommended targets, subject to current Neon metrics:
 | --- | ---: | ---: | --- |
 | `preview-pr-*` | 0.25 | 0.5 | Enabled |
 | `preview` | 0.25 | 0.5 | Enabled |
-| Developer branches | 0.25 | 0.5 | Enabled |
 | `production` | 0.25 | 2 | Preserve the current setting unless deliberately changed |
 
 For a production resize, retain the prior maximum as the rollback value. Roll
@@ -160,8 +187,8 @@ an old schema or ledger. Production receives schema, custom protections, and
 migration records only; deployment does not seed or reconcile Clerk users.
 Development and preview use the existing non-production fixtures.
 
-Maintenance bypasses personal-selector wrappers: the Infisical runner can replace
-an explicitly supplied `DATABASE_URL` with the selected personal secret. Securely
+Maintenance bypasses the local-database wrappers: the Infisical runner replaces
+an explicitly supplied `DATABASE_URL` with the local URL. Securely
 inject a nonempty direct URL into the following unwrapped commands; never paste
 credentials into a shell command or report:
 
@@ -268,6 +295,7 @@ change; runtime source changes and explicit `test:e2e` labels add their normal c
 | `scraper-redis.mjs` | Scraper and validation | Scraper build-context checking or local scraper orchestration |
 | `workspace-packages.mjs` | Scraper and validation | Scraper build-context checking or local scraper orchestration |
 | `container-engine.mjs`, `dev-redis.mjs`, and their tests | Discord bot, scraper, and validation | Local container engine selection and Redis startup |
+| `dev-postgres.mjs` and its test | Validation only | Local Postgres container startup; CI does not run it |
 | `dev-webhooks.mjs` | API, preview, safe E2E, mutation E2E, and validation | Registers webhook targets and runs the local API/web workflow |
 
 New, unreviewed scripts retain full conservative checks. Add a reviewed explicit

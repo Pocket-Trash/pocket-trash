@@ -1,25 +1,16 @@
-import { spawn } from "node:child_process";
-import {
-  applyDatabaseUrlOverride,
-  normalizeDatabaseUrlSslMode,
-} from "./database-url-override.js";
-
-/** A source and destination pair for an environment variable alias. */
-type EnvironmentAlias = {
-  /** The existing environment variable name. */
-  from: string;
-  /** The destination environment variable name. */
-  to: string;
-};
+import { spawn, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import type { EnvironmentAlias, LocalDatabaseMode } from "./config.js";
+import { applyLocalDatabaseUrl } from "./database-url-override.js";
 
 /** Options passed from the Infisical runner to its environment helper. */
 type EnvironmentRunnerOptions = {
-  /** Environment files searched for a user database selector. */
-  databaseUrlUserOverrideFilePaths?: string[];
-  /** Whether to apply a user-specific database URL. */
-  databaseUrlUserOverride?: boolean;
   /** Environment variables copied under alternate names. */
   envAliases?: EnvironmentAlias[];
+  /** How to prepare the local development database, when the command uses it. */
+  localDatabase?: LocalDatabaseMode;
+  /** Environment files searched for a local database selector. */
+  selectorFilePaths?: string[];
 };
 
 /**
@@ -59,28 +50,33 @@ function applyAliases(aliases: readonly EnvironmentAlias[]): void {
 }
 
 /**
- * Applies a configured user database URL and reports the selection.
+ * Selects the local development database and starts it when the command needs it.
  *
+ * @param mode - Preparation the command needs.
  * @param filePaths - Environment files searched in precedence order.
- * @throws When a selector file is unreadable, unparseable, or selects an invalid or absent secret.
+ * @returns Whether the command can run.
+ * @throws When a selector file is unreadable, unparseable, or holds an invalid selector.
  */
-function applyDatabaseUrlUserOverride(filePaths: string[] | undefined): void {
-  if (!filePaths) {
-    return;
+function prepareLocalDatabase(
+  mode: LocalDatabaseMode,
+  filePaths: string[],
+): boolean {
+  const database = applyLocalDatabaseUrl(filePaths);
+  process.stderr.write(`Infisical runner: using local database ${database}.\n`);
+  if (mode === "url") {
+    return true;
   }
 
-  const override = applyDatabaseUrlOverride(filePaths);
-
-  if (!override) {
-    process.stderr.write(
-      `Infisical runner: no URL_INITIALS found; using DATABASE_URL.\n`,
-    );
-    return;
-  }
-
-  process.stderr.write(
-    `Infisical runner: using ${override.name} from Infisical /local/database instead of DATABASE_URL.\n`,
+  const script = fileURLToPath(
+    new URL("../../../scripts/dev-postgres.mjs", import.meta.url),
   );
+  const result = spawnSync(process.execPath, [script, mode], {
+    stdio: "inherit",
+  });
+  if (result.error) {
+    throw result.error;
+  }
+  return result.status === 0;
 }
 
 const [optionsJson, separator, command, ...commandArgs] = process.argv.slice(2);
@@ -95,14 +91,14 @@ if (!optionsJson || separator !== "--" || !command) {
 
   applyAliases(options.envAliases ?? []);
 
-  if (options.databaseUrlUserOverride) {
-    applyDatabaseUrlUserOverride(options.databaseUrlUserOverrideFilePaths);
-  }
-
-  if (process.env.DATABASE_URL) {
-    process.env.DATABASE_URL = normalizeDatabaseUrlSslMode(
-      process.env.DATABASE_URL,
-    );
+  if (
+    options.localDatabase &&
+    !prepareLocalDatabase(
+      options.localDatabase,
+      options.selectorFilePaths ?? [],
+    )
+  ) {
+    process.exit(1);
   }
 
   const child = spawn(command, commandArgs, {
