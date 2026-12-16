@@ -83,10 +83,6 @@ deployed development also uses.
 Keep real data out of local databases. The password is in this repository, and a
 web page open in a local browser can reach the proxy port.
 
-To return to Neon development databases, revert the change that introduced this
-section. That works only while the personal Neon branches and their
-`/local/database` secrets exist.
-
 ## Database Viewer
 
 Start Drizzle Studio for the selected local database:
