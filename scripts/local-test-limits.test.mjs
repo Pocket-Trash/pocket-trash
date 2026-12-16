@@ -34,7 +34,7 @@ test("leaves CI test settings unchanged", () => {
 
 test("limits workers and applies the cap and lock locally", () => {
   const limits = limitsWithCi(undefined);
-  assert.equal(limits.maxWorkers, 2);
+  assert.equal(limits.maxWorkers, 4);
   assert.match(limits.globalSetup[0], /scripts\/local-test-limits\.ts$/u);
 });
 

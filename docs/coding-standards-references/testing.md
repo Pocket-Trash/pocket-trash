@@ -4,7 +4,7 @@
 - Use `withThemePanels` for light/dark visual stories; keep interaction/portal stories single-theme unless testing themes.
 - Keep play tests focused on one user-observable behavior. Use `userEvent`, accessible role/label/name queries, visible assertions and document-body queries for portals. Follow [accessibility](accessibility.md); violations fail tests.
 - Run focused checks while iterating. Before publishing, include a Changeset, commit generated artifacts, require a clean worktree and run `pnpm validate:pr` against the PR base.
-- Spread `localTestLimits` from `scripts/local-test-limits.ts` into every package's `vitest.config.ts`. Outside CI it limits each suite to two workers, runs one suite at a time across all worktrees, and caps all local Vitest runs at 10 GB together. The lock and cap need Linux with systemd, and watch mode skips the lock. A worker that exits with `SIGKILL` probably hit the cap. `VITEST_MAX_WORKERS` overrides the worker limit for one run.
+- Spread `localTestLimits` from `scripts/local-test-limits.ts` into every package's `vitest.config.ts`. Outside CI it limits each suite to four workers, runs one suite at a time across all worktrees, and caps all local Vitest runs at 10 GB together. The lock and cap need Linux with systemd, and watch mode skips the lock. A worker that exits with `SIGKILL` probably hit the cap. `VITEST_MAX_WORKERS` overrides the worker limit for one run.
 - Follow [Storybook setup](#storybook-setup) and [E2E operations](../e2e-testing.md). Preview smoke tests exclude mutations; mutation E2E uses the guarded CI-local disposable app/API and Postgres environment. Preserve all identity checks and cleanup.
 
 ## Validation and publication

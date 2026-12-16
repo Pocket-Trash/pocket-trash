@@ -17,7 +17,7 @@ const appliedVariable = "POCKET_TRASH_TEST_LIMITS_APPLIED";
 /** Vitest options that bound local memory use. Empty in CI, which sets its own. */
 export const localTestLimits = process.env.CI
   ? {}
-  : { globalSetup: [fileURLToPath(import.meta.url)], maxWorkers: 2 };
+  : { globalSetup: [fileURLToPath(import.meta.url)], maxWorkers: 4 };
 
 /**
  * Moves this process, and the workers it starts later, under the shared memory cap.
