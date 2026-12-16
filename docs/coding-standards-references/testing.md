@@ -4,6 +4,7 @@
 - Use `withThemePanels` for light/dark visual stories; keep interaction/portal stories single-theme unless testing themes.
 - Keep play tests focused on one user-observable behavior. Use `userEvent`, accessible role/label/name queries, visible assertions and document-body queries for portals. Follow [accessibility](accessibility.md); violations fail tests.
 - Run focused checks while iterating. Before publishing, include a Changeset, commit generated artifacts, require a clean worktree and run `pnpm validate:pr` against the PR base.
+- Set `maxWorkers: 2` in every package's `vitest.config.ts`. Each worker can use about 1 GB, and Turbo runs several suites at once, so Vitest's default of one worker per core minus one can exhaust local memory. `VITEST_MAX_WORKERS` overrides the limit for one run.
 - Follow [Storybook setup](#storybook-setup) and [E2E operations](../e2e-testing.md). Preview smoke tests exclude mutations; mutation E2E uses the guarded CI-local disposable app/API and Postgres environment. Preserve all identity checks and cleanup.
 
 ## Validation and publication

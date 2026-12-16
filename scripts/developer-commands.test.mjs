@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 const { scripts } = JSON.parse(
@@ -84,4 +84,22 @@ test("exposes the documented root development commands", () => {
     assert.equal(scripts[command], undefined, command);
   }
   assert.deepEqual(Object.keys(scripts), Object.keys(scripts).toSorted());
+});
+
+test("limits Vitest workers in every package", () => {
+  const root = new URL("../", import.meta.url);
+  const manifests = globSync("{apps,packages}/*/package.json", { cwd: root });
+  assert.ok(manifests.length > 0);
+  for (const manifest of manifests) {
+    const { scripts: commands = {} } = JSON.parse(
+      readFileSync(new URL(manifest, root), "utf8"),
+    );
+    if (!commands["test:ci"]?.includes("vitest")) continue;
+    const config = manifest.replace("package.json", "vitest.config.ts");
+    assert.match(
+      readFileSync(new URL(config, root), "utf8"),
+      /^\s+maxWorkers: 2,$/mu,
+      `${config} must set maxWorkers to keep local test memory bounded`,
+    );
+  }
 });
