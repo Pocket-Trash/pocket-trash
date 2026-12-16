@@ -1,8 +1,8 @@
 # Local Containers
 
 Local infrastructure that should not be installed on the host runs in
-containers. For scraper and Discord bot development, a container runs the Redis
-queue used by BullMQ.
+containers: Postgres for the apps and database commands, and the Redis queue
+that the scraper and Discord bot use through BullMQ.
 
 Scripts use Docker if it is installed, then Podman. Set
 `CONTAINER_ENGINE=docker` or `CONTAINER_ENGINE=podman` to choose one. The two
@@ -32,6 +32,32 @@ podman info
 
 Containers stop when you log out or reboot. The development commands start them
 again. `scripts/e2e-mutations.sh` still needs Docker Compose.
+
+## Postgres
+
+Commands that use a database start two containers and reuse them:
+
+| Container | Port on `127.0.0.1` | Purpose |
+| --- | --- | --- |
+| `pocket-trash-postgres` | 4010 | Postgres 17, with data in a volume of the same name |
+| `pocket-trash-postgres-proxy` | 4011 | WebSocket proxy that the Neon driver needs |
+
+They keep running after Ctrl+C. The proxy shares the network of the Postgres
+container, so to stop or remove them, name the proxy first. If Postgres restarts
+alone, the next command replaces the proxy.
+
+Connect a SQL client to
+`postgresql://postgres:pocket_trash@127.0.0.1:4010/pocket_trash`. See
+[Local Databases](./database.md#local-databases) for setup and selectors.
+
+To delete every local database, remove both containers and the volume. With
+Podman, use `podman` in place of `docker`:
+
+```sh
+docker rm -f pocket-trash-postgres-proxy
+docker rm -f pocket-trash-postgres
+docker volume rm pocket-trash-postgres
+```
 
 ## Scraper Redis
 

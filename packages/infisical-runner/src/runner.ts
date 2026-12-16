@@ -208,7 +208,7 @@ export function buildInfisicalRunArgs(request: InfisicalRunRequest): string[] {
   const paths = getSecretPaths(config);
   const innerCommand: string[] = [];
 
-  if (config.envAliases?.length || config.databaseUrlUserOverride) {
+  if (config.envAliases?.length || config.localDatabase) {
     innerCommand.push(
       "tsx",
       join(
@@ -216,12 +216,12 @@ export function buildInfisicalRunArgs(request: InfisicalRunRequest): string[] {
         "packages/infisical-runner/src/env-alias-runner.ts",
       ),
       JSON.stringify({
-        databaseUrlUserOverrideFilePaths: [
+        envAliases: config.envAliases ?? [],
+        localDatabase: config.localDatabase,
+        selectorFilePaths: [
           join(request.repoRoot, ".env.local"),
           join(request.repoRoot, ".env"),
         ],
-        databaseUrlUserOverride: config.databaseUrlUserOverride ?? false,
-        envAliases: config.envAliases ?? [],
       }),
       "--",
     );

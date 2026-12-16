@@ -223,7 +223,7 @@ export function createValidationPlan(domains) {
     },
     {
       id: "database-personal",
-      label: "Personal Neon migration history",
+      label: "Local migration history",
       command: "pnpm",
       args: ["db:validate:personal"],
       selected: domains.database_validation,

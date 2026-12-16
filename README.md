@@ -117,7 +117,17 @@ Set `INFISICAL_RUNNER_VERBOSE=1` when running `pnpm dev:all` if provider details
 are needed. Webhook setup and relay requirements are documented in
 [Development Webhook Forwarding](docs/clerk-webhooks.md).
 
-Install [Docker or Podman](docs/docker.md) before `pnpm dev:all`. Bot and scraper development commands
+Install [Docker or Podman](docs/docker.md). Local commands start Postgres in a
+container. Before the first `pnpm dev`, create and fill the database:
+
+```sh
+pnpm db:migrate && pnpm db:seed && pnpm users:reconcile
+```
+
+Run `pnpm db:migrate` again after you pull new migrations. See
+[Local Databases](docs/database.md#local-databases) for separate databases per branch.
+
+Bot and scraper development commands
 start or reuse `pocket-trash-scraper-redis` on localhost port `4008`, wait for an
 Redis PING, and leave the container/data running after Ctrl+C.
 No hosted Redis service or Infisical Redis secret is required. See
@@ -157,12 +167,13 @@ suite without the Infisical authentication check.
 | Command | What it does |
 | --- | --- |
 | `pnpm changeset` | Creates release metadata for a change. |
+| `pnpm db:drop <database>` | Deletes one local development database. |
 | `pnpm db:generate` | Generates a database migration from schema changes. |
-| `pnpm db:migrate` | Applies database migrations. |
+| `pnpm db:migrate` | Creates the selected local database if needed and applies migrations. |
 | `pnpm db:resolve-conflicts` | Resolves Drizzle migration history conflicts. |
 | `pnpm db:seed` | Seeds the selected database. |
 | `pnpm db:validate:chain` | Applies the repository migration chain to disposable PGlite. |
-| `pnpm db:validate:personal` | Read-only comparison of the selected personal Neon migration history. |
+| `pnpm db:validate:personal` | Read-only comparison of the selected local migration history. |
 | `pnpm db:studio` | Opens Drizzle Studio for the selected local database. |
 | `pnpm deploy` | Deploys the production API Worker. |
 | `pnpm deploy:development` | Deploys the development API Worker. |

@@ -547,6 +547,29 @@ describe("catalog seed", () => {
     expect(insertValues).not.toHaveBeenCalled();
   });
 
+  it("keeps shared images when seeding another database fails", async () => {
+    const { config, seededProducts } = createImageSeedInput();
+    const { db } = createImageSeedDb();
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response(null, { status: 404 }));
+
+    try {
+      await expect(
+        seedKapedcImages(
+          db,
+          { ...config, imageFolderPrefix: "images/dev" },
+          seededProducts,
+        ),
+      ).rejects.toThrow("Bunny image cache download failed: 404.");
+      expect(
+        fetchMock.mock.calls.map(([, init]) => init?.method),
+      ).not.toContain("DELETE");
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
   it("fails permanent rejected client errors immediately", async () => {
     const { config, seededProducts } = createImageSeedInput();
     const { db, insertValues } = createImageSeedDb();

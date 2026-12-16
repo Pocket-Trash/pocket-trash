@@ -34,8 +34,8 @@
     E2E CI result. See [E2E operations](../e2e-testing.md).
   - For database schema or migration changes, run
     `pnpm --filter @package/database db:check`. `validate:pr` also applies the
-    complete chain to disposable PGlite and compares the selected personal
-    Neon migration history without modifying it.
+    complete chain to disposable PGlite and compares the selected local
+    migration history without modifying it.
   - Run `pnpm security:audit` when adding, updating, or removing dependencies,
     changing the lockfile or audit policy, and before builds or deployments.
     It validates reviewed vulnerability exceptions and fails on unapproved high
@@ -63,7 +63,7 @@ They complement the final `pnpm validate:pr` workflow.
 | `pnpm lint:jsdoc` | Enforces JSDoc coverage across tracked source. Included in `pnpm lint`. |
 | `pnpm lint:openapi` | Compares API route registrations with the generated OpenAPI document. Included in `pnpm lint`; requires no credentials, database, or deployment. |
 | `pnpm typecheck:railway` | Typechecks Railway tooling. Included in `pnpm typecheck`. |
-| `pnpm db:validate:chain` / `pnpm db:validate:personal` | Applies migrations to disposable PGlite / compares the selected personal Neon migration history without modifying it. Selected by `validate:pr` for database changes; the personal check requires Infisical and a configured development database. |
+| `pnpm db:validate:chain` / `pnpm db:validate:personal` | Applies migrations to disposable PGlite / compares the selected local migration history without modifying it. Selected by `validate:pr` for database changes; the local check requires Infisical, Docker or Podman, and a migrated local database. |
 | `pnpm bunny:audit` | Read-only Bunny service, usage, and billing inventory for infrastructure investigations. Requires the Infisical `dev` credential at `/local/bunny`; writes `bunny-audit/`. Review endpoint errors in the report, and keep raw JSON out of commits because responses can contain secrets. |
 
 `pnpm test:ci` runs the security, workflow, and JSDoc regression suites above plus
