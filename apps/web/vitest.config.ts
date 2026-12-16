@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, mergeConfig } from "vitest/config";
+import { localTestLimits } from "../../scripts/local-test-limits.ts";
 import viteConfig from "./.storybook/vite.config.ts";
 
 /** Absolute directory containing the web package configuration. */
@@ -12,7 +13,7 @@ export default mergeConfig(
   viteConfig,
   defineConfig({
     test: {
-      maxWorkers: 2,
+      ...localTestLimits,
       projects: [
         {
           extends: true,

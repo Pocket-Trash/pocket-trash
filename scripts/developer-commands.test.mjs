@@ -86,7 +86,7 @@ test("exposes the documented root development commands", () => {
   assert.deepEqual(Object.keys(scripts), Object.keys(scripts).toSorted());
 });
 
-test("limits Vitest workers in every package", () => {
+test("applies the local test limits in every Vitest package", () => {
   const root = new URL("../", import.meta.url);
   const manifests = globSync("{apps,packages}/*/package.json", { cwd: root });
   assert.ok(manifests.length > 0);
@@ -98,8 +98,8 @@ test("limits Vitest workers in every package", () => {
     const config = manifest.replace("package.json", "vitest.config.ts");
     assert.match(
       readFileSync(new URL(config, root), "utf8"),
-      /^\s+maxWorkers: 2,$/mu,
-      `${config} must set maxWorkers to keep local test memory bounded`,
+      /^\s+\.\.\.localTestLimits,$/mu,
+      `${config} must spread localTestLimits to keep local test memory bounded`,
     );
   }
 });

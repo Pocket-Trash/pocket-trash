@@ -51,6 +51,7 @@ export default defineConfig([
     files: [
       "{apps,packages}/*/vitest.config.ts",
       "packages/logger/scripts/**/*.ts",
+      "scripts/local-test-limits.ts",
     ],
     languageOptions: {
       parserOptions: {

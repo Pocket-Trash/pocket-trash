@@ -14,4 +14,4 @@
 "@package/storage": patch
 ---
 
-Limit each test suite to two workers so local test runs no longer exhaust memory.
+Limit workers, cap memory, and run one suite at a time so local test runs no longer exhaust memory.
