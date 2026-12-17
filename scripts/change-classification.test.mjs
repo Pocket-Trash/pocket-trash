@@ -128,15 +128,14 @@ test("PR visuals follow the promoted release channel with unchanged OIDC and aut
       "config-path": ".github/pr-visuals.json",
       "app-id": "5371542",
       "app-slug": "pocket-trash-pr-review",
-      "infisical-project-id": JSON.parse(
-        readFileSync(new URL("../.infisical.json", import.meta.url), "utf8"),
-      ).workspaceId,
-      "infisical-environment": "preview",
-      "infisical-path": "/tools/github/pr-review-tool",
+      // A separate project, so the identity CI uses cannot read review secrets.
+      "infisical-project-id": "b76f9e1a-177b-4503-be08-127c621d392a",
+      "infisical-environment": "prod",
+      "infisical-path": "/",
     },
     secrets: {
       INFISICAL_GITHUB_IDENTITY_ID:
-        "${{ secrets.INFISICAL_GITHUB_IDENTITY_ID }}",
+        "${{ secrets.INFISICAL_REVIEW_IDENTITY_ID }}",
       INFISICAL_DOMAIN: "${{ secrets.INFISICAL_DOMAIN }}",
       INFISICAL_OIDC_AUDIENCE: "${{ secrets.INFISICAL_OIDC_AUDIENCE }}",
     },
