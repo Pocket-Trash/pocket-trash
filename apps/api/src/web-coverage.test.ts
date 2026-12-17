@@ -15,13 +15,13 @@ import { app as workerApp } from "./worker.js";
 /** Repository root, three levels above this file. */
 const repositoryRoot = join(import.meta.dirname, "../../..");
 
-/** Operation IDs from the live OpenAPI document. */
+/** Path items from the live OpenAPI document. */
 const documentSchema = z.object({
-  paths: z.record(
-    z.string(),
-    z.record(z.string(), z.object({ operationId: z.string() }).partial()),
-  ),
+  paths: z.record(z.string(), z.record(z.string(), z.unknown())),
 });
+
+/** An operation's ID; path-level fields such as `parameters` have none. */
+const operationSchema = z.object({ operationId: z.string() });
 
 /** Import line every valid fixture starts with. */
 const startImport = `import { createServerFn } from "@tanstack/react-start";\n`;
@@ -59,10 +59,13 @@ function check(
 describe("web coverage", () => {
   it("covers every web server function in the real source", async () => {
     const response = await workerApp.request(openApiJsonPath);
+    expect(response.status).toBe(200);
     const document = documentSchema.parse(await response.json());
     const operationIds = new Set(
       Object.values(document.paths).flatMap((item) =>
-        Object.values(item).flatMap(({ operationId }) => operationId ?? []),
+        Object.values(item).flatMap(
+          (value) => operationSchema.safeParse(value).data?.operationId ?? [],
+        ),
       ),
     );
     const scan = scanWebSources(readWebSources(repositoryRoot));
@@ -143,6 +146,14 @@ export const Route = createFileRoute("/x")({ server: { handlers } });`,
       "an options variable",
       `const options = { server: { handlers: { GET: async () => new Response() } } };
 export const Route = createFileRoute("/x")(options);`,
+    ],
+    [
+      "method shorthand",
+      `export const Route = createFileRoute("/x")({ server: { handlers({ createHandlers }) { return createHandlers({}); } } });`,
+    ],
+    [
+      "a computed key",
+      `export const Route = createFileRoute("/x")({ server: { ["handlers"]: { GET: async () => new Response() } } });`,
     ],
     [
       "a spread method",

@@ -130,10 +130,8 @@ export function scanWebSources(sources: readonly WebSource[]): WebScan {
     }
     visit(file, (node) => {
       if (
-        (ts.isPropertyAssignment(node) ||
-          ts.isShorthandPropertyAssignment(node)) &&
-        ts.isIdentifier(node.name) &&
-        node.name.text === "handlers" &&
+        ts.isObjectLiteralElementLike(node) &&
+        propertyName(node) === "handlers" &&
         !read.has(node)
       )
         errors.push(
@@ -363,6 +361,20 @@ function findProperty(node: ts.Node | undefined, name: string) {
       (property) =>
         ts.isIdentifier(property.name) && property.name.text === name,
     );
+}
+
+/**
+ * Reads an object literal member's key, written plainly, quoted, or as a
+ * computed string.
+ *
+ * @param node - Object literal member.
+ * @returns The key, or nothing for spreads and other computed keys.
+ */
+function propertyName(node: ts.ObjectLiteralElementLike): string | undefined {
+  let name: ts.Node | undefined = node.name;
+  if (name && ts.isComputedPropertyName(name)) name = name.expression;
+  if (name && (ts.isIdentifier(name) || ts.isStringLiteralLike(name)))
+    return name.text;
 }
 
 /**
