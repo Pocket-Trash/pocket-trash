@@ -189,6 +189,14 @@ const changeClassificationRules = [
     domains: ["web", "storybook", "preview", "safe_e2e", "validation"],
   },
   {
+    category: "api-web-coverage",
+    paths: [
+      "apps/api/src/web-coverage.ts",
+      "apps/api/src/web-coverage.test.ts",
+    ],
+    domains: ["validation"],
+  },
+  {
     category: "api",
     prefixes: ["apps/api/"],
     domains: ["api", "preview", "safe_e2e", "validation"],
