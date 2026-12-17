@@ -16,6 +16,7 @@ Configure `tools/github/infisical-connection` in Infisical production and sync
 these values to GitHub repository secrets:
 
 - `INFISICAL_GITHUB_IDENTITY_ID`
+- `INFISICAL_REVIEW_IDENTITY_ID`
 - `INFISICAL_PROJECT_SLUG`
 - optional `INFISICAL_DOMAIN`
 - optional `INFISICAL_OIDC_AUDIENCE`
@@ -78,6 +79,23 @@ Restrict the OIDC subject to the contexts this repo uses:
 Use `https://github.com/Pocket-Trash` as the audience unless
 `INFISICAL_OIDC_AUDIENCE` is synced to GitHub.
 
+## PR Review Project
+
+PR review secrets live in a separate Infisical project, `Pocket Trash PR Review
+Tool` (`b76f9e1a-177b-4503-be08-127c621d392a`), at `/` in `prod`. CI jobs run
+pull request code with the identity above, so never add that identity to this
+project or copy these secrets into the main one.
+
+The `github-pr-review` identity has the Viewer role in this project only. Its
+ID is synced to GitHub as `INFISICAL_REVIEW_IDENTITY_ID`. Restrict its OIDC
+`job_workflow_ref` claim to:
+
+- `Pocket-Trash/pr-review-tool/.github/workflows/run-review.yml@refs/tags/current-release`
+- `Pocket-Trash/pocket-trash/.github/workflows/pr-visuals-credentials.yml@refs/heads/main`
+
+After changing the identity or a secret, run the `PR Visuals credential check`
+workflow on `main`.
+
 ## GitHub Cleanup
 
 Before opening the PR, confirm the required Infisical paths are populated and
@@ -87,6 +105,7 @@ workflow failures expose missing Infisical values immediately.
 Keep only:
 
 - `INFISICAL_GITHUB_IDENTITY_ID`
+- `INFISICAL_REVIEW_IDENTITY_ID`
 - `INFISICAL_PROJECT_SLUG`
 - optional `INFISICAL_DOMAIN`
 - optional `INFISICAL_OIDC_AUDIENCE`
