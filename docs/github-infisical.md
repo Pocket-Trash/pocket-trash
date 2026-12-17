@@ -87,11 +87,20 @@ pull request code with the identity above, so never add that identity to this
 project or copy these secrets into the main one.
 
 The `github-pr-review` identity has the Viewer role in this project only. Its
-ID is synced to GitHub as `INFISICAL_REVIEW_IDENTITY_ID`. Restrict its OIDC
-`job_workflow_ref` claim to:
+ID is synced to GitHub as `INFISICAL_REVIEW_IDENTITY_ID`. Its OIDC auth needs
+all three restrictions:
 
-- `Pocket-Trash/pr-review-tool/.github/workflows/run-review.yml@refs/tags/current-release`
-- `Pocket-Trash/pocket-trash/.github/workflows/pr-visuals-credentials.yml@refs/heads/main`
+- **Subject:** `repo:Pocket-Trash@299726753/pocket-trash@1281488141:*`. Any
+  repository can call the public `pr-review-tool` workflow and choose where its
+  token is sent, so only this repository may log in. The IDs come from
+  `gh api repos/Pocket-Trash/pocket-trash/actions/oidc/customization/sub`.
+- **`ref` claim:** `refs/heads/main`. A workflow added on a pull request branch
+  could call the same workflow, so only runs on `main` may log in.
+  `pull_request_target`, `issue_comment` and the manual check all run there.
+- **`job_workflow_ref` claim:** one of these, written as
+  `{<first>,<second>}`:
+  - `Pocket-Trash/pr-review-tool/.github/workflows/run-review.yml@refs/tags/current-release`
+  - `Pocket-Trash/pocket-trash/.github/workflows/pr-visuals-credentials.yml@refs/heads/main`
 
 After changing the identity or a secret, run the `PR Visuals credential check`
 workflow on `main`.
