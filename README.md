@@ -175,9 +175,9 @@ suite without the Infisical authentication check.
 | `pnpm db:validate:chain` | Applies the repository migration chain to disposable PGlite. |
 | `pnpm db:validate:personal` | Read-only comparison of the selected local migration history. |
 | `pnpm db:studio` | Opens Drizzle Studio for the selected local database. |
-| `pnpm deploy` | Deploys the production API Worker. |
-| `pnpm deploy:development` | Deploys the development API Worker. |
-| `pnpm deploy:preview` | Deploys the preview API Worker. |
+| `pnpm deploy` | Deploys the production realtime Worker, then the API Worker. |
+| `pnpm deploy:development` | Deploys the development realtime Worker, then the API Worker. |
+| `pnpm deploy:preview` | Deploys the preview realtime Worker, then the API Worker. |
 | `pnpm release` | Applies pending Changesets and runs the repository release workflow. |
 
 ## Scraper
