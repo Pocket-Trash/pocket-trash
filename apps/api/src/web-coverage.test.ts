@@ -116,6 +116,45 @@ export const Route = createFileRoute("/admin/export")({
     `);
   });
 
+  it("rule 1: reads quoted methods and the createHandlers form", () => {
+    const quoted = source(
+      `export const Route = createFileRoute("/one")({ server: { handlers: { "POST": async () => new Response() } } });`,
+      "apps/web/src/routes/one.ts",
+    );
+    const created = source(
+      `export const Route = createFileRoute("/two")({ server: { handlers: ({ createHandlers }) => createHandlers({ GET: { handler: async () => new Response() } }) } });`,
+      "apps/web/src/routes/two.ts",
+    );
+    expect(
+      check([quoted, created], {
+        "POST /one": { planned: "collections" },
+        "GET /two": { planned: "collections" },
+      }),
+    ).toEqual([]);
+  });
+
+  it.each([
+    [
+      "a handlers variable",
+      `const handlers = { GET: async () => new Response() };
+export const Route = createFileRoute("/x")({ server: { handlers } });`,
+    ],
+    [
+      "an options variable",
+      `const options = { server: { handlers: { GET: async () => new Response() } } };
+export const Route = createFileRoute("/x")(options);`,
+    ],
+    [
+      "a spread method",
+      `const methods = { GET: async () => new Response() };
+export const Route = createFileRoute("/x")({ server: { handlers: { ...methods } } });`,
+    ],
+  ])("rule 1: rejects server route handlers in %s", (_name, text) => {
+    expect(
+      check([source(text, "apps/web/src/routes/x.ts")], {}).join("\n"),
+    ).toMatch(/apps\/web\/src\/routes\/x\.ts: (?:declare|write|name)/u);
+  });
+
   it("rule 1: rejects two functions with the same name", () => {
     const text = `${startImport}export const getThing = createServerFn().handler(async () => 1);`;
     expect(
@@ -204,16 +243,19 @@ const throughHelper = createServerFn().handler(async () => handleExport(new Requ
             `${startImport}
 const one = createServerFn().handler(async () => 1);
 const two = createServerFn().handler(async () => 2);
-const three = createServerFn().handler(async () => 3);`,
+const three = createServerFn().handler(async () => 3);
+const four = createServerFn().handler(async () => 4);`,
           ),
         ],
         {
           one: { planned: "someday" },
           two: { exempt: "web-only" },
           three: {},
+          four: { api: [] },
         },
       ),
     ).toEqual([
+      'four in apps/api/src/web-coverage.ts is empty. Use { api: ["<operationId>"] }, { planned: "<group>" }, { exempt: "admin" }, or { exempt: "web-only", why: "<reason>" }. Planned groups: collections.',
       'one in apps/api/src/web-coverage.ts names planned group "someday". Planned groups: collections.',
       'three in apps/api/src/web-coverage.ts is empty. Use { api: ["<operationId>"] }, { planned: "<group>" }, { exempt: "admin" }, or { exempt: "web-only", why: "<reason>" }. Planned groups: collections.',
       "two in apps/api/src/web-coverage.ts is exempt as web-only without a why.",

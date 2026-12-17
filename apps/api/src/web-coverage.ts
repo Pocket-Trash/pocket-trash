@@ -36,7 +36,7 @@ export type WebEndpoint = {
 export type WebScan = {
   /** Every server function and server route method. */
   endpoints: WebEndpoint[];
-  /** Rule 6 failures: `createServerFn` used in a form the check cannot follow. */
+  /** Rule 6 failures: server functions or route handlers in a form the check cannot follow. */
   errors: string[];
 };
 
@@ -120,7 +120,8 @@ export function scanWebSources(sources: readonly WebSource[]): WebScan {
         guarded: found.handler.some((node) => callsGuard(node, guards)),
       });
     }
-    for (const route of readServerRoutes(file)) {
+    const { routes, read } = readServerRoutes(file, path, errors);
+    for (const route of routes) {
       endpoints.push({
         name: route.name,
         file: path,
@@ -128,6 +129,16 @@ export function scanWebSources(sources: readonly WebSource[]): WebScan {
       });
     }
     visit(file, (node) => {
+      if (
+        (ts.isPropertyAssignment(node) ||
+          ts.isShorthandPropertyAssignment(node)) &&
+        ts.isIdentifier(node.name) &&
+        node.name.text === "handlers" &&
+        !read.has(node)
+      )
+        errors.push(
+          `${path}: declare server route handlers inline as createFileRoute("/path")({ server: { handlers: { METHOD: ... } } }) so ${webCoverageListPath} can see them.`,
+        );
       if (isStartNamespaceImport(node))
         errors.push(
           `${path}: import ${startModule} by name, not as a namespace or default import.`,
@@ -182,7 +193,7 @@ export function findWebCoverageErrors(
       );
       continue;
     }
-    if (!entry.api && !entry.planned && !entry.exempt)
+    if (!entry.api?.length && !entry.planned && !entry.exempt)
       errors.add(
         `${name} in ${webCoverageListPath} is empty. ${allowedValues}`,
       );
@@ -265,14 +276,30 @@ type ServerRoute = {
   handler: ts.Node;
 };
 
+/** Server route methods in one file, and the `handlers` properties read. */
+type ServerRouteScan = {
+  /** Every route method found. */
+  routes: ServerRoute[];
+  /** `handlers` properties the reader understood; any other one is an error. */
+  read: Set<ts.Node>;
+};
+
 /**
- * Reads `createFileRoute("/path")({ server: { handlers: { METHOD: fn } } })`.
+ * Reads `createFileRoute("/path")({ server: { handlers: { METHOD: fn } } })`,
+ * including the `handlers: ({ createHandlers }) => createHandlers({ ... })` form.
  *
  * @param file - Parsed source file.
- * @returns One entry per handler method, named `METHOD /path`.
+ * @param path - Repository-relative path for failure messages.
+ * @param errors - Receives a failure for each handler the check cannot read.
+ * @returns Route methods, and the `handlers` properties that were read.
  */
-function readServerRoutes(file: ts.SourceFile): ServerRoute[] {
+function readServerRoutes(
+  file: ts.SourceFile,
+  path: string,
+  errors: string[],
+): ServerRouteScan {
   const routes: ServerRoute[] = [];
+  const read = new Set<ts.Node>();
   visit(file, (node) => {
     if (
       !ts.isCallExpression(node) ||
@@ -282,19 +309,60 @@ function readServerRoutes(file: ts.SourceFile): ServerRoute[] {
     )
       return;
     const [pathArgument] = node.expression.arguments;
-    const [options] = node.arguments;
-    if (!pathArgument || !ts.isStringLiteralLike(pathArgument)) return;
-    const handlers = readProperty(readProperty(options, "server"), "handlers");
-    if (!handlers || !ts.isObjectLiteralExpression(handlers)) return;
-    for (const property of handlers.properties) {
-      if (property.name && ts.isIdentifier(property.name))
+    const property = findProperty(
+      readProperty(node.arguments[0], "server"),
+      "handlers",
+    );
+    if (!property || !pathArgument || !ts.isStringLiteralLike(pathArgument))
+      return;
+    read.add(property);
+    let handlers = property.initializer;
+    if (
+      ts.isArrowFunction(handlers) &&
+      ts.isCallExpression(handlers.body) &&
+      ts.isIdentifier(handlers.body.expression) &&
+      handlers.body.expression.text === "createHandlers"
+    )
+      handlers = handlers.body.arguments[0] ?? handlers;
+    if (!ts.isObjectLiteralExpression(handlers)) {
+      errors.push(
+        `${path}: write server route handlers as an inline object of methods so ${webCoverageListPath} can see them.`,
+      );
+      return;
+    }
+    for (const method of handlers.properties) {
+      if (
+        method.name &&
+        (ts.isIdentifier(method.name) || ts.isStringLiteral(method.name))
+      )
         routes.push({
-          name: `${property.name.text} ${pathArgument.text}`,
-          handler: property,
+          name: `${method.name.text} ${pathArgument.text}`,
+          handler: method,
         });
+      else
+        errors.push(
+          `${path}: name each server route method directly in handlers so ${webCoverageListPath} can see it.`,
+        );
     }
   });
-  return routes;
+  return { routes, read };
+}
+
+/**
+ * Finds one property assignment in an object literal.
+ *
+ * @param node - Candidate object literal.
+ * @param name - Property name.
+ * @returns The property assignment, or nothing.
+ */
+function findProperty(node: ts.Node | undefined, name: string) {
+  if (!node || !ts.isObjectLiteralExpression(node)) return;
+  return node.properties
+    .filter(ts.isPropertyAssignment)
+    .find(
+      (property) =>
+        ts.isIdentifier(property.name) && property.name.text === name,
+    );
 }
 
 /**
@@ -305,15 +373,7 @@ function readServerRoutes(file: ts.SourceFile): ServerRoute[] {
  * @returns The property's value, or nothing.
  */
 function readProperty(node: ts.Node | undefined, name: string) {
-  if (!node || !ts.isObjectLiteralExpression(node)) return;
-  for (const property of node.properties) {
-    if (
-      ts.isPropertyAssignment(property) &&
-      ts.isIdentifier(property.name) &&
-      property.name.text === name
-    )
-      return property.initializer;
-  }
+  return findProperty(node, name)?.initializer;
 }
 
 /**
