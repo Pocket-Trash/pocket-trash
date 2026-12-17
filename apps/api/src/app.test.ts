@@ -14,6 +14,7 @@ import {
   linearWebhookPath,
   logsPath,
   openApiJsonPath,
+  realtimeHealthPath,
   uploadSessionsPath,
 } from "./app.js";
 
@@ -80,6 +81,31 @@ describe("api", () => {
     ]) {
       await expect(app.request(path)).resolves.toMatchObject({ status: 404 });
     }
+  });
+
+  it("checks the configured realtime hub through the binding", async () => {
+    const app = createApp();
+    const health = vi.fn(async (hub: string) => ({ hub }));
+
+    const response = await app.request(
+      realtimeHealthPath,
+      {},
+      {
+        REALTIME: { health },
+        REALTIME_HUB: "pr-42",
+      },
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      hub: "pr-42",
+      ok: true,
+      service: "realtime",
+    });
+    expect(health).toHaveBeenCalledWith("pr-42");
+    await expect(app.request(realtimeHealthPath)).resolves.toMatchObject({
+      status: 503,
+    });
   });
 
   it("validates, authenticates, and forwards client logs", async () => {

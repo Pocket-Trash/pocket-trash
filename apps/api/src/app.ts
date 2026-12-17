@@ -34,6 +34,8 @@ const uploadErrorSchema = z.object({
 export const apiPrefix = "/api/v0";
 /** Public health-check endpoint. */
 export const healthPath = `${apiPrefix}/health`;
+/** Health check that reaches the realtime Worker's hub object through the service binding. */
+export const realtimeHealthPath = `${apiPrefix}/health/realtime`;
 /** Client log-ingestion endpoint. */
 export const logsPath = `${apiPrefix}/logs`;
 /** Base endpoint for resumable storage sessions. */
@@ -45,7 +47,10 @@ export const apiDocsPath = `${apiPrefix}/docs`;
 export { clerkWebhookPath, linearWebhookPath };
 
 /** Cloudflare bindings used by the API worker. */
-export type ApiBindings = Omit<Env, "APP_ENV" | "BUNNY_IMAGE_FOLDER_PREFIX"> & {
+export type ApiBindings = Omit<
+  Env,
+  "APP_ENV" | "BUNNY_IMAGE_FOLDER_PREFIX" | "REALTIME" | "REALTIME_HUB"
+> & {
   /** Deployment environment name. */
   APP_ENV?: string;
   /** Axiom dataset receiving API logs. */
@@ -106,6 +111,21 @@ export type ApiBindings = Omit<Env, "APP_ENV" | "BUNNY_IMAGE_FOLDER_PREFIX"> & {
   BUNNY_STORAGE_ZONE_NAME?: string;
   /** Bunny pull-zone identifier. */
   BUNNY_PULL_ZONE_ID?: string;
+  /** Service binding to the realtime Worker's RPC entrypoint. */
+  REALTIME?: {
+    /**
+     * Checks one hub object.
+     *
+     * @param hub - Hub object name.
+     * @returns The hub name the object saved on its first call.
+     */
+    health(hub: string): Promise<{
+      /** Hub name the object saved on its first call. */
+      hub: string;
+    }>;
+  };
+  /** Realtime hub object name; each API preview uses `pr-<number>`. */
+  REALTIME_HUB?: string;
 };
 
 /** Per-request logging configuration. */
@@ -244,6 +264,15 @@ const HealthResponseSchema = z
   })
   .openapi("HealthResponse");
 
+/** OpenAPI schema returned by the realtime health endpoint. */
+const RealtimeHealthResponseSchema = z
+  .object({
+    hub: z.string().openapi({ example: "main" }),
+    ok: z.boolean().openapi({ example: true }),
+    service: z.string().openapi({ example: "realtime" }),
+  })
+  .openapi("RealtimeHealthResponse");
+
 /** OpenAPI schema for a caller-visible API error. */
 const ErrorResponseSchema = z
   .object({
@@ -342,6 +371,29 @@ const HealthRoute = createRoute({
   },
 });
 
+/** OpenAPI realtime health-check route definition. */
+const RealtimeHealthRoute = createRoute({
+  method: "get",
+  path: "/health/realtime",
+  operationId: "getRealtimeHealth",
+  summary: "Check the realtime Worker",
+  description:
+    "Reaches this deployment's hub object through the API's service binding. The realtime Worker has no public URL.",
+  tags: ["Health"],
+  responses: {
+    200: {
+      description:
+        "The hub object answered with the hub name it saved on its first call.",
+      content: jsonContent(RealtimeHealthResponseSchema),
+    },
+    500: internalErrorResponse,
+    503: {
+      description: "This deployment has no realtime binding.",
+      content: jsonContent(ErrorResponseSchema),
+    },
+  },
+});
+
 /**
  * Creates the API application.
  *
@@ -355,6 +407,15 @@ export function createApp(dependencies: AppDependencies = {}) {
   api.openapi(HealthRoute, (context) =>
     context.json({ ok: true, service: "api" }, 200),
   );
+
+  api.openapi(RealtimeHealthRoute, async (context) => {
+    const realtime = context.env?.REALTIME;
+    if (!realtime) {
+      return context.json({ error: "Realtime is not configured." }, 503);
+    }
+    const { hub } = await realtime.health(context.env.REALTIME_HUB ?? "main");
+    return context.json({ hub, ok: true, service: "realtime" }, 200);
+  });
 
   api.post("/webhooks/clerk", async (context) => {
     const runtime = await requireClerkWebhookRuntime(dependencies, context.env);
