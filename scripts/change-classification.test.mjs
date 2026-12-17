@@ -257,6 +257,10 @@ test("classifies representative application paths", () => {
       "apps/api/src/index.ts",
       ["api", "preview", "safe_e2e", "mutation_e2e", "validation"],
     ],
+    [
+      "apps/realtime/src/worker.ts",
+      ["api", "preview", "safe_e2e", "mutation_e2e", "validation"],
+    ],
     ["apps/discord-bot/src/index.ts", ["discord_bot", "validation"]],
     ["apps/scraper/src/index.ts", ["scraper", "preview", "validation"]],
     [
