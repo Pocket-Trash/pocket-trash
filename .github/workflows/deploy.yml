@@ -316,12 +316,21 @@ jobs:
         if: steps.db.outputs.can_deploy == 'true'
         run: pnpm logger:axiom:map-fields ensure
 
-      # The API preview binds to this Worker, so it must deploy first. PR previews share
-      # this one Worker and pick their own hub object with REALTIME_HUB=pr-<number>.
+      # PR previews share this one Worker and pick their own hub object with
+      # REALTIME_HUB=pr-<number>. Main redeploys it, so only a PR that changes
+      # apps/realtime deploys here; two such PRs open at once overwrite each other.
       - name: Deploy realtime preview
         if: steps.db.outputs.can_deploy == 'true'
         working-directory: apps/realtime
-        run: pnpm exec wrangler deploy --env preview
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet "$BASE_SHA" HEAD -- .; then
+            echo "apps/realtime is unchanged; the API preview binds to the Worker main deployed."
+          else
+            pnpm exec wrangler deploy --env preview
+          fi
 
       - name: Deploy API preview
         if: steps.db.outputs.can_deploy == 'true'
@@ -1106,9 +1115,14 @@ jobs:
           DATABASE_URL="$MIGRATION_DATABASE_URL" pnpm --filter @package/database exec tsx scripts/seed.ts
           pnpm --filter @app/api exec tsx src/scripts/reconcile-clerk-users.ts
 
-      - name: Deploy development realtime Worker
+      # Main also owns the shared preview Worker, so PRs that leave apps/realtime alone
+      # never roll it back.
+      - name: Deploy development and preview realtime Workers
         working-directory: apps/realtime
-        run: pnpm exec wrangler deploy --env development
+        run: |
+          set -euo pipefail
+          pnpm exec wrangler deploy --env development
+          pnpm exec wrangler deploy --env preview
 
       - name: Deploy stable development API
         working-directory: apps/api
