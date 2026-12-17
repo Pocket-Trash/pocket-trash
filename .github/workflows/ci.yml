@@ -307,10 +307,13 @@ jobs:
       - name: Clear Font Awesome package token
         run: echo "FONTAWESOME_PACKAGE_TOKEN=" >> "$GITHUB_ENV"
       - name: Build API workspace dependencies
-        run: pnpm exec turbo run build:ci --filter=@app/api
+        run: pnpm exec turbo run build:ci --filter=@app/api --filter=@app/realtime
 
       - name: Build Cloudflare Worker artifact
         run: pnpm --filter @app/api exec wrangler deploy --dry-run --env="" --outdir "$RUNNER_TEMP/api-worker"
+
+      - name: Build realtime Worker artifact
+        run: pnpm --filter @app/realtime exec wrangler deploy --dry-run --env="" --outdir "$RUNNER_TEMP/realtime-worker"
 
   web-artifact:
     name: Web Artifact

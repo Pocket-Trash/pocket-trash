@@ -316,6 +316,13 @@ jobs:
         if: steps.db.outputs.can_deploy == 'true'
         run: pnpm logger:axiom:map-fields ensure
 
+      # The API preview binds to this Worker, so it must deploy first. PR previews share
+      # this one Worker and pick their own hub object with REALTIME_HUB=pr-<number>.
+      - name: Deploy realtime preview
+        if: steps.db.outputs.can_deploy == 'true'
+        working-directory: apps/realtime
+        run: pnpm exec wrangler deploy --env preview
+
       - name: Deploy API preview
         if: steps.db.outputs.can_deploy == 'true'
         id: api_preview
@@ -342,6 +349,7 @@ jobs:
             --var "AXIOM_DATASET:${AXIOM_DATASET}"
             --var "LOG_DEPLOYMENT_ID:${LOG_DEPLOYMENT_ID}"
             --var "LOG_DEPLOYMENT_TARGET:cloudflare-worker"
+            --var "REALTIME_HUB:${PREVIEW_ALIAS}"
             --var "BUNNY_CDN_BASE_URL:${BUNNY_CDN_BASE_URL}"
             --var "BUNNY_IMAGE_FOLDER_PREFIX:${image_folder_prefix}"
             --var "BUNNY_RESOURCE_FOLDER_PREFIX:${resource_folder_prefix}"
@@ -384,6 +392,10 @@ jobs:
             jq -e '.openapi == "3.1.0"' >/dev/null
           curl --fail --retry 5 --retry-all-errors --retry-delay 2 \
             --silent --show-error "${preview_url}/api/v0/docs" >/dev/null
+          # The hub object returns the name it saved first, so a shared object fails this check.
+          curl --fail --retry 5 --retry-all-errors --retry-delay 2 \
+            --silent --show-error "${preview_url}/api/v0/health/realtime" | \
+            jq -e --arg hub "$PREVIEW_ALIAS" '.ok == true and .hub == $hub' >/dev/null
 
           echo "url=$preview_url" >> "$GITHUB_OUTPUT"
 
@@ -429,7 +441,7 @@ jobs:
               "",
               "| Worker | Alias | Status | Endpoints |",
               "| --- | --- | --- | --- |",
-              `| \`pocket-trash-api-preview\` | \`${alias}\` | ✅ Ready | [Health](${previewUrl}/api/v0/health) · [OpenAPI](${previewUrl}/api/v0/openapi.json) |`,
+              `| \`pocket-trash-api-preview\` | \`${alias}\` | ✅ Ready | [Health](${previewUrl}/api/v0/health) · [OpenAPI](${previewUrl}/api/v0/openapi.json) · [Realtime](${previewUrl}/api/v0/health/realtime) |`,
             ].join("\n");
             const { owner, repo } = context.repo;
             const issue_number = context.issue.number;
@@ -567,6 +579,7 @@ jobs:
             --var "AXIOM_DATASET:${AXIOM_DATASET}" \
             --var "LOG_DEPLOYMENT_ID:${LOG_DEPLOYMENT_ID}" \
             --var "LOG_DEPLOYMENT_TARGET:cloudflare-worker" \
+            --var "REALTIME_HUB:${PREVIEW_ALIAS}" \
             --var "BUNNY_CDN_BASE_URL:${BUNNY_CDN_BASE_URL}" \
             --var "BUNNY_IMAGE_FOLDER_PREFIX:${image_folder_prefix}" \
             --var "BUNNY_RESOURCE_FOLDER_PREFIX:${resource_folder_prefix}" \
@@ -1093,6 +1106,10 @@ jobs:
           DATABASE_URL="$MIGRATION_DATABASE_URL" pnpm --filter @package/database exec tsx scripts/seed.ts
           pnpm --filter @app/api exec tsx src/scripts/reconcile-clerk-users.ts
 
+      - name: Deploy development realtime Worker
+        working-directory: apps/realtime
+        run: pnpm exec wrangler deploy --env development
+
       - name: Deploy stable development API
         working-directory: apps/api
         env:
@@ -1128,6 +1145,9 @@ jobs:
           curl --fail --retry 5 --retry-all-errors --retry-delay 2 \
             --silent --show-error "https://dev-api.pocket-trash.app/api/v0/health" | \
             jq -e '.ok == true and .service == "api"' >/dev/null
+          curl --fail --retry 5 --retry-all-errors --retry-delay 2 \
+            --silent --show-error "https://dev-api.pocket-trash.app/api/v0/health/realtime" | \
+            jq -e '.ok == true and .hub == "main"' >/dev/null
 
   refresh-preview:
     name: Refresh shared preview
@@ -1304,6 +1324,10 @@ jobs:
               branchId: $branch_id
             }')"
 
+      - name: Deploy production realtime Worker
+        working-directory: apps/realtime
+        run: pnpm exec wrangler deploy --env=""
+
       - name: Deploy production API
         working-directory: apps/api
         shell: bash
@@ -1348,6 +1372,9 @@ jobs:
           curl --fail --retry 5 --retry-all-errors --retry-delay 2 \
             --silent --show-error "https://api.pocket-trash.app/api/v0/health" | \
             jq -e '.ok == true and .service == "api"' >/dev/null
+          curl --fail --retry 5 --retry-all-errors --retry-delay 2 \
+            --silent --show-error "https://api.pocket-trash.app/api/v0/health/realtime" | \
+            jq -e '.ok == true and .hub == "main"' >/dev/null
           curl --fail --retry 5 --retry-all-errors --retry-delay 2 \
             --silent --show-error "https://api.pocket-trash.app/api/v0/openapi.json" | \
             jq -e '.openapi == "3.1.0"' >/dev/null
