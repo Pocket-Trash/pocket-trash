@@ -39,7 +39,7 @@ const productFixtures = {
 /** Product fixture slug. */
 type ProductSlug = keyof typeof productFixtures;
 
-describe("product visibility on collection writes", () => {
+describe("collection writes", () => {
   const client = new PGlite();
   const db = drizzle({
     client,
@@ -55,6 +55,7 @@ describe("product visibility on collection writes", () => {
   const materialIds = new Map<ProductSlug, number>();
   let collectionId = 0;
   let editorCollectionId = 0;
+  let finishId = 0;
 
   /**
    * Returns a fixture's product ID.
@@ -154,8 +155,13 @@ describe("product visibility on collection writes", () => {
       .insert(schema.material)
       .values({ name: "Titanium", slug: "titanium" })
       .returning();
-    if (!viewer || !other || !editorUser || !maker || !titanium)
+    const [gloss] = await db
+      .insert(schema.finish)
+      .values({ name: "Gloss", slug: "gloss" })
+      .returning();
+    if (!viewer || !other || !editorUser || !maker || !titanium || !gloss)
       throw new Error("Fixtures missing.");
+    finishId = gloss.id;
     const types = await db
       .select({ id: schema.productType.id, slug: schema.productType.slug })
       .from(schema.productType);
@@ -386,5 +392,59 @@ describe("product visibility on collection writes", () => {
     expect(item?.productImages).toHaveLength(1);
     expect(item?.productImages[0]).not.toHaveProperty("ownerClerkId");
     expect(item?.productImages[0]).not.toHaveProperty("uploadedByClerkId");
+  });
+
+  it("keeps the saved finish when an edit leaves it out, and clears it with null", async () => {
+    const finish = { colorEffectId: null, colorIds: [], finishIds: [finishId] };
+    const { spinnerItemId, buttonItemId } = await service.addSpinner({
+      actor,
+      buttonCustomFinish: finish,
+      buttonFinishOptionId: null,
+      buttonMaterialAssignmentId: material("public-button"),
+      buttonProductId: id("public-button"),
+      collectionId,
+      displayName: "Finished spinner",
+      spinnerCustomFinish: finish,
+      spinnerFinishOptionId: null,
+      spinnerMaterialAssignmentId: material("public-spinner"),
+      spinnerProductId: id("public-spinner"),
+    });
+    if (!buttonItemId) throw new Error("Button missing.");
+    /**
+     * Reads whether the spinner and its button still have a finish.
+     *
+     * @returns Whether each item has a finish.
+     */
+    const finishes = async () => ({
+      button: Boolean(
+        (await service.getOwnedItem(actor, buttonItemId))?.finishOption,
+      ),
+      spinner: Boolean(
+        (await service.getOwnedItem(actor, spinnerItemId))?.finishOption,
+      ),
+    });
+    expect(await finishes()).toEqual({ button: true, spinner: true });
+
+    await service.updateItem({
+      actor,
+      collectionItemId: spinnerItemId,
+      displayName: "Renamed spinner",
+      installedButton: { collectionItemId: buttonItemId },
+    });
+    expect(await finishes()).toEqual({ button: true, spinner: true });
+
+    await service.updateItem({
+      actor,
+      collectionItemId: spinnerItemId,
+      customFinish: null,
+      displayName: "Renamed spinner",
+      finishOptionId: null,
+      installedButton: {
+        collectionItemId: buttonItemId,
+        customFinish: null,
+        finishOptionId: null,
+      },
+    });
+    expect(await finishes()).toEqual({ button: false, spinner: false });
   });
 });
