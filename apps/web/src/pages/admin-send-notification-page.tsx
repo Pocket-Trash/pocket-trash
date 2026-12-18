@@ -11,7 +11,7 @@ import {
   type TranslationKey,
 } from "@pocket-trash/localizations";
 import { useForm, useStore } from "@tanstack/react-form";
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import {
   type EffectEntity,
   type EffectFunction,
@@ -263,7 +263,8 @@ export function AdminSendNotificationContent({
           ...(!value.message.trim()
             ? { message: t("web.admin.notifications.send.messageRequired") }
             : value.message.trim().length > messageMaxLength
-              ? { message: t("web.catalog.error.descriptionLength") }
+              ? // shortcut: reuses a translated feedback string, until a send-page key ships (ENG-770).
+                { message: t("web.feedback.new.descriptionHelp") }
               : {}),
         };
         return Object.keys(fields).length ? { fields } : undefined;
@@ -287,6 +288,11 @@ export function AdminSendNotificationContent({
     message: state.fieldMeta.message?.errors[0] as string | undefined,
     title: state.fieldMeta.title?.errors[0] as string | undefined,
   }));
+  // Stable, so React attaches it once and focuses Cancel only when the confirmation opens.
+  const focusOnMount = useCallback(
+    (node: HTMLButtonElement | null) => node?.focus(),
+    [],
+  );
   // Returns focus to Send after the everyone confirmation closes.
   const refocusSubmit = useRef(false);
   const task = useRef<{
@@ -705,7 +711,7 @@ export function AdminSendNotificationContent({
                     refocusSubmit.current = true;
                     dispatch({ type: "everyoneCanceled" });
                   }}
-                  ref={(node: HTMLButtonElement | null) => node?.focus()}
+                  ref={focusOnMount}
                   type="button"
                   variant="outline"
                 >
