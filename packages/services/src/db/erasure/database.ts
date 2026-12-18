@@ -260,6 +260,7 @@ export async function eraseAccountDatabaseData(
       union all select 'audit_event.actor_retention', ${targets.auditActorEventIds.length} - count(*) from audit_event where ${inArray(schema.auditEvent.id, numericIds(targets.auditActorEventIds))}
       union all select 'audit_event.owner_retention', ${targets.auditOwnerEventIds.length} - count(*) from audit_event where ${inArray(schema.auditEvent.id, numericIds(targets.auditOwnerEventIds))}
       union all select 'user_settings.user_id', count(*) from user_settings where user_id = ${userId}
+      union all select 'user_notifications.user_id', count(*) from user_notifications where user_id = ${userId}
       union all select 'user_collection.owner_id', count(*) from user_collection where owner_id = ${userId}
       union all select 'collection_item.owner_id', count(*) from collection_item where owner_id = ${userId}
       union all select 'collection_item.purchased_from_user_id', count(*) from collection_item where purchased_from_user_id = ${userId}

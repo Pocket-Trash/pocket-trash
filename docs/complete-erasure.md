@@ -48,7 +48,7 @@ at the start of a request. Only the subject HMAC may remain on the receipt.
 | Location and linkage | Sensitivity / ownership | Disposition | Mechanism and required negative check | Exception, access, and expiry |
 | --- | --- | --- | --- | --- |
 | `users` (`id`, `clerk_id`, `username`, `image_url`, Clerk sync time) | Private direct identity; user-owned | Delete last among database rows | Delete by `id` after dependants; verify no row by `id` or `clerk_id` | None |
-| `user_settings`; `feature_flag_user_overrides` by `user_id` | Private preferences and account targeting; user-owned | Delete | FK cascade plus explicit zero-count check by the captured `user_id` | None |
+| `user_settings`; `user_notifications`; `feature_flag_user_overrides` by `user_id` | Private preferences, notification text, and account targeting; user-owned | Delete | FK cascade plus explicit zero-count check by the captured `user_id` | None |
 | `user_collection`, `collection_item`, `finish_option` and its color/finish joins, `collection_detail_spinner`, `collection_detail_spinner_button` | Private or public collection content, purchase/sale history, and customizations; user-owned | Delete | Delete owned collections/items; cascades remove dependent rows; verify captured collection/item IDs are absent | None |
 | Other users' `collection_item.purchased_from_user_id` / `sold_to_user_id` and matching free-text names | Private counterparty identity in another user's record | Anonymize | Set both matching FK and corresponding free-text field to `NULL`; verify neither FK equals `:user_id` and no captured identifying value remains | None |
 | `collection_image`, `collection_item_image` whose parent collection/item is owned by the subject, and their Bunny objects | Private or public user-owned uploads | Delete | Snapshot paths before DB deletion, delete origin objects, purge exact CDN URLs, then delete rows; verify DB zero and origin/CDN unavailable | Bunny bounds below |
@@ -292,6 +292,7 @@ select 'users.clerk_id' as location, count(*) as remaining
 from users where clerk_id = :clerk_id
 union all select 'users.id', count(*) from users where id = :user_id
 union all select 'user_settings.user_id', count(*) from user_settings where user_id = :user_id
+union all select 'user_notifications.user_id', count(*) from user_notifications where user_id = :user_id
 union all select 'user_collection.owner_id', count(*) from user_collection where owner_id = :user_id
 union all select 'collection_item.owner_id', count(*) from collection_item where owner_id = :user_id
 union all select 'collection_item.purchased_from_user_id', count(*) from collection_item where purchased_from_user_id = :user_id

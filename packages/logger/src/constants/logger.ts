@@ -154,6 +154,12 @@ export const loggerMessages = {
       updateAdmin: "database.feedback.updateAdmin",
       updatePending: "database.feedback.updatePending",
     },
+    notifications: {
+      countUnreadForClerkId: "database.notifications.countUnreadForClerkId",
+      listForClerkId: "database.notifications.listForClerkId",
+      markReadForClerkId: "database.notifications.markReadForClerkId",
+      send: "database.notifications.send",
+    },
     userSettings: {
       getByClerkId: "database.userSettings.getByClerkId",
       patchForClerkId: "database.userSettings.patchForClerkId",
@@ -273,6 +279,8 @@ export const loggerMessages = {
     accountLoaded: "web.account.loaded",
     localizationKeyMissing: "web.localization.key.missing",
     localeSyncFailed: "web.locale.sync.failed",
+    notificationsCountFailed: "web.notifications.count.failed",
+    notificationsMarkReadFailed: "web.notifications.markRead.failed",
     routeError: "web.route.error",
     userSettingsFetchFailed: "web.userSettings.fetch.failed",
     userSettingsSaveFailed: "web.userSettings.save.failed",
