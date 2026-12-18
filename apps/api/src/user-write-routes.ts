@@ -1,6 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import {
   CollectionRuleError,
+  UploadSessionError,
   type UserCollectionItem,
 } from "@package/services";
 import {
@@ -31,6 +32,7 @@ import {
   ErrorSchema,
   idParam,
   notFoundResponse,
+  ok,
   type ResolveUserRuntime,
   toCollection,
   toCollectionItem,
@@ -134,21 +136,24 @@ export const CollectionItemCreateBody = collectionAddObjectSchema
   .superRefine(refineCollectionAdd)
   .openapi("CollectionItemCreate");
 
-/**
- * Makes a price key required, with `null` to clear it.
- *
- * @param schema - Price schema.
- * @returns The nullable price schema.
- */
-const requiredPrice = <T extends z.ZodType>(schema: T) => schema.nullable();
-
-/** Item metadata; both price keys are required so a price is never cleared by accident. */
-const ItemMetadataBody = collectionItemMetadataSchema.extend({
-  pricePaid: requiredPrice(
-    collectionMoneySchema.extend({ isPublic: z.boolean() }),
-  ),
-  priceSold: requiredPrice(collectionMoneySchema),
-});
+/** Item metadata; both price keys are required, with `null` to clear, so a price is never cleared by accident. */
+const ItemMetadataBody = collectionItemMetadataSchema
+  .extend({
+    pricePaid: collectionMoneySchema
+      .extend({ isPublic: z.boolean() })
+      .nullable()
+      .optional(),
+    priceSold: collectionMoneySchema.nullable().optional(),
+  })
+  .superRefine((input, context) => {
+    for (const key of ["pricePaid", "priceSold"] as const)
+      if (input[key] === undefined)
+        context.addIssue({
+          code: "custom",
+          message: "web.collectionItemMetadata.saveError",
+          path: [key],
+        });
+  });
 
 /** Edits a collection item; a field left out stays as it is, and `null` clears it. */
 export const CollectionItemPatchBody = collectionEditObjectSchema
@@ -192,6 +197,10 @@ const DuplicateSchema = z
  * @throws The error when it is not a collection rule failure.
  */
 function ruleErrorResponse(context: Context<ApiEnv>, error: unknown) {
+  if (error instanceof UploadSessionError && error.status === 400)
+    return context.json({ error: "unprocessable", message: error.code }, 422);
+  if (error instanceof UploadSessionError && error.status === 409)
+    return context.json({ error: "conflict", message: error.code }, 409);
   if (!(error instanceof CollectionRuleError)) throw error;
   if (error.kind === "conflict")
     return context.json({ error: "conflict", message: error.message }, 409);
@@ -207,7 +216,10 @@ function ruleErrorResponse(context: Context<ApiEnv>, error: unknown) {
  * @throws The error when it is not a collection rule failure.
  */
 function pathRuleErrorResponse(context: Context<ApiEnv>, error: unknown) {
-  if (error instanceof CollectionRuleError && error.kind === "not_found")
+  if (
+    (error instanceof CollectionRuleError && error.kind === "not_found") ||
+    (error instanceof UploadSessionError && error.status === 404)
+  )
     return context.json({ error: "not_found" }, 404);
   return ruleErrorResponse(context, error);
 }
@@ -228,33 +240,39 @@ function fieldError(context: Context<ApiEnv>, path: string, message: string) {
 }
 
 /**
- * Finds an item edit that would change sale data without saying so.
+ * Checks an item edit for sale data it would change without saying so.
  *
  * @param item - Saved item.
  * @param body - Parsed edit.
- * @returns The field path and message to report, or nothing.
+ * @returns The field to report, or whether to pass `ownership` on to the service.
  */
-export function findSaleDataError(
+export function checkSaleData(
   item: UserCollectionItem,
   body: z.output<typeof CollectionItemPatchBody>,
 ):
   | {
-      /** Full path of the field to report. */
-      path: string;
-      /** Localization key for the problem. */
-      message: string;
+      /** Field to report as a 400. */
+      error: {
+        /** Full path of the field. */
+        path: string;
+        /** Localization key for the problem. */
+        message: string;
+      };
     }
-  | undefined {
-  if (!body.metadata) return;
-  const latestPeriodId = item.ownershipPeriods?.at(-1)?.id;
-  if (
-    body.ownership?.periodId != null &&
-    body.ownership.periodId !== latestPeriodId
-  )
+  | {
+      /** Whether the service gets `ownership`; `false` when the metadata reopens a sale itself. */
+      sendOwnership: boolean;
+    } {
+  if (!body.metadata) return { sendOwnership: true };
+  const latest = item.ownershipPeriods?.at(-1);
+  const { ownership } = body;
+  if (ownership?.periodId != null && ownership.periodId !== latest?.id)
     // Prices go to the period sent, while reads show the latest one.
     return {
-      message: "web.collectionItemMetadata.saveError",
-      path: "ownership.periodId",
+      error: {
+        message: "web.collectionItemMetadata.saveError",
+        path: "ownership.periodId",
+      },
     };
   const saved = item.metadata?.statuses;
   const wasSold = [
@@ -265,14 +283,51 @@ export function findSaleDataError(
     ...body.metadata.statuses.public,
     ...body.metadata.statuses.private,
   ].includes("sold");
-  const reopens =
-    body.ownership !== undefined && body.ownership.exitReason !== "sale";
-  if (wasSold && !staysSold && !reopens)
-    // The service would clear the sale date and price.
-    return {
+  if (!wasSold || staysSold) return { sendOwnership: true };
+  if (
+    ownership?.periodId === latest?.id &&
+    ownership?.exitReason === null &&
+    ownership.effectiveEndDate === null
+  )
+    // Confirms undoing the sale; the service reopens the period from the metadata.
+    return { sendOwnership: false };
+  if (
+    ownership &&
+    (ownership.periodId === null ||
+      (ownership.exitReason !== null && ownership.exitReason !== "sale"))
+  )
+    // A new period or another exit reason replaces the sale on purpose.
+    return { sendOwnership: true };
+  // Without a confirmation, the service would clear the sale date and price.
+  return {
+    error: {
       message: "web.collectionItemMetadata.statusError",
       path: "metadata.statuses",
-    };
+    },
+  };
+}
+
+/**
+ * Finds a cleared material on an item or installed button that needs one.
+ *
+ * @param item - Saved item.
+ * @param body - Parsed edit.
+ * @returns The field path to report, or nothing.
+ */
+export function findClearedMaterial(
+  item: UserCollectionItem,
+  body: z.output<typeof CollectionItemPatchBody>,
+): string | undefined {
+  if (body.installedButton?.materialAssignmentId === null)
+    return "installedButton.materialAssignmentId";
+  if (body.materialAssignmentId !== null) return;
+  if (item.productTypeSlug.startsWith("pen")) return;
+  if (
+    item.productTypeSlug === "fountain-pen" &&
+    body.materialAssignmentIds?.length
+  )
+    return;
+  return "materialAssignmentId";
 }
 
 /**
@@ -293,8 +348,10 @@ export function registerUserWriteRoutes(
      * @param context - Request context.
      * @returns 413 response.
      */
-    onError: (context) =>
-      context.json({ error: "payload_too_large" }, 413) as Response,
+    onError: (context) => {
+      context.header("cache-control", "private, no-store");
+      return context.json({ error: "payload_too_large" }, 413) as Response;
+    },
   });
   const middleware = [
     limit,
@@ -362,7 +419,7 @@ export function registerUserWriteRoutes(
         body: jsonBody(CollectionPatchBody),
       },
       responses: {
-        ...ok200(CollectionSchema, "The edited collection."),
+        ...ok(CollectionSchema, "The edited collection."),
         ...notFoundResponse,
         ...conflictResponse,
         ...writeResponses,
@@ -568,7 +625,7 @@ export function registerUserWriteRoutes(
       middleware,
       request: { params: itemParams, body: jsonBody(CollectionItemPatchBody) },
       responses: {
-        ...ok200(CollectionItemSchema, "The edited item."),
+        ...ok(CollectionItemSchema, "The edited item."),
         ...notFoundResponse,
         ...conflictResponse,
         ...writeResponses,
@@ -584,20 +641,17 @@ export function registerUserWriteRoutes(
         collectionItemId,
       );
       if (!saved) return context.json({ error: "not_found" }, 404);
-      const saleError = findSaleDataError(saved, body);
-      if (saleError)
-        return fieldError(context, saleError.path, saleError.message);
-      if (
-        body.materialAssignmentId === null &&
-        !saved.productTypeSlug.startsWith("pen") &&
-        saved.productTypeSlug !== "fountain-pen"
-      )
+      const sale = checkSaleData(saved, body);
+      if ("error" in sale)
+        return fieldError(context, sale.error.path, sale.error.message);
+      const clearedMaterial = findClearedMaterial(saved, body);
+      if (clearedMaterial)
         return fieldError(
           context,
-          "materialAssignmentId",
+          clearedMaterial,
           "web.catalog.error.required",
         );
-      const { metadata, ...fields } = body;
+      const { metadata, ownership, ...fields } = body;
       try {
         await services.collections.updateItem({
           ...fields,
@@ -605,7 +659,6 @@ export function registerUserWriteRoutes(
           collectionItemId,
           customFinish:
             fields.customFinish && toFinishWriteOption(fields.customFinish),
-          displayName: fields.displayName ?? saved.displayName,
           installedButton: fields.installedButton && {
             ...fields.installedButton,
             customFinish:
@@ -618,6 +671,7 @@ export function registerUserWriteRoutes(
             pricePaid: metadata.pricePaid ?? undefined,
             priceSold: metadata.priceSold ?? undefined,
           },
+          ownership: sale.sendOwnership ? ownership : undefined,
         });
       } catch (error) {
         return ruleErrorResponse(context, error);
@@ -666,17 +720,4 @@ export function registerUserWriteRoutes(
     },
     validationHook,
   );
-}
-
-/**
- * Wraps a schema as a 200 JSON response.
- *
- * @param schema - Response body schema.
- * @param description - Response description.
- * @returns OpenAPI 200 response.
- */
-function ok200(schema: z.ZodType, description: string) {
-  return {
-    200: { content: { "application/json": { schema } }, description },
-  };
 }

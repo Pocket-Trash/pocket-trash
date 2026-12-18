@@ -4,9 +4,11 @@ Signed-in users can read and change their own collections and items through `/ap
 
 ## Sign-in
 
-Send the Clerk session token as `Authorization: Bearer <token>`. The API accepts requests only from the web app's origin, so a script outside the browser cannot use it yet. An account being erased gets `401`.
+Send the Clerk session token as `Authorization: Bearer <token>`, with the web app's origin in `Origin`. The token must be issued for that origin. An account being erased gets `401`.
 
-Every route acts as a regular user, even for staff accounts. Another user's collection or item returns `404`.
+The collection, item, catalog, and product routes send no CORS headers yet, so a browser page on another origin, including the web app, cannot call them across origins.
+
+The collection, item, catalog, and product routes act as a regular user, even for staff accounts: another user's collection or item returns `404`. The storage routes keep the account's real role.
 
 ## Rate limits
 
@@ -50,18 +52,21 @@ Fields that can be `null` default to `null` when you leave them out, so a slider
 
 ## Edits
 
-Edits use `PATCH`. A field you leave out stays as it is, and `null` clears it. `metadata` and `ownership` replace the saved values as a whole when you send them.
+Edits use `PATCH`. A field you leave out stays as it is, and `null` clears it. `metadata` and `ownership` replace the saved values when you send them, except that `metadata` without `notes` keeps the saved notes.
 
 - Read the item first and send back only what changes. Send `finishOptionId`, not the item's own finish row ID.
 - `isPrivate` makes a collection or item private or public. An installed part, such as a button in a spinner, keeps its parent's privacy: sending its `savedIsPrivate` back is not a change, and a different value is rejected.
-- A product type that needs a material rejects `materialAssignmentId: null`.
+- A product type that needs a material rejects `materialAssignmentId: null`. A fountain pen accepts it only with a non-empty `materialAssignmentIds`. An installed button rejects `installedButton.materialAssignmentId: null`.
+- Changing `installedRefillProductId` clears `installedRefillOfferingId` unless you send both.
 
 ### Prices and sold items
 
 The API returns `400` instead of changing sale data without warning:
 
 - With `metadata`, send both `pricePaid` and `priceSold`. `null` clears a price.
-- On a sold item, `metadata` that drops the `sold` status must also send `ownership` that reopens the item. Without it, the service would clear the sale date and price.
+- On a sold item, `metadata` that drops the `sold` status must also say what happens to the sale:
+  - To undo the sale, send `ownership` for the latest period with `effectiveEndDate: null` and `exitReason: null`. The API reopens that period and ignores other `ownership` changes in the same request.
+  - To record a different ending, send `ownership` with another `exitReason`, or with `periodId: null` to start a new ownership period.
 - With `metadata`, `ownership.periodId` must be the latest period. Prices are saved to the period you send, while reads show the latest one.
 
 ## Reading items

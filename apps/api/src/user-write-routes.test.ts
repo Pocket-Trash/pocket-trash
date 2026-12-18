@@ -1,6 +1,7 @@
 import {
   CollectionRuleError,
   type UploadActor,
+  UploadSessionError,
   type UserCollectionItem,
   type UserCollectionSummary,
 } from "@package/services";
@@ -26,13 +27,24 @@ const collection: UserCollectionSummary = {
   updatedAt: new Date("2026-01-01T00:00:00.000Z"),
 };
 
-/** A sold item whose only ownership period is 4. */
+/** A sold item whose only ownership period, 4, ended in a sale. */
 const soldItem = {
   ...item,
   metadata: {
     ...item.metadata,
     statuses: { private: ["sold"], public: [] },
   },
+  ownershipPeriods: item.ownershipPeriods?.map((period) => ({
+    ...period,
+    effectiveEndDate: "2026-03-01",
+    exitReason: "sale",
+  })),
+} as unknown as UserCollectionItem;
+
+/** A fountain pen with saved materials. */
+const fountainPen = {
+  ...item,
+  productTypeSlug: "fountain-pen",
 } as unknown as UserCollectionItem;
 
 /** Valid item metadata with both price keys. */
@@ -222,15 +234,14 @@ describe("user write routes", () => {
     });
   });
 
-  it("keeps the saved name when a PATCH leaves it out", async () => {
+  it("leaves the name out when a PATCH leaves it out", async () => {
     const { collections, send } = setup();
     await send("PATCH", "/collection-items/7", { description: null });
-    expect(collections.updateItem).toHaveBeenCalledWith(
-      expect.objectContaining({
-        description: null,
-        displayName: "Daily spinner",
-      }),
-    );
+    expect(collections.updateItem).toHaveBeenCalledWith({
+      actor: { ...staff, role: "user" },
+      collectionItemId: 7,
+      description: null,
+    });
   });
 
   it.each([
@@ -267,6 +278,18 @@ describe("user write routes", () => {
       { materialAssignmentId: null },
       "materialAssignmentId",
     ],
+    [
+      "a cleared material on a fountain pen without new materials",
+      fountainPen,
+      { materialAssignmentId: null },
+      "materialAssignmentId",
+    ],
+    [
+      "a cleared material on an installed button",
+      item,
+      { installedButton: { collectionItemId: 9, materialAssignmentId: null } },
+      "installedButton.materialAssignmentId",
+    ],
   ])("rejects %s without writing", async (_case, saved, body, field) => {
     const { collections, send } = setup(saved);
     const response = await send("PATCH", "/collection-items/7", body);
@@ -278,7 +301,7 @@ describe("user write routes", () => {
     expect(collections.updateItem).not.toHaveBeenCalled();
   });
 
-  it("lets a sold item drop sold when ownership reopens it", async () => {
+  it("undoes a sale when ownership reopens the latest period", async () => {
     const { collections, send } = setup(soldItem);
     const response = await send("PATCH", "/collection-items/7", {
       metadata,
@@ -291,14 +314,56 @@ describe("user write routes", () => {
       },
     });
     expect(response.status).toBe(200);
+    // The service reopens the sold period itself from metadata alone.
     expect(collections.updateItem).toHaveBeenCalledWith(
       expect.objectContaining({
         metadata: expect.objectContaining({
           pricePaid: undefined,
           priceSold: undefined,
         }),
+        ownership: undefined,
       }),
     );
+  });
+
+  it("passes ownership on when it records another exit on purpose", async () => {
+    const { collections, send } = setup(soldItem);
+    const ownership = {
+      effectiveEndDate: "2026-03-01",
+      effectiveStartDate: null,
+      entryReason: "unknown",
+      exitReason: "gift",
+      periodId: 4,
+    };
+    const response = await send("PATCH", "/collection-items/7", {
+      metadata,
+      ownership,
+    });
+    expect(response.status).toBe(200);
+    expect(collections.updateItem).toHaveBeenCalledWith(
+      expect.objectContaining({ ownership }),
+    );
+  });
+
+  it("reports a missing price key with a localization key", async () => {
+    const { send } = setup();
+    const response = await send("PATCH", "/collection-items/7", {
+      metadata: { pricePaid: null, statuses: metadata.statuses },
+    });
+    expect(await response.json()).toMatchObject({
+      fieldErrors: {
+        "metadata.priceSold": ["web.collectionItemMetadata.saveError"],
+      },
+    });
+  });
+
+  it("returns 422 for a cover image that is not in the collection", async () => {
+    const { catalog, send } = setup();
+    catalog.selectCollectionCover.mockRejectedValueOnce(
+      new UploadSessionError("invalid_request", 400),
+    );
+    const response = await send("PUT", "/collections/3/cover", { imageId: 99 });
+    expect(response.status).toBe(422);
   });
 
   it("returns 404 for another user's item, even for a staff token", async () => {
