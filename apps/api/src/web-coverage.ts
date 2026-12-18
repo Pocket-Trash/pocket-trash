@@ -30,6 +30,8 @@ export type WebEndpoint = {
   file: string;
   /** Whether its handler calls `requirePermission` directly or through a `apps/web/src/lib` helper. */
   guarded: boolean;
+  /** Whether it is a `POST` server function that uses `z.` in its own body (rule 8). */
+  localSchema?: boolean;
 };
 
 /** Endpoints found in the web source, and declarations the check cannot read. */
@@ -119,6 +121,7 @@ export function scanWebSources(sources: readonly WebSource[]): WebScan {
         name: found.name,
         file: path,
         guarded: found.handler.some((node) => callsGuard(node, guards)),
+        localSchema: found.post && usesZod(found.body),
       });
     }
     const { routes, read } = readServerRoutes(file, path, errors);
@@ -203,6 +206,10 @@ export function findWebCoverageErrors(
           `${name} in ${webCoverageListPath} names API operation ${operationId}, which is not in the OpenAPI document.`,
         );
     }
+    if (entry.api?.length && endpoint.localSchema)
+      errors.add(
+        `${name} in ${webCoverageListPath} has an api entry but builds a schema with z. in its own body. Import the schema from @package/services so the API uses the same rules.`,
+      );
     if (entry.exempt === "admin" && !endpoint.guarded)
       errors.add(
         `${name} in ${webCoverageListPath} is exempt as admin, but its handler never calls requirePermission.`,
@@ -261,11 +268,36 @@ function readServerFunction(statement: ts.Statement) {
     current.expression.text !== "createServerFn"
   )
     return;
+  const method = readProperty(current.arguments[0], "method");
   return {
     name: declaration.name.text,
+    body: outer,
     callee: current.expression,
     handler: outer.arguments,
+    post:
+      method !== undefined &&
+      ts.isStringLiteralLike(method) &&
+      method.text === "POST",
   };
+}
+
+/**
+ * Reports whether a node uses `z.` anywhere inside it.
+ *
+ * @param node - Node to search.
+ * @returns Whether a `z.` member access appears.
+ */
+function usesZod(node: ts.Node): boolean {
+  let found = false;
+  visit(node, (child) => {
+    if (
+      ts.isPropertyAccessExpression(child) &&
+      ts.isIdentifier(child.expression) &&
+      child.expression.text === "z"
+    )
+      found = true;
+  });
+  return found;
 }
 
 /** One server route method and its handler. */

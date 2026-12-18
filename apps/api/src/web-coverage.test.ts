@@ -318,6 +318,39 @@ export const hidden = base.handler(async () => 1);`,
     );
   });
 
+  it("rule 8: rejects a schema built inside a POST function with an api entry", () => {
+    /**
+     * Builds a server function fixture with the given validator.
+     *
+     * @param validator - Validator argument source.
+     * @param method - HTTP method.
+     * @returns A web source.
+     */
+    const write = (validator: string, method = "POST") =>
+      source(
+        `${startImport}import { z } from "zod";\nimport { collectionSaveSchema } from "@package/services/collection-input";\nexport const saveCollection = createServerFn({ method: "${method}" }).validator(${validator}).handler(async () => null);\n`,
+      );
+    const local = "(input) => z.object({ name: z.string() }).parse(input)";
+    expect(
+      check([write(local)], { saveCollection: { api: ["createCollection"] } }),
+    ).toEqual([
+      "saveCollection in apps/api/src/web-coverage.ts has an api entry but builds a schema with z. in its own body. Import the schema from @package/services so the API uses the same rules.",
+    ]);
+    expect(
+      check([write("(input) => collectionSaveSchema.parse(input)")], {
+        saveCollection: { api: ["createCollection"] },
+      }),
+    ).toEqual([]);
+    expect(
+      check([write(local, "GET")], {
+        saveCollection: { api: ["createCollection"] },
+      }),
+    ).toEqual([]);
+    expect(
+      check([write(local)], { saveCollection: { planned: "collections" } }),
+    ).toEqual([]);
+  });
+
   it("rule 6: skips test files that mock createServerFn", () => {
     expect(
       check(

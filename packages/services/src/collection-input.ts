@@ -626,3 +626,10 @@ export const collectionCoverSchema = z.object({
 export const collectionSaveSchema = collectionWriteSchema.extend({
   collectionId: idSchema.nullable(),
 });
+
+/** Soft-deletes one maker, material, product, or collection-item image. */
+export const catalogImageDeletionSchema = z.object({
+  imageId: idSchema,
+  reason: z.string().trim().max(1000).optional(),
+  targetType: z.enum(["maker", "material", "product", "collection_item"]),
+});

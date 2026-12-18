@@ -45,6 +45,7 @@ import {
 } from "@package/services/catalog-terminology";
 import {
   type CollectionProductType,
+  catalogImageDeletionSchema,
   collectionAddSchema,
   collectionCoverSchema,
   collectionDeletionSchema,
@@ -2653,15 +2654,7 @@ export const updateCollectionItem = createServerFn({ method: "POST" })
  * @rejects If input validation, authentication, service loading, service authorization, auditing, operation logging, or persistence fails.
  */
 export const softDeleteCatalogImage = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z
-      .object({
-        imageId: idSchema,
-        reason: z.string().trim().max(1000).optional(),
-        targetType: z.enum(["maker", "material", "product", "collection_item"]),
-      })
-      .parse(input),
-  )
+  .validator((input: unknown) => catalogImageDeletionSchema.parse(input))
   .handler(async ({ data }) => {
     const actor = await requireActor();
     const { s } = await import("@/lib/services");
