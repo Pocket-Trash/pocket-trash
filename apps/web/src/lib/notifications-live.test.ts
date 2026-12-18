@@ -21,6 +21,10 @@ class FakeSocket {
   onopen: Handler<void> = null;
   /** Close code the client sent, if any. */
   closed: number | null = null;
+  /** Open, as far as the client can tell. */
+  readyState = 1;
+  /** Messages the client sent. */
+  sent: string[] = [];
 
   /**
    * Records a new socket.
@@ -33,6 +37,15 @@ class FakeSocket {
     readonly protocols: string[],
   ) {
     FakeSocket.all.push(this);
+  }
+
+  /**
+   * Records a sent message.
+   *
+   * @param message - Message.
+   */
+  send(message: string) {
+    this.sent.push(message);
   }
 
   /**
@@ -64,7 +77,7 @@ describe("live notifications", () => {
    *
    * @param getToken - Token source.
    * @param whenVisible - Visibility gate; runs at once by default.
-   * @returns The refetch spy and the stop function.
+   * @returns The refetch spy, the stop function, and a wake trigger.
    */
   function start(
     getToken: () => Promise<string | null> = vi.fn(async () => "token-1"),
@@ -74,6 +87,7 @@ describe("live notifications", () => {
     },
   ) {
     const onRefetch = vi.fn();
+    let wake: () => void = vi.fn();
     const stop = connectNotificationsLive({
       /**
        * Creates a fake socket.
@@ -93,9 +107,29 @@ describe("live notifications", () => {
        */
       random: () => 0.5,
       url: "wss://api.test/api/v0/notifications/live",
+      /**
+       * Keeps the wake callback for the test to fire.
+       *
+       * @param check - Wake callback.
+       * @returns Cleanup.
+       */
+      watchWake: (check) => {
+        wake = check;
+        return vi.fn();
+      },
       whenVisible,
     });
-    return { getToken, onRefetch, stop };
+    return {
+      getToken,
+      onRefetch,
+      stop,
+      /**
+       * Fires the wake callback.
+       *
+       * @returns Nothing.
+       */
+      wake: () => wake(),
+    };
   }
 
   it("builds the socket URL without a token", () => {
@@ -170,6 +204,37 @@ describe("live notifications", () => {
     await vi.advanceTimersByTimeAsync(750);
     FakeSocket.all[1]?.onopen?.();
     expect(onRefetch).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a socket that answers a wake ping", async () => {
+    const { onRefetch, wake } = start();
+    await flush();
+    const socket = FakeSocket.all[0];
+    socket?.onopen?.();
+    wake();
+    wake();
+    expect(socket?.sent).toEqual(["ping"]);
+    socket?.onmessage?.({ data: "pong" });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(onRefetch).not.toHaveBeenCalled();
+  });
+
+  it("replaces a socket that stays silent after a wake ping, then catches up", async () => {
+    const { onRefetch, wake } = start();
+    await flush();
+    const dead = FakeSocket.all[0];
+    dead?.onopen?.();
+    wake();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(dead?.closed).toBe(1000);
+    expect(FakeSocket.all).toHaveLength(2);
+    FakeSocket.all[1]?.onopen?.();
+    expect(onRefetch).toHaveBeenCalledOnce();
+
+    dead?.onclose?.({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeSocket.all).toHaveLength(2);
   });
 
   it("stops after a sign-in failure", async () => {

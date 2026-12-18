@@ -49,6 +49,20 @@ type HubRow = {
  */
 export class NotificationHub extends DurableObject<Env> {
   /**
+   * Answers a tab's `ping` with `pong` without waking the hibernated object, so a woken tab
+   * can tell a live socket from a dead one.
+   *
+   * @param ctx - Durable Object state.
+   * @param env - Worker bindings.
+   */
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    ctx.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair("ping", "pong"),
+    );
+  }
+
+  /**
    * Confirms the object runs on SQLite storage and reports the hub it belongs to.
    *
    * @param hub - Hub name the caller addressed.
@@ -113,8 +127,8 @@ export class NotificationHub extends DurableObject<Env> {
   }
 
   /**
-   * Closes a socket that sends anything: signals only go to the browser, and client messages
-   * would spend the shared Durable Object request quota.
+   * Closes a socket that sends anything besides the auto-answered `ping`: signals only go to
+   * the browser, and client messages would spend the shared Durable Object request quota.
    *
    * @param socket - Socket that sent a message.
    */

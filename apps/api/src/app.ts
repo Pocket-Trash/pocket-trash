@@ -697,7 +697,7 @@ export function createApp(dependencies: AppDependencies = {}) {
     path: "/notifications/live",
     operationId: "connectNotificationsLive",
     summary: "Open a live notification socket",
-    description: `WebSocket upgrade. Offer the \`${liveProtocol}\` subprotocol and a second \`${liveTokenPrefix}<Clerk session token>\` subprotocol; the token never goes in the URL. The socket only sends \`refetch\` or \`refetch-spread\`. A rejected token closes the socket with code 4401.`,
+    description: `WebSocket upgrade. Offer the \`${liveProtocol}\` subprotocol and a second \`${liveTokenPrefix}<Clerk session token>\` subprotocol; the token never goes in the URL. The socket only sends \`refetch\` or \`refetch-spread\`, and answers a client \`ping\` with \`pong\`; any other client message closes it with 1008. A rejected token closes the socket with code 4401.`,
     tags: ["Notifications"],
     request: {
       headers: z.object({

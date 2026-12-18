@@ -13,6 +13,28 @@ const signInFailedCode = 4401;
 const maxReconnectMs = 30_000;
 /** Longest wait before refetching after a send to everyone. */
 const spreadMs = 5_000;
+/** How long a woken tab waits for the hub's `pong` before treating the socket as dead. */
+const pongTimeoutMs = 5_000;
+
+/**
+ * Calls back when the tab becomes visible or the browser comes back online, the moments a
+ * socket may have died without a close event.
+ *
+ * @param check - Callback.
+ * @returns Cleanup that stops listening.
+ */
+function onWake(check: () => void) {
+  /** Checks only when the tab is visible. */
+  const visible = () => {
+    if (document.visibilityState === "visible") check();
+  };
+  document.addEventListener("visibilitychange", visible);
+  window.addEventListener("online", check);
+  return () => {
+    document.removeEventListener("visibilitychange", visible);
+    window.removeEventListener("online", check);
+  };
+}
 
 /** Inputs for one tab's live notification connection. */
 export type LiveNotificationsOptions = {
@@ -47,6 +69,13 @@ export type LiveNotificationsOptions = {
    * @returns Cleanup that stops waiting.
    */
   whenVisible?(run: () => void): () => void;
+  /**
+   * Calls back when the tab may have slept or lost its network.
+   *
+   * @param check - Callback.
+   * @returns Cleanup that stops listening.
+   */
+  watchWake?(check: () => void): () => void;
 };
 
 /**
@@ -75,6 +104,7 @@ export function connectNotificationsLive({
   random = Math.random,
   url,
   whenVisible = whenTabVisible,
+  watchWake = onWake,
 }: LiveNotificationsOptions) {
   let stopped = false;
   let stopWaiting: () => void = noop;
@@ -139,21 +169,44 @@ export function connectNotificationsLive({
       missed = false;
     };
     current.onmessage = ({ data }) => {
-      if (data === "refetch") onRefetch();
+      if (data === "pong") {
+        clearTimeout(pongTimer);
+        pongTimer = undefined;
+      } else if (data === "refetch") onRefetch();
       // Everyone gets the same signal at once, so tabs spread their refetches.
       else if (data === "refetch-spread") later(onRefetch, random() * spreadMs);
     };
     current.onclose = ({ code }) => {
-      if (socket === current) socket = null;
+      // A socket dropped after a missed pong was already replaced.
+      if (socket !== current) return;
+      socket = null;
       if (stopped) return;
       if (code === signInFailedCode) stopped = true;
       else reconnect();
     };
   }
 
+  let pongTimer: ReturnType<typeof setTimeout> | undefined;
+  // A socket can die without a close event while the device sleeps; the hub auto-answers a ping.
+  const stopWatching = watchWake(() => {
+    const current = socket;
+    if (!current || current.readyState !== 1 || pongTimer !== undefined) return;
+    current.send("ping");
+    pongTimer = setTimeout(() => {
+      pongTimer = undefined;
+      if (stopped || socket !== current) return;
+      socket = null;
+      current.close(1000);
+      missed = true;
+      void open();
+    }, pongTimeoutMs);
+  });
+
   void open();
   return () => {
     stopped = true;
+    stopWatching();
+    clearTimeout(pongTimer);
     stopWaiting();
     for (const timer of timers) clearTimeout(timer);
     timers.clear();

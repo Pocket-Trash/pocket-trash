@@ -57,8 +57,25 @@ function hub(
     }[]
   >,
 ) {
+  vi.stubGlobal(
+    "WebSocketRequestResponsePair",
+    /** Stand-in pair that keeps its request and response. */
+    class {
+      /**
+       * Keeps the pair.
+       *
+       * @param request - Message to answer.
+       * @param response - Answer.
+       */
+      constructor(
+        readonly request: string,
+        readonly response: string,
+      ) {}
+    },
+  );
   const ctx = {
     acceptWebSocket: vi.fn(),
+    setWebSocketAutoResponse: vi.fn(),
     /**
      * Lists sockets, optionally by tag.
      *
@@ -75,6 +92,14 @@ function hub(
 }
 
 describe("notification hub", () => {
+  it("answers ping with pong without waking the hub", () => {
+    const { ctx } = hub({});
+    expect(ctx.setWebSocketAutoResponse).toHaveBeenCalledWith({
+      request: "ping",
+      response: "pong",
+    });
+  });
+
   it("signals only the chosen accounts' tabs, once each", () => {
     const a1 = socket();
     const a2 = socket();
