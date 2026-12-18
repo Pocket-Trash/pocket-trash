@@ -1,0 +1,350 @@
+import { fileURLToPath } from "node:url";
+import { PGlite } from "@electric-sql/pglite";
+import type { Database } from "@package/database";
+import { schema } from "@package/database";
+import { createNoopLogger } from "@package/logger";
+import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDbServices } from "../index.js";
+
+/** How one fixture product is set up. */
+type ProductFixture = {
+  /** Product type slug. */
+  type: string;
+  /** Hidden from other users. */
+  private?: true;
+  /** Owned by the viewer rather than the other user. */
+  own?: true;
+  /** Awaiting staff approval. */
+  pending?: true;
+};
+
+/** Product slugs, each with the type, owner, and visibility the tests need. */
+const productFixtures = {
+  "public-spinner": { type: "spinner" },
+  "private-spinner": { type: "spinner", private: true },
+  "own-pending-spinner": { type: "spinner", own: true, pending: true },
+  "public-button": { type: "spinner-button" },
+  "private-button": { type: "spinner-button", private: true },
+  "private-slider": { type: "slider", private: true },
+  "public-pen": { type: "pen" },
+  "private-pen": { type: "pen", private: true },
+  "public-refill": { type: "refill" },
+  "private-refill": { type: "refill", private: true },
+} as const satisfies Record<string, ProductFixture>;
+
+/** Product fixture slug. */
+type ProductSlug = keyof typeof productFixtures;
+
+describe("product visibility on collection writes", () => {
+  const client = new PGlite();
+  const db = drizzle({
+    client,
+    relations: schema.relations,
+  }) as unknown as Database;
+  const service = createDbServices(
+    db,
+    createNoopLogger({ app: "test", environment: "test" }),
+  ).collections;
+  const actor = { clerkId: "user_viewer", role: "user" as const };
+  const ids = new Map<ProductSlug, number>();
+  const materialIds = new Map<ProductSlug, number>();
+  let collectionId = 0;
+
+  /**
+   * Returns a fixture's product ID.
+   *
+   * @param slug - Fixture slug.
+   * @returns The product ID.
+   * @throws When the fixture was not created.
+   */
+  const id = (slug: ProductSlug) => {
+    const value = ids.get(slug);
+    if (!value) throw new Error(`Missing product ${slug}.`);
+    return value;
+  };
+
+  /**
+   * Returns a fixture's material assignment ID.
+   *
+   * @param slug - Fixture slug.
+   * @returns The material assignment ID.
+   * @throws When the fixture was not created.
+   */
+  const material = (slug: ProductSlug) => {
+    const value = materialIds.get(slug);
+    if (!value) throw new Error(`Missing material for ${slug}.`);
+    return value;
+  };
+
+  /**
+   * Adds one owned spinner.
+   *
+   * @param spinner - Spinner fixture.
+   * @param button - Optional button fixture.
+   * @returns The created item IDs.
+   */
+  const addSpinner = async (spinner: ProductSlug, button?: ProductSlug) =>
+    await service.addSpinner({
+      actor,
+      buttonCustomFinish: null,
+      buttonFinishOptionId: null,
+      buttonMaterialAssignmentId: button ? material(button) : null,
+      buttonProductId: button ? id(button) : null,
+      collectionId,
+      displayName: spinner,
+      spinnerCustomFinish: null,
+      spinnerFinishOptionId: null,
+      spinnerMaterialAssignmentId: material(spinner),
+      spinnerProductId: id(spinner),
+    });
+
+  /**
+   * Adds one owned pen.
+   *
+   * @param pen - Pen fixture.
+   * @param refill - Optional installed refill fixture.
+   * @returns The created item ID.
+   */
+  const addPen = async (pen: ProductSlug, refill?: ProductSlug) =>
+    await service.addPenProduct({
+      actor,
+      collectionId,
+      customFinish: null,
+      displayName: pen,
+      finishOptionId: null,
+      installedPenPartCollectionItemIds: [],
+      installedRefillOfferingId: null,
+      installedRefillProductId: refill ? id(refill) : null,
+      materialAssignmentId: material(pen),
+      productId: id(pen),
+      productTypeSlug: "pen",
+      serialNumber: null,
+    });
+
+  beforeAll(async () => {
+    await migrate(drizzle({ client }), {
+      migrationsFolder: fileURLToPath(
+        new URL("../../../../database/drizzle", import.meta.url),
+      ),
+    });
+    const [viewer, other] = await db
+      .insert(schema.user)
+      .values([
+        { clerkId: actor.clerkId, username: "Viewer" },
+        { clerkId: "user_other", username: "Other" },
+      ])
+      .returning();
+    const [maker] = await db
+      .insert(schema.maker)
+      .values({ name: "Visibility maker", slug: "visibility-maker" })
+      .returning();
+    const [titanium] = await db
+      .insert(schema.material)
+      .values({ name: "Titanium", slug: "titanium" })
+      .returning();
+    if (!viewer || !other || !maker || !titanium)
+      throw new Error("Fixtures missing.");
+    const types = await db
+      .select({ id: schema.productType.id, slug: schema.productType.slug })
+      .from(schema.productType);
+    const typeId = new Map(types.map((type) => [type.slug, type.id]));
+    for (const slug of ["spinner", "spinner-button", "slider"]) {
+      if (typeId.has(slug)) continue;
+      const [created] = await db
+        .insert(schema.productType)
+        .values({ name: slug, slug })
+        .returning();
+      if (created) typeId.set(slug, created.id);
+    }
+    const products = await db.transaction(async (tx) => {
+      const created = await tx
+        .insert(schema.product)
+        .values(
+          Object.entries(productFixtures).map(([slug, fixture]) => ({
+            approvalStatus:
+              "pending" in fixture
+                ? ("pending" as const)
+                : ("approved" as const),
+            isPrivate: "private" in fixture,
+            makerId: maker.id,
+            name: slug,
+            ownerClerkId: "own" in fixture ? viewer.clerkId : other.clerkId,
+            productTypeId: typeId.get(fixture.type)!,
+            slug,
+          })),
+        )
+        .returning({ id: schema.product.id, slug: schema.product.slug });
+      for (const product of created)
+        ids.set(product.slug as ProductSlug, product.id);
+      /**
+       * Lists the IDs of every fixture of one product type.
+       *
+       * @param type - Product type slug.
+       * @returns Detail-row IDs for that type.
+       */
+      const bySlug = (type: string) =>
+        (Object.keys(productFixtures) as ProductSlug[])
+          .filter((slug) => productFixtures[slug].type === type)
+          .map((slug) => ({ id: id(slug) }));
+      await tx.insert(schema.productDetailSpinner).values(bySlug("spinner"));
+      await tx
+        .insert(schema.productDetailSpinnerButton)
+        .values(bySlug("spinner-button"));
+      await tx.insert(schema.productDetailSlider).values(
+        bySlug("slider").map((row) => ({
+          ...row,
+          magnetLayout: "2x4" as const,
+          usesInserts: false,
+        })),
+      );
+      await tx.insert(schema.productDetailPen).values(
+        bySlug("pen").map((row) => ({
+          ...row,
+          clipInterchangeable: true,
+          tipInterchangeable: true,
+        })),
+      );
+      await tx.insert(schema.productDetailRefill).values(
+        bySlug("refill").map((row) => ({
+          ...row,
+          makerId: maker.id,
+          model: `RF-${row.id}`,
+          normalizedModel: `rf-${row.id}`,
+        })),
+      );
+      return created;
+    });
+    const assignments = await db
+      .insert(schema.productMaterial)
+      .values(products.map((product) => ({ productId: product.id })))
+      .returning({
+        id: schema.productMaterial.id,
+        productId: schema.productMaterial.productId,
+      });
+    await db.insert(schema.productMaterialComponent).values(
+      assignments.map((assignment) => ({
+        materialId: titanium.id,
+        productMaterialId: assignment.id,
+      })),
+    );
+    for (const assignment of assignments) {
+      const slug = products.find(
+        (product) => product.id === assignment.productId,
+      )?.slug as ProductSlug;
+      materialIds.set(slug, assignment.id);
+    }
+    const [collection] = await db
+      .insert(schema.userCollection)
+      .values({ name: "Mine", normalizedName: "mine", ownerId: viewer.id })
+      .returning();
+    if (!collection) throw new Error("Collection missing.");
+    collectionId = collection.id;
+  });
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it("rejects another user's private spinner, button, slider, pen, and refill", async () => {
+    await expect(addSpinner("private-spinner")).rejects.toThrow(
+      "Product does not exist.",
+    );
+    await expect(
+      addSpinner("public-spinner", "private-button"),
+    ).rejects.toThrow("Product does not exist.");
+    await expect(
+      service.addSpinnerButton({
+        actor,
+        collectionId,
+        customFinish: null,
+        displayName: "Button",
+        finishOptionId: null,
+        materialAssignmentId: material("private-button"),
+        productId: id("private-button"),
+      }),
+    ).rejects.toThrow("Product does not exist.");
+    await expect(
+      service.addSliderProduct({
+        actor,
+        collectionId,
+        customFinish: null,
+        displayName: "Slider",
+        finishOptionId: null,
+        materialAssignmentId: material("private-slider"),
+        productId: id("private-slider"),
+        productTypeSlug: "slider",
+      }),
+    ).rejects.toThrow("Product does not exist.");
+    await expect(addPen("private-pen")).rejects.toThrow(
+      "Product does not exist.",
+    );
+    await expect(addPen("public-pen", "private-refill")).rejects.toThrow(
+      "Product does not exist.",
+    );
+  });
+
+  it("adds the user's own pending product", async () => {
+    await expect(addSpinner("own-pending-spinner")).resolves.toMatchObject({
+      spinnerItemId: expect.any(Number),
+    });
+  });
+
+  it("rejects switching a pen to a private refill but saves an unchanged one", async () => {
+    const penItemId = await addPen("public-pen", "public-refill");
+    await expect(
+      service.updateItem({
+        actor,
+        collectionItemId: penItemId,
+        customFinish: null,
+        displayName: "Pen",
+        finishOptionId: null,
+        installedRefillProductId: id("private-refill"),
+      }),
+    ).rejects.toThrow("Product does not exist.");
+    await db
+      .update(schema.product)
+      .set({ isPrivate: true })
+      .where(eq(schema.product.id, id("public-refill")));
+    try {
+      await service.updateItem({
+        actor,
+        collectionItemId: penItemId,
+        customFinish: null,
+        displayName: "Renamed pen",
+        finishOptionId: null,
+        installedRefillProductId: id("public-refill"),
+      });
+    } finally {
+      await db
+        .update(schema.product)
+        .set({ isPrivate: false })
+        .where(eq(schema.product.id, id("public-refill")));
+    }
+    expect(await service.getOwnedItem(actor, penItemId)).toMatchObject({
+      displayName: "Renamed pen",
+    });
+  });
+
+  it("leaves uploader IDs, file hashes, and storage providers out of item images", async () => {
+    const { spinnerItemId } = await addSpinner("public-spinner");
+    await db.insert(schema.collectionItemImage).values({
+      collectionItemId: spinnerItemId,
+      contentType: "image/webp",
+      fileName: "photo.webp",
+      objectPath: `items/${spinnerItemId}/photo.webp`,
+      position: 0,
+      sha256: "a".repeat(64),
+      size: 10,
+      uploadedByClerkId: "user_staff",
+      url: "https://cdn.example/photo.webp",
+    });
+    const item = await service.getOwnedItem(actor, spinnerItemId);
+    expect(item?.images).toHaveLength(1);
+    expect(item?.images[0]).not.toHaveProperty("uploadedByClerkId");
+    expect(item?.images[0]).not.toHaveProperty("sha256");
+    expect(item?.images[0]).not.toHaveProperty("storageProvider");
+  });
+});

@@ -6570,12 +6570,7 @@ export function createCollectionsService(
               });
             }
             const [product] = await tx
-              .select({
-                slug: schema.productType.slug,
-                ownerClerkId: schema.product.ownerClerkId,
-                isPrivate: schema.product.isPrivate,
-                approvalStatus: schema.product.approvalStatus,
-              })
+              .select({ slug: schema.productType.slug })
               .from(schema.product)
               .innerJoin(
                 schema.productType,
@@ -6600,14 +6595,10 @@ export function createCollectionsService(
               throw new Error("Only fountain pens may declare nib setup.");
             if (input.nib !== undefined && input.productTypeSlug !== "nib")
               throw new Error("Only nibs may declare nib specifications.");
-            if (
-              (input.productTypeSlug === "fountain-pen" ||
-                input.productTypeSlug === "nib") &&
-              !hasPermission(input.actor, "products.manage") &&
-              product.ownerClerkId !== input.actor.clerkId &&
-              (product.isPrivate || product.approvalStatus !== "approved")
-            )
-              throw new Error("Product does not exist.");
+            await assertVisibleProducts(tx, input.actor, [
+              input.productId,
+              input.installedRefillProductId,
+            ]);
             const materialSelection =
               input.materialAssignmentIds !== undefined
                 ? await resolveIndependentProductMaterials(
@@ -6792,6 +6783,10 @@ export function createCollectionsService(
         async () => {
           const owner = await users.ensure({ clerkId: input.actor.clerkId });
           return await db.transaction(async (tx) => {
+            await assertVisibleProducts(tx, input.actor, [
+              input.spinnerProductId,
+              input.buttonProductId,
+            ]);
             const resolvedCollection = await resolveCollectionForWrite(tx, {
               collectionId: input.collectionId ?? null,
               newCollection: input.newCollection ?? null,
@@ -6981,6 +6976,7 @@ export function createCollectionsService(
         async () => {
           const owner = await users.ensure({ clerkId: input.actor.clerkId });
           return await db.transaction(async (tx) => {
+            await assertVisibleProducts(tx, input.actor, [input.productId]);
             const resolvedCollection = await resolveCollectionForWrite(tx, {
               collectionId: input.collectionId ?? null,
               newCollection: input.newCollection ?? null,
@@ -7088,6 +7084,7 @@ export function createCollectionsService(
         async () => {
           const owner = await users.ensure({ clerkId: input.actor.clerkId });
           return await db.transaction(async (tx) => {
+            await assertVisibleProducts(tx, input.actor, [input.productId]);
             const resolvedCollection = await resolveCollectionForWrite(tx, {
               collectionId: input.collectionId ?? null,
               newCollection: input.newCollection ?? null,
@@ -8746,6 +8743,13 @@ export function createCollectionsService(
               if (item.penProductId === null) {
                 throw new Error("Collection item is not a Pen.");
               }
+              // An unchanged refill stays editable after its product turns private.
+              if (
+                input.installedRefillProductId !== item.installedRefillProductId
+              )
+                await assertVisibleProducts(tx, input.actor, [
+                  input.installedRefillProductId,
+                ]);
               await tx
                 .update(schema.collectionDetailPen)
                 .set({
@@ -10817,6 +10821,48 @@ function weightMeasurement(
 }
 
 /**
+ * Builds the condition for products a viewer may see: every product for
+ * catalog managers, their own products, and approved public products.
+ *
+ * @param viewer - Optional viewer; anonymous viewers see approved public products.
+ * @returns The SQL condition, or nothing for catalog managers.
+ */
+function productVisibleTo(viewer?: CatalogViewer) {
+  if (hasPermission(viewer, "products.manage")) return;
+  const isPublic = and(
+    eq(schema.product.approvalStatus, "approved"),
+    eq(schema.product.isPrivate, false),
+  );
+  return viewer?.clerkId
+    ? or(isPublic, eq(schema.product.ownerClerkId, viewer.clerkId))
+    : isPublic;
+}
+
+/**
+ * Rejects a write that names a product the actor cannot see.
+ *
+ * @param db - Database or transaction to read from.
+ * @param actor - Authenticated actor.
+ * @param productIds - Product IDs to check; `null` and `undefined` are skipped.
+ * @rejects With "Product does not exist." when any product is missing or hidden from the actor.
+ */
+async function assertVisibleProducts(
+  db: Pick<Database, "select">,
+  actor: CatalogViewer,
+  productIds: readonly (number | null | undefined)[],
+): Promise<void> {
+  const ids = [
+    ...new Set(productIds.filter((id): id is number => typeof id === "number")),
+  ];
+  if (!ids.length) return;
+  const visible = await db
+    .select({ id: schema.product.id })
+    .from(schema.product)
+    .where(and(inArray(schema.product.id, ids), productVisibleTo(actor)));
+  if (visible.length !== ids.length) throw new Error("Product does not exist.");
+}
+
+/**
  * Loads visible catalog products and their related display data.
  *
  * @param db - Database used for the query.
@@ -10845,16 +10891,7 @@ async function queryProducts(
   }
   if (productSlug) conditions.push(eq(schema.product.slug, productSlug));
   if (productIds) conditions.push(inArray(schema.product.id, productIds));
-  if (!hasPermission(viewer, "products.manage")) {
-    conditions.push(
-      viewer?.clerkId
-        ? sql`((${schema.product.approvalStatus} = 'approved' and ${schema.product.isPrivate} = false) or ${schema.product.ownerClerkId} = ${viewer.clerkId})`
-        : and(
-            eq(schema.product.approvalStatus, "approved"),
-            eq(schema.product.isPrivate, false),
-          ),
-    );
-  }
+  conditions.push(productVisibleTo(viewer));
 
   const rows = await db
     .select({
@@ -12585,7 +12622,20 @@ async function loadCollectionImages(
   const productIds = [...new Set(items.map((item) => item.productId))];
   const [ownImages, productImages] = await Promise.all([
     db
-      .select()
+      .select({
+        collectionItemId: schema.collectionItemImage.collectionItemId,
+        contentType: schema.collectionItemImage.contentType,
+        createdAt: schema.collectionItemImage.createdAt,
+        deletedAt: schema.collectionItemImage.deletedAt,
+        deletedByClerkId: schema.collectionItemImage.deletedByClerkId,
+        deletedByRole: schema.collectionItemImage.deletedByRole,
+        fileName: schema.collectionItemImage.fileName,
+        id: schema.collectionItemImage.id,
+        objectPath: schema.collectionItemImage.objectPath,
+        position: schema.collectionItemImage.position,
+        size: schema.collectionItemImage.size,
+        url: schema.collectionItemImage.url,
+      })
       .from(schema.collectionItemImage)
       .where(
         inArray(schema.collectionItemImage.collectionItemId, [
