@@ -37,6 +37,8 @@ describe("logger", () => {
     expect(loggerMessages).toMatchObject({
       api: {
         healthChecked: "api.health.checked",
+        rateLimitFailed: "api.rateLimit.failed",
+        rateLimitReached: "api.rateLimit.reached",
         serverListening: "api.server.listening",
         workerUnhandledException: "api.worker.unhandledException",
       },
@@ -327,6 +329,29 @@ describe("logger", () => {
       message: "Nope",
       name: "TypeError",
     });
+  });
+
+  it("drops query values from failed database query errors", async () => {
+    const events: LogEvent[] = [];
+    const logger = createLogger({
+      app: "api",
+      environment: "test",
+      transports: [captureTransport(events)],
+    });
+    const error = new Error(
+      'Failed query: select * from "user" where "email" = $1\nparams: owner@example.com',
+    );
+    error.stack = `Error: ${error.message}\n    at query (db.js:1:1)`;
+
+    logger.error("failed", { error });
+    await logger.flush();
+
+    expect(events[0]?.error).toMatchObject({
+      message: 'Failed query: select * from "user" where "email" = $1',
+      stack:
+        'Error: Failed query: select * from "user" where "email" = $1\n    at query (db.js:1:1)',
+    });
+    expect(JSON.stringify(events[0])).not.toContain("owner@example.com");
   });
 
   it("logs operation timing for success and failure", async () => {
