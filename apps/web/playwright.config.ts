@@ -43,7 +43,7 @@ export default defineConfig({
             timeout: 120_000,
           },
           {
-            command: `node ../api/node_modules/wrangler/bin/wrangler.js dev --config ../api/wrangler.jsonc --local --ip 127.0.0.1 --port 4006 --env preview --var APP_ENV:development --env-file "${process.env.E2E_API_ENV_FILE}"`,
+            command: `node ../api/node_modules/wrangler/bin/wrangler.js dev --config ../api/wrangler.jsonc --config ../realtime/wrangler.jsonc --local --ip 127.0.0.1 --port 4006 --env preview --var APP_ENV:development --env-file "${process.env.E2E_API_ENV_FILE}"`,
             url: "http://127.0.0.1:4006/api/v0/health",
             reuseExistingServer: false,
             timeout: 120_000,

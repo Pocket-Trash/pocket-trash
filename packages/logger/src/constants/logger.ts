@@ -286,6 +286,8 @@ export const loggerMessages = {
     notificationsCountFailed: "web.notifications.count.failed",
     notificationsMarkReadFailed: "web.notifications.markRead.failed",
     notificationsToastClaimFailed: "web.notifications.toastClaim.failed",
+    notificationsPushFailed: "web.notifications.push.failed",
+    notificationsPushSkipped: "web.notifications.push.skipped",
     routeError: "web.route.error",
     userSettingsFetchFailed: "web.userSettings.fetch.failed",
     userSettingsSaveFailed: "web.userSettings.save.failed",

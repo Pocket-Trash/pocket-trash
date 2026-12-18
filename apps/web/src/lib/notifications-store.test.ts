@@ -34,6 +34,30 @@ afterEach(() => {
 });
 
 describe("notifications store", () => {
+  it("refreshes the count and claims a toast on a live signal, only while signed in", async () => {
+    page.visibilityState = "visible";
+    const onToast = vi.fn();
+    const store = createNotificationsStore({ onToast });
+    store.refresh();
+    expect(getUnreadNotificationCount).not.toHaveBeenCalled();
+
+    store.connect("user_a");
+    await vi.waitFor(() =>
+      expect(claimNotificationToasts).toHaveBeenCalledOnce(),
+    );
+    const claim = { count: 1, latest: { id: 9, title: "Hi" } };
+    vi.mocked(claimNotificationToasts).mockResolvedValueOnce(claim);
+    vi.mocked(getUnreadNotificationCount).mockResolvedValueOnce(6);
+    store.refresh();
+    await vi.waitFor(() => expect(onToast).toHaveBeenCalledWith(claim));
+    expect(store.unreadCount.get()).toBe(6);
+
+    store.connect(null);
+    store.refresh();
+    await vi.waitFor(() => expect(store.unreadCount.get()).toBeNull());
+    expect(getUnreadNotificationCount).toHaveBeenCalledTimes(2);
+  });
+
   it("marks a page read only once the tab is visible", async () => {
     page.visibilityState = "hidden";
     vi.stubGlobal("document", page);

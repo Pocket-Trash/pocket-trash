@@ -42,6 +42,24 @@ type QueuedRequest<T> = {
 };
 
 /**
+ * Runs a callback the first time the tab is visible, now or later.
+ *
+ * @param run - Callback to run once.
+ * @returns Cleanup that stops waiting.
+ */
+export function whenVisible(run: () => void) {
+  /** Runs the callback once the document is visible. */
+  const check = () => {
+    if (document.visibilityState !== "visible") return;
+    document.removeEventListener("visibilitychange", check);
+    run();
+  };
+  document.addEventListener("visibilitychange", check);
+  check();
+  return () => document.removeEventListener("visibilitychange", check);
+}
+
+/**
  * Creates the app-root owner of the signed-in user's unread count and new-notification toast.
  *
  * @param options - Store callbacks.
@@ -89,26 +107,7 @@ export function createNotificationsStore({
   }
 
   /**
-   * Runs a callback the first time the tab is visible, now or later.
-   *
-   * @param run - Callback to run once.
-   * @returns Cleanup that stops waiting.
-   */
-  function whenVisible(run: () => void) {
-    /** Runs the callback once the document is visible. */
-    const check = () => {
-      if (document.visibilityState !== "visible") return;
-      document.removeEventListener("visibilitychange", check);
-      run();
-    };
-    document.addEventListener("visibilitychange", check);
-    check();
-    return () => document.removeEventListener("visibilitychange", check);
-  }
-
-  /**
-   * Follows the signed-in account. On a change it loads the count and, once the tab is
-   * visible, claims new notifications for one toast.
+   * Follows the signed-in account. On a change it refreshes the count and toast.
    *
    * @param accountId - Signed-in Clerk ID, or `null` when signed out.
    */
@@ -123,7 +122,16 @@ export function createNotificationsStore({
       onToast?.(null);
     }
     account = accountId;
-    if (!accountId) return;
+    refresh();
+  }
+
+  /**
+   * Reloads the unread count now and, once the tab is visible, claims new notifications for
+   * one toast. Does nothing while signed out.
+   */
+  function refresh() {
+    if (!account) return;
+    stopClaim();
     enqueue({
       apply: setCount,
       failure: loggerMessages.web.notificationsCountFailed,
@@ -176,7 +184,7 @@ export function createNotificationsStore({
     );
   }
 
-  return { connect, unreadCount, watchViewed };
+  return { connect, refresh, unreadCount, watchViewed };
 }
 
 /** App-root unread-count owner. */

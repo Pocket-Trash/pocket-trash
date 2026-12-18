@@ -67,7 +67,9 @@ export const canSendNotifications = createServerFn().handler(async () => {
   return hasPermission(await getActor(), "notifications.send");
 });
 
-/** Sends a staff notification; editors and users are refused before any write.
+/**
+ * Sends a staff notification, then tells the recipients' open tabs to refetch.
+ * Editors and users are refused before any write.
  *
  * @returns How many accounts have this send, including from an earlier attempt.
  * @rejects When the requester lacks `notifications.send`, validation fails, or the send fails.
@@ -76,14 +78,27 @@ export const sendStaffNotification = createServerFn({ method: "POST" })
   .validator(parseStaffNotificationRequest)
   .handler(async ({ data }): Promise<number> => {
     const actor = await requirePermission("notifications.send");
-    const { s } = await import("@/lib/services");
+    const [{ s }, { serverEnv }, { clientEnv }, { pushNotificationRefetch }] =
+      await Promise.all([
+        import("@/lib/services"),
+        import("@/env/server"),
+        import("@/env/client"),
+        import("@/lib/notifications-push"),
+      ]);
+    let recipientCount: number;
     try {
-      const { recipientCount } = await s.db.notifications.sendAsStaff({
+      ({ recipientCount } = await s.db.notifications.sendAsStaff({
         ...data,
         actor,
-      });
-      return recipientCount;
+      }));
     } catch {
       throw localizedServerError("web.admin.notifications.send.failure");
     }
+    // After the commit, so a tab that refetches finds the new rows.
+    await pushNotificationRefetch(data.audience, {
+      apiUrl: clientEnv.VITE_API_URL,
+      logger: s.logger,
+      secret: serverEnv.NOTIFICATION_PUSH_SECRET,
+    });
+    return recipientCount;
   });

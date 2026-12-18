@@ -11,6 +11,7 @@ import {
   fountainPenItemSchema,
   fountainPenNibStateSchema,
   fountainPenSchema,
+  hashLogIdentifier,
   nibItemSchema,
   nibSchema,
   type StorageService,
@@ -40,6 +41,21 @@ export const apiPrefix = "/api/v0";
 export const healthPath = `${apiPrefix}/health`;
 /** Health check that reaches the realtime Worker's hub object through the service binding. */
 export const realtimeHealthPath = `${apiPrefix}/health/realtime`;
+/** WebSocket endpoint that tells a signed-in tab when to refetch notifications. */
+export const notificationsLivePath = `${apiPrefix}/notifications/live`;
+/** Secret-protected endpoint the web server calls after it stores notifications. */
+export const notificationsPushPath = `${apiPrefix}/notifications/push`;
+/** WebSocket subprotocol the browser offers and the realtime hub accepts. */
+export const liveProtocol = "pocket-trash-notifications";
+/** Prefix of the second subprotocol, which carries the browser's Clerk token. */
+export const liveTokenPrefix = "bearer.";
+/**
+ * Header carrying the account's socket tag to the realtime Worker. Matches `apps/realtime`.
+ * The tag is a hashed Clerk ID, and the name contains `key` so Workers Logs redacts it.
+ */
+const liveTagHeader = "x-pocket-trash-live-key";
+/** Header carrying the hub name to the realtime Worker. Matches `apps/realtime`. */
+const liveHubHeader = "x-pocket-trash-live-hub";
 /** Client log-ingestion endpoint. */
 export const logsPath = `${apiPrefix}/logs`;
 /** Base endpoint for resumable storage sessions. */
@@ -59,6 +75,7 @@ export type ApiBindings = Omit<
   | "REALTIME_HUB"
   | "USER_READ_LIMITER"
   | "USER_WRITE_LIMITER"
+  | "LIVE_CONNECT_LIMITER"
 > & {
   /** Deployment environment name. */
   APP_ENV?: string;
@@ -66,6 +83,11 @@ export type ApiBindings = Omit<
   USER_READ_LIMITER?: RateLimit;
   /** Per-user write limit; requests pass when it is missing. */
   USER_WRITE_LIMITER?: RateLimit;
+  /**
+   * Per-user live-socket connect limit, tight because each connect spends a Durable Object
+   * request from the account's shared daily allowance. Connects pass when it is missing.
+   */
+  LIVE_CONNECT_LIMITER?: RateLimit;
   /** Axiom dataset receiving API logs. */
   AXIOM_DATASET?: string;
   /** Optional Axiom edge-ingestion domain. */
@@ -124,8 +146,25 @@ export type ApiBindings = Omit<
   BUNNY_STORAGE_ZONE_NAME?: string;
   /** Bunny pull-zone identifier. */
   BUNNY_PULL_ZONE_ID?: string;
+  /** Shared secret the web server sends to the push endpoint. Must match the web value. */
+  NOTIFICATION_PUSH_SECRET?: string;
   /** Service binding to the realtime Worker's RPC entrypoint. */
   REALTIME?: {
+    /**
+     * Forwards an authenticated socket upgrade to its hub.
+     *
+     * @param request - Upgrade request with the hub and user headers.
+     * @returns The hub's upgrade response.
+     */
+    fetch(request: Request): Promise<Response>;
+    /**
+     * Tells the target's open tabs in one hub to refetch.
+     *
+     * @param hub - Hub object name.
+     * @param target - Accounts to reach, or everyone.
+     * @returns How many sockets got the message.
+     */
+    push(hub: string, target: NotificationPushTarget): Promise<number>;
     /**
      * Checks one hub object.
      *
@@ -206,6 +245,51 @@ type AppDependencies = {
   ) => Promise<LinearWebhookRuntime> | LinearWebhookRuntime;
   /** Fixed Linear webhook runtime used by tests. */
   linearWebhookRuntime?: LinearWebhookRuntime;
+  /**
+   * Resolves live-notification socket authentication.
+   *
+   * @param bindings - Request environment bindings.
+   * @returns The request's live runtime.
+   */
+  getLiveRuntime?: (bindings: ApiBindings) => LiveRuntime;
+  /** Fixed live runtime used by tests. */
+  liveRuntime?: LiveRuntime;
+};
+
+/** Who a notification push reaches. */
+export type NotificationPushTarget =
+  | {
+      /** Every open tab. */
+      type: "everyone";
+    }
+  | {
+      /** Only these accounts' open tabs. */
+      type: "users";
+      /** The accounts' socket tags: hashed Clerk IDs. */
+      tags: string[];
+    };
+
+/** Authenticates live-notification sockets. */
+export type LiveRuntime = {
+  /**
+   * Verifies a Clerk token for a socket from an allowed web origin.
+   *
+   * @param request - Upgrade request, for its origin.
+   * @param token - Clerk session token from the socket protocol header.
+   * @returns The account's Clerk ID, `null` when the token, origin, or account is not valid, or
+   *   `"rate_limited"` when the account connected too often.
+   */
+  authenticate(
+    request: Request,
+    token: string,
+  ): Promise<string | "rate_limited" | null>;
+  /**
+   * Accepts the socket only to close it with code 4401, so the browser can tell a sign-in
+   * failure from a network drop and stop reconnecting.
+   *
+   * @returns The closing socket response.
+   */
+  reject(): Response;
 };
 
 /** Runtime capable of handling Clerk webhook requests. */
@@ -237,7 +321,10 @@ export type LinearWebhookRuntime = {
 };
 
 /** Per-user rate limit binding names. */
-export type UserLimiter = "USER_READ_LIMITER" | "USER_WRITE_LIMITER";
+export type UserLimiter =
+  | "USER_READ_LIMITER"
+  | "USER_WRITE_LIMITER"
+  | "LIVE_CONNECT_LIMITER";
 
 /** The per-user limit a request counts against, and its route for logs. */
 export type UserLimit = {
@@ -452,6 +539,82 @@ const RealtimeHealthRoute = createRoute({
   },
 });
 
+/** OpenAPI schema for a notification push. */
+const NotificationPushSchema = z
+  .discriminatedUnion("type", [
+    z.object({ type: z.literal("everyone") }),
+    z.object({
+      clerkIds: z.array(z.string().min(1)).min(1).max(100),
+      type: z.literal("users"),
+    }),
+  ])
+  .openapi("NotificationPush");
+
+/** OpenAPI notification push route definition. */
+const NotificationPushRoute = createRoute({
+  method: "post",
+  path: "/notifications/push",
+  operationId: "pushNotifications",
+  summary: "Tell open tabs to refetch notifications",
+  description:
+    "Called by the web server after it stores notifications. Sends a refetch signal to the target accounts' open tabs; the signal carries no notification content.",
+  tags: ["Notifications"],
+  request: {
+    headers: z.object({
+      // Optional so a missing header reaches the handler and gets 401, not a validation 400.
+      authorization: z
+        .string()
+        .optional()
+        .openapi({ description: "`Bearer` and NOTIFICATION_PUSH_SECRET." }),
+    }),
+    body: { required: true, content: jsonContent(NotificationPushSchema) },
+  },
+  responses: {
+    200: {
+      description: "The hub sent the signal to this many open sockets.",
+      content: jsonContent(
+        z.object({ delivered: z.number().int().nonnegative() }),
+      ),
+    },
+    400: {
+      description: "The body is not a valid push target.",
+      content: jsonContent(ErrorResponseSchema),
+    },
+    401: {
+      description: "The push secret is missing or wrong.",
+      content: jsonContent(ErrorResponseSchema),
+    },
+    500: internalErrorResponse,
+    503: {
+      description: "This deployment has no push secret or realtime binding.",
+      content: jsonContent(ErrorResponseSchema),
+    },
+  },
+});
+
+/**
+ * Compares two secrets in constant time.
+ *
+ * @param given - Value the caller sent.
+ * @param expected - Configured value.
+ * @returns Whether the values match.
+ */
+async function secretsMatch(given: string, expected: string) {
+  const encoder = new TextEncoder();
+  const [a, b] = await Promise.all(
+    [given, expected].map(
+      async (value) =>
+        new Uint8Array(
+          await crypto.subtle.digest("SHA-256", encoder.encode(value)),
+        ),
+    ),
+  );
+  let difference = 0;
+  for (let index = 0; index < 32; index++)
+    difference |= (a?.[index] ?? 0) ^ (b?.[index] ?? 0);
+  return difference === 0;
+}
+
 /**
  * Creates the API application.
  *
@@ -492,6 +655,93 @@ export function createApp(dependencies: AppDependencies = {}) {
     // Anonymous callers reach this route, so each isolate spends at most one Durable Object request a minute.
     realtimeHealth.set(requestedHub, { expiresAt: Date.now() + 60_000, hub });
     return context.json({ hub, ok: true, service: "realtime" }, 200);
+  });
+
+  api.get("/notifications/live", async (context) => {
+    if (context.req.header("upgrade")?.toLowerCase() !== "websocket")
+      return context.json({ error: "Expected a WebSocket upgrade." }, 426);
+    const protocols = (context.req.header("sec-websocket-protocol") ?? "")
+      .split(",")
+      .map((protocol) => protocol.trim());
+    const token = protocols
+      .find((protocol) => protocol.startsWith(liveTokenPrefix))
+      ?.slice(liveTokenPrefix.length);
+    if (!protocols.includes(liveProtocol) || !token)
+      return context.json({ error: "Expected the live protocol." }, 400);
+    const realtime = context.env?.REALTIME;
+    const runtime =
+      dependencies.getLiveRuntime?.(context.env) ?? dependencies.liveRuntime;
+    if (!realtime || !runtime)
+      return context.json({ error: "Realtime is not configured." }, 503);
+    const clerkId = await runtime.authenticate(context.req.raw, token);
+    // A plain 429 reads as a dropped connection, so the browser retries later; 4401 would stop it.
+    if (clerkId === "rate_limited")
+      return context.json({ error: "rate_limited" }, 429, {
+        "retry-after": "60",
+      });
+    if (!clerkId) return runtime.reject();
+    // A fresh request, so the token never reaches the realtime Worker.
+    return await realtime.fetch(
+      new Request("https://realtime.internal/live", {
+        headers: {
+          [liveHubHeader]: context.env.REALTIME_HUB ?? "main",
+          [liveTagHeader]: hashLogIdentifier(clerkId),
+          upgrade: "websocket",
+        },
+      }),
+    );
+  });
+
+  api.openAPIRegistry.registerPath({
+    method: "get",
+    path: "/notifications/live",
+    operationId: "connectNotificationsLive",
+    summary: "Open a live notification socket",
+    description: `WebSocket upgrade. Offer the \`${liveProtocol}\` subprotocol and a second \`${liveTokenPrefix}<Clerk session token>\` subprotocol; the token never goes in the URL. The socket only sends \`refetch\` or \`refetch-spread\`, and answers a client \`ping\` with \`pong\`; any other client message closes it with 1008. A rejected token closes the socket with code 4401.`,
+    tags: ["Notifications"],
+    request: {
+      headers: z.object({
+        "sec-websocket-protocol": z.string(),
+        upgrade: z.literal("websocket"),
+      }),
+    },
+    responses: {
+      101: { description: "The socket is open, or closes at once with 4401." },
+      429: {
+        description:
+          "The account opened more than 10 sockets in the last minute (JSON body), or already holds 100 open sockets (empty body from the realtime hub).",
+      },
+      400: {
+        description: "The live subprotocols are missing.",
+        content: jsonContent(ErrorResponseSchema),
+      },
+      426: {
+        description: "The request is not a WebSocket upgrade.",
+        content: jsonContent(ErrorResponseSchema),
+      },
+      503: {
+        description:
+          "This deployment has no realtime binding (JSON body), or the realtime hub is full (empty body).",
+      },
+    },
+  });
+
+  api.openapi(NotificationPushRoute, async (context) => {
+    const secret = context.env?.NOTIFICATION_PUSH_SECRET;
+    const realtime = context.env?.REALTIME;
+    if (!secret || !realtime)
+      return context.json({ error: "Push is not configured." }, 503);
+    const authorization = context.req.header("authorization") ?? "";
+    if (!(await secretsMatch(authorization, `Bearer ${secret}`)))
+      return context.json({ error: "Unauthorized." }, 401);
+    const body = NotificationPushSchema.parse(context.req.valid("json"));
+    const delivered = await realtime.push(
+      context.env.REALTIME_HUB ?? "main",
+      body.type === "everyone"
+        ? body
+        : { tags: body.clerkIds.map(hashLogIdentifier), type: "users" },
+    );
+    return context.json({ delivered }, 200);
   });
 
   api.post("/webhooks/clerk", async (context) => {

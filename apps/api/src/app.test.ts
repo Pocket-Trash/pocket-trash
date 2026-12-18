@@ -4,7 +4,11 @@ import {
   type LogEvent,
   loggerValues,
 } from "@package/logger";
-import { type StorageService, UploadSessionError } from "@package/services";
+import {
+  hashLogIdentifier,
+  type StorageService,
+  UploadSessionError,
+} from "@package/services";
 import { describe, expect, it, vi } from "vitest";
 import {
   apiDocsPath,
@@ -13,6 +17,8 @@ import {
   healthPath,
   linearWebhookPath,
   logsPath,
+  notificationsLivePath,
+  notificationsPushPath,
   openApiJsonPath,
   realtimeHealthPath,
   type UploadRuntime,
@@ -123,6 +129,153 @@ describe("api", () => {
     await app.request(realtimeHealthPath, {}, env);
     expect(health).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
+  });
+
+  it("authenticates live sockets and keeps the token from the realtime Worker", async () => {
+    const authenticate = vi.fn(async (_request: Request, token: string) =>
+      token === "good" ? "user_a" : token === "busy" ? "rate_limited" : null,
+    );
+    const rejected = new Response("rejected");
+    const app = createApp({
+      liveRuntime: {
+        authenticate,
+        /**
+         * Returns the fixed rejection response.
+         *
+         * @returns The rejection response.
+         */
+        reject: () => rejected,
+      },
+    });
+    const fetch = vi.fn(async () => new Response("upgraded"));
+    const env = {
+      REALTIME: { fetch, health: vi.fn(), push: vi.fn() },
+      REALTIME_HUB: "pr-42",
+    };
+    /**
+     * Opens a socket with the given headers.
+     *
+     * @param headers - Request headers.
+     * @returns The API response.
+     */
+    const open = (headers: Record<string, string>) =>
+      app.request(notificationsLivePath, { headers }, env);
+    const upgrade = { upgrade: "websocket" };
+
+    expect((await open({})).status).toBe(426);
+    expect(
+      (await open({ ...upgrade, "sec-websocket-protocol": "bearer.good" }))
+        .status,
+    ).toBe(400);
+    expect(
+      await open({
+        ...upgrade,
+        "sec-websocket-protocol": "pocket-trash-notifications, bearer.bad",
+      }),
+    ).toBe(rejected);
+    expect(
+      (
+        await open({
+          ...upgrade,
+          "sec-websocket-protocol": "pocket-trash-notifications, bearer.busy",
+        })
+      ).status,
+    ).toBe(429);
+    expect(fetch).not.toHaveBeenCalled();
+
+    const response = await open({
+      ...upgrade,
+      "sec-websocket-protocol": "pocket-trash-notifications, bearer.good",
+    });
+    await expect(response.text()).resolves.toBe("upgraded");
+    const forwarded = (fetch.mock.calls[0] as unknown as [Request])[0];
+    expect(Object.fromEntries(forwarded.headers)).toEqual({
+      upgrade: "websocket",
+      "x-pocket-trash-live-hub": "pr-42",
+      "x-pocket-trash-live-key": hashLogIdentifier("user_a"),
+    });
+    expect(forwarded.url).not.toContain("good");
+
+    expect(
+      (
+        await createApp().request(
+          notificationsLivePath,
+          {
+            headers: {
+              ...upgrade,
+              "sec-websocket-protocol":
+                "pocket-trash-notifications, bearer.good",
+            },
+          },
+          env,
+        )
+      ).status,
+    ).toBe(503);
+  });
+
+  it("pushes refetch signals only with the shared secret", async () => {
+    const app = createApp();
+    const push = vi.fn(async () => 3);
+    const env = {
+      NOTIFICATION_PUSH_SECRET: "s".repeat(32),
+      REALTIME: { fetch: vi.fn(), health: vi.fn(), push },
+      REALTIME_HUB: "pr-42",
+    };
+    /**
+     * Sends a push with the given secret and body.
+     *
+     * @param secret - Bearer secret.
+     * @param body - JSON body.
+     * @param bindings - Environment bindings.
+     * @returns The API response.
+     */
+    const send = (secret: string, body: unknown, bindings: object = env) =>
+      app.request(
+        notificationsPushPath,
+        {
+          body: JSON.stringify(body),
+          headers: {
+            authorization: `Bearer ${secret}`,
+            "content-type": "application/json",
+          },
+          method: "POST",
+        },
+        bindings,
+      );
+    const target = { clerkIds: ["user_a"], type: "users" };
+
+    expect((await send("wrong", target)).status).toBe(401);
+    expect((await send("s".repeat(32), { type: "admins" })).status).toBe(400);
+    expect(
+      (
+        await send("s".repeat(32), target, {
+          ...env,
+          NOTIFICATION_PUSH_SECRET: undefined,
+        })
+      ).status,
+    ).toBe(503);
+    expect(push).not.toHaveBeenCalled();
+
+    const response = await send("s".repeat(32), target);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ delivered: 3 });
+    expect(push).toHaveBeenCalledWith("pr-42", {
+      tags: [hashLogIdentifier("user_a")],
+      type: "users",
+    });
+    expect(
+      (
+        await app.request(
+          notificationsPushPath,
+          {
+            body: JSON.stringify(target),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+          },
+          env,
+        )
+      ).status,
+    ).toBe(401);
   });
 
   it("validates, authenticates, and forwards client logs", async () => {

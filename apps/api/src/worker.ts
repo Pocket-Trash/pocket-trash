@@ -11,7 +11,13 @@ import {
   signResourceUrl,
 } from "@package/services";
 import { type Actor, normalizeActor } from "@package/services/authorization";
-import { type ApiBindings, createApp, type UserLimit } from "./app.js";
+import {
+  type ApiBindings,
+  createApp,
+  liveProtocol,
+  notificationsLivePath,
+  type UserLimit,
+} from "./app.js";
 import { drainAuditQueue } from "./audit.js";
 import { findClerkOrphans } from "./clerk-orphans.js";
 import { createClerkWebhookHandler } from "./clerk-webhooks.js";
@@ -67,6 +73,64 @@ export const app = createApp({
         } finally {
           await services.close();
         }
+      },
+    };
+  },
+  /**
+   * Creates live-notification socket authentication.
+   *
+   * @param bindings - Worker environment bindings.
+   * @returns The live runtime.
+   */
+  getLiveRuntime(bindings) {
+    return {
+      /**
+       * Verifies the socket's Clerk token, origin, and account.
+       *
+       * @param request - Upgrade request.
+       * @param token - Clerk session token from the protocol header.
+       * @returns The Clerk ID, `null` when the socket may not connect, or `"rate_limited"`.
+       */
+      authenticate: async (request, token) => {
+        const { logger, services } = createApiServices(bindings);
+        try {
+          // Reuse the HTTP check, with the socket's token as a bearer header.
+          const actor = await authenticateClerkRequest(
+            new Request(request.url, {
+              headers: {
+                authorization: `Bearer ${token}`,
+                origin: request.headers.get("origin") ?? "",
+              },
+            }),
+            bindings,
+            services.db.erasure.assertAccountActive,
+            logger,
+            { limiter: "LIVE_CONNECT_LIMITER", route: notificationsLivePath },
+          );
+          return actor === "rate_limited" ? actor : (actor?.clerkId ?? null);
+        } finally {
+          // Rate-limit events go out by fetch; flush before the response ends the invocation.
+          try {
+            await logger.flush();
+          } finally {
+            await services.close();
+          }
+        }
+      },
+      /**
+       * Opens the socket only to close it with 4401, so the browser stops reconnecting.
+       *
+       * @returns The closing socket response.
+       */
+      reject: () => {
+        const pair = new WebSocketPair();
+        pair[1].accept();
+        pair[1].close(4401, "Sign-in required.");
+        return new Response(null, {
+          headers: { "sec-websocket-protocol": liveProtocol },
+          status: 101,
+          webSocket: pair[0],
+        });
       },
     };
   },

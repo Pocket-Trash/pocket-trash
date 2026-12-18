@@ -16,6 +16,7 @@ The collection, item, catalog, and product routes act as a regular user, even fo
 | --- | --- |
 | `GET` routes | 300 requests per user per 60 seconds |
 | Writes, upload sessions, and file deletion | 120 requests per user per 60 seconds |
+| `GET /notifications/live` socket connects | 10 per user per 60 seconds, because each connect spends a Durable Object request from the account's shared daily allowance. The realtime hub also refuses a 101st open socket for one account with an empty `429`, and returns an empty `503` when it holds 32,768 sockets |
 
 Over the limit, the API returns `429` with `Retry-After: 60`. Counts are kept separately in each Cloudflare location, so treat the limits as approximate.
 
