@@ -2219,6 +2219,43 @@ describe("catalog mutation lifetimes", () => {
     expect(navigate).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves unchanged spinner and installed button finishes out of the save", async () => {
+    const spinner = productFixture(1000, "Spinner", "spinner");
+    const button = productFixture(2000, "Button", "spinner-button");
+    const buttonItem = collectionFixture(20, button, 2001);
+    const item = {
+      ...collectionFixture(42, spinner, 1003),
+      installedButtonId: buttonItem.collectionItemId,
+    };
+    vi.mocked(updateCollectionItem).mockResolvedValueOnce({ ok: true });
+    await act(async () =>
+      root.render(
+        <CollectionEditPage
+          buttonProducts={[button]}
+          collections={[collection]}
+          item={item}
+          options={options}
+          ownedButtons={[buttonItem]}
+          product={spinner}
+        />,
+      ),
+    );
+    await act(async () =>
+      edit(input(container, "Display name"), "Renamed spinner"),
+    );
+    await click(container, "Save");
+
+    const saved = vi.mocked(updateCollectionItem).mock.lastCall?.[0]?.data;
+    expect(saved).toMatchObject({
+      displayName: "Renamed spinner",
+      installedButton: { collectionItemId: 20 },
+    });
+    expect(saved).not.toHaveProperty("finishOptionId");
+    expect(saved).not.toHaveProperty("customFinish");
+    expect(saved).not.toHaveProperty(["installedButton", "finishOptionId"]);
+    expect(saved).not.toHaveProperty(["installedButton", "customFinish"]);
+  });
+
   it("keeps failed collection-item drafts and uploads images before updating details", async () => {
     const product = productFixture(1000, "Spinner", "spinner");
     const item = collectionFixture(42, product, 1003);
@@ -2263,10 +2300,13 @@ describe("catalog mutation lifetimes", () => {
         displayName: "Retained owned draft",
         collectionId: 1000,
         collectionItemId: 42,
-        finishOptionId: null,
         materialAssignmentId: 1001,
       }),
     });
+    // The item has a saved finish the user left alone, so the save omits it.
+    const saved = vi.mocked(updateCollectionItem).mock.lastCall?.[0]?.data;
+    expect(saved).not.toHaveProperty("finishOptionId");
+    expect(saved).not.toHaveProperty("customFinish");
     expect(navigate).toHaveBeenCalledTimes(1);
   });
 

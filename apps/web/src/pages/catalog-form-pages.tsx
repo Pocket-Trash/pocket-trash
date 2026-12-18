@@ -8405,10 +8405,10 @@ export function CollectionEditPage({
           | {
               /** Installed collection item identifier. */
               collectionItemId: number;
-              /** Custom finish applied to the installed button. */
-              customFinish: FinishOptionFormValue | null;
-              /** Catalog finish option applied to the installed button. */
-              finishOptionId: number | null;
+              /** Custom finish applied to the installed button; omitted to keep it. */
+              customFinish?: FinishOptionFormValue | null;
+              /** Catalog finish option applied to the installed button; omitted to keep it. */
+              finishOptionId?: number | null;
               /** Material applied to the installed button. */
               materialAssignmentId?: number;
             }
@@ -8428,12 +8428,17 @@ export function CollectionEditPage({
             }
             installedButton = {
               collectionItemId: selectedButton.collectionItemId,
-              customFinish:
-                buttonFinish.id === "custom" ? buttonCustomFinish : null,
-              finishOptionId:
-                buttonFinish.id === "current" || buttonFinish.id === "custom"
-                  ? null
-                  : Number(buttonFinish.id),
+              // Leave the finish out when it is unchanged, so the service keeps it.
+              ...(buttonFinish.id === "current"
+                ? {}
+                : {
+                    customFinish:
+                      buttonFinish.id === "custom" ? buttonCustomFinish : null,
+                    finishOptionId:
+                      buttonFinish.id === "custom"
+                        ? null
+                        : Number(buttonFinish.id),
+                  }),
               materialAssignmentId:
                 buttonMaterial.id === -1 ? undefined : buttonMaterial.id,
             };
@@ -8482,7 +8487,13 @@ export function CollectionEditPage({
           installedPenPartCollectionItemIds: installedPenPartIds,
           customizationConfirmedPartCollectionItemIds:
             customizationConfirmedPartIds,
-          customFinish: finish?.id === "custom" ? customFinish : null,
+          ...(finish?.id === "current"
+            ? {}
+            : {
+                customFinish: finish?.id === "custom" ? customFinish : null,
+                finishOptionId:
+                  finish?.id === "custom" || !finish ? null : Number(finish.id),
+              }),
           displayName,
           description: currentDescription,
           ...(!item.isAdminPrivate &&
@@ -8496,12 +8507,6 @@ export function CollectionEditPage({
                   collectionIsPrivate || nibForcesPrivate || !value.isPublic,
               }
             : {}),
-          finishOptionId:
-            finish?.id === "current" || finish?.id === "custom"
-              ? null
-              : finish
-                ? Number(finish.id)
-                : null,
           ...(item.productTypeSlug === "pen"
             ? {
                 installedRefillOfferingId,

@@ -1333,16 +1333,16 @@ const collectionEditSchema = z
     installedPenPartCollectionItemIds: z.array(idSchema).optional(),
     customizationConfirmedPartCollectionItemIds: z.array(idSchema).optional(),
     installedPenActuations: z.array(installedPenActuationSchema).optional(),
-    customFinish: finishOptionSchema.nullable(),
+    customFinish: finishOptionSchema.nullable().optional(),
     isPrivate: z.boolean().optional(),
     displayName: displayNameSchema,
     description: optionalDescriptionSchema,
-    finishOptionId: idSchema.nullable(),
+    finishOptionId: idSchema.nullable().optional(),
     installedButton: z
       .object({
         collectionItemId: idSchema,
-        customFinish: finishOptionSchema.nullable(),
-        finishOptionId: idSchema.nullable(),
+        customFinish: finishOptionSchema.nullable().optional(),
+        finishOptionId: idSchema.nullable().optional(),
         materialAssignmentId: idSchema.nullable().optional(),
       })
       .nullable()
@@ -1371,7 +1371,7 @@ const collectionEditSchema = z
       .optional(),
   })
   .superRefine((input, context) => {
-    if (input.finishOptionId !== null && input.customFinish !== null) {
+    if (input.finishOptionId != null && input.customFinish != null) {
       context.addIssue({
         code: "custom",
         message: "web.catalog.error.productFinishRequired",
@@ -1379,9 +1379,8 @@ const collectionEditSchema = z
       });
     }
     if (
-      input.installedButton?.finishOptionId !== null &&
-      input.installedButton?.finishOptionId !== undefined &&
-      input.installedButton.customFinish !== null
+      input.installedButton?.finishOptionId != null &&
+      input.installedButton.customFinish != null
     ) {
       context.addIssue({
         code: "custom",
