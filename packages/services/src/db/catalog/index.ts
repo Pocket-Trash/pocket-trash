@@ -3594,7 +3594,11 @@ export function createCatalogService(
       const actorUser = await dependencies.users.getByClerkId(
         input.actor.clerkId,
       );
-      if (!actorUser) throw new Error("Collection does not exist.");
+      if (!actorUser)
+        throw new CollectionRuleError(
+          "not_found",
+          "Collection does not exist.",
+        );
       await loggedMutation(
         logger,
         loggerMessages.database.catalog.selectCollectionCover,
@@ -3604,7 +3608,11 @@ export function createCatalogService(
               id: input.collectionId,
               type: "collection",
             });
-            if (!context) throw new Error("Collection does not exist.");
+            if (!context)
+              throw new CollectionRuleError(
+                "not_found",
+                "Collection does not exist.",
+              );
             const before = await collectionImageState(tx, {
               id: input.collectionId,
               type: "collection",
