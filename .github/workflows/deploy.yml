@@ -1116,7 +1116,9 @@ jobs:
           pnpm --filter @app/api exec tsx src/scripts/reconcile-clerk-users.ts
 
       # Main also owns the shared preview Worker, so PRs that leave apps/realtime alone
-      # never roll it back.
+      # never roll it back. The cost: this also replaces any open PR's realtime code
+      # with main's until that PR pushes again, and the preview health check only
+      # checks the hub name. Push the PR again before trusting its realtime preview.
       - name: Deploy development and preview realtime Workers
         working-directory: apps/realtime
         run: |
