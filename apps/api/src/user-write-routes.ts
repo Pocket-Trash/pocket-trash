@@ -20,7 +20,7 @@ import {
   optionalDescriptionSchema,
   refineCollectionAdd,
   refineCollectionEdit,
-  toFinishWriteOption,
+  toCollectionItemUpdate,
 } from "@package/services/collection-input";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -430,24 +430,11 @@ export function registerUserWriteRoutes(
       const actor = context.get("userActor");
       const { collectionId } = context.req.valid("param");
       const body = context.req.valid("json");
-      const saved = await services.collections.getOwnedCollection(
-        actor,
-        collectionId,
-      );
-      if (!saved) return context.json({ error: "not_found" }, 404);
       try {
         await services.collections.updateCollection({
+          ...body,
           actor,
           collectionId,
-          description:
-            body.description === undefined
-              ? saved.description
-              : body.description,
-          isPrivate: body.isPrivate ?? saved.isPrivate,
-          name: body.name ?? saved.name,
-          reason: body.reason,
-          summary:
-            body.summary === undefined ? (saved.summary ?? null) : body.summary,
         });
       } catch (error) {
         return pathRuleErrorResponse(context, error);
@@ -654,17 +641,9 @@ export function registerUserWriteRoutes(
       const { metadata, ownership, ...fields } = body;
       try {
         await services.collections.updateItem({
-          ...fields,
+          ...toCollectionItemUpdate(fields),
           actor,
           collectionItemId,
-          customFinish:
-            fields.customFinish && toFinishWriteOption(fields.customFinish),
-          installedButton: fields.installedButton && {
-            ...fields.installedButton,
-            customFinish:
-              fields.installedButton.customFinish &&
-              toFinishWriteOption(fields.installedButton.customFinish),
-          },
           metadata: metadata && {
             ...metadata,
             // The service clears a price that is left out.

@@ -83,7 +83,19 @@ function setup(saved: UserCollectionItem = item) {
     getOwnedItem: vi.fn(async (_actor: UploadActor, id: number) =>
       id === saved.collectionItemId ? saved : null,
     ),
-    updateCollection: vi.fn(async () => collection),
+    updateCollection: vi.fn(
+      async (input: {
+        /** Collection to edit. */
+        collectionId: number;
+      }) => {
+        if (input.collectionId !== 3)
+          throw new CollectionRuleError(
+            "not_found",
+            "Collection does not exist.",
+          );
+        return collection;
+      },
+    ),
     updateItem: vi.fn(async () => {}),
   };
   const catalog = { selectCollectionCover: vi.fn(async () => {}) };
@@ -127,22 +139,18 @@ describe("user write routes", () => {
     );
   });
 
-  it("keeps omitted collection fields, including the summary", async () => {
+  it("leaves omitted collection fields out of the edit", async () => {
     const { collections, send } = setup();
     const response = await send("PATCH", "/collections/3", { name: "Shelf" });
     expect(response.status).toBe(200);
     expect(collections.updateCollection).toHaveBeenCalledWith({
       actor: { ...staff, role: "user" },
       collectionId: 3,
-      description: "Saved description",
-      isPrivate: true,
       name: "Shelf",
-      reason: undefined,
-      summary: "Saved summary",
     });
   });
 
-  it("returns 404 for another user's collection without writing", async () => {
+  it("returns 404 for another user's collection", async () => {
     const { collections, send } = setup();
     expect((await send("PATCH", "/collections/4", { name: "X1" })).status).toBe(
       404,
@@ -155,7 +163,6 @@ describe("user write routes", () => {
         })
       ).status,
     ).toBe(404);
-    expect(collections.updateCollection).not.toHaveBeenCalled();
     expect(collections.deleteCollection).not.toHaveBeenCalled();
   });
 
