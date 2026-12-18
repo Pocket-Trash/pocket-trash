@@ -267,6 +267,8 @@ export type ServicesConfig = {
  * importing server application.
  */
 export class Services {
+  /** Database client whose pool {@link Services.close} ends. */
+  #client?: ReturnType<typeof createDb>;
   /** Configured database-backed services. */
   #db?: DbServices;
   /** Configured feature-flag service. */
@@ -312,6 +314,7 @@ export class Services {
       }
 
       const db = createDb(config.db);
+      this.#client = db;
       this.#db = createDbServices(db, this.#logger);
       this.#flags = createFeatureFlagsService(
         db,
@@ -345,6 +348,17 @@ export class Services {
 
       this.#images = createImagesService(config.images, this.#logger);
     }
+  }
+
+  /**
+   * Ends the database pool. Call once per request on runtimes such as
+   * Cloudflare Workers, where a pool must close within the request that opened it.
+   *
+   * @returns Completion after the pool's connections close; nothing when no database is configured.
+   * @rejects When the pool fails to end.
+   */
+  async close(): Promise<void> {
+    await this.#client?.$client.end();
   }
 
   /**
