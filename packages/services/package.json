@@ -14,6 +14,10 @@
       "types": "./dist/constants.d.ts",
       "default": "./dist/constants.js"
     },
+    "./collection-input": {
+      "types": "./dist/collection-input.d.ts",
+      "default": "./dist/collection-input.js"
+    },
     "./fountain-pens": {
       "types": "./dist/fountain-pens.d.ts",
       "default": "./dist/fountain-pens.js"

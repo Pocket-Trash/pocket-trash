@@ -10,7 +10,6 @@ import type {
   CatalogProductTypeSummary,
   CatalogService,
   CatalogTerminologyAlias,
-  CollectionsService,
   PensAdminWriteInput,
   ProductWriteInput,
   PublicActivityTrends,
@@ -45,25 +44,32 @@ import {
   penPartRoles,
 } from "@package/services/catalog-terminology";
 import {
+  type CollectionProductType,
+  catalogImageDeletionSchema,
+  collectionAddSchema,
+  collectionCoverSchema,
+  collectionDeletionSchema,
+  collectionEditSchema,
+  collectionItemDeletionSchema,
+  collectionProductTypeSchema,
+  collectionSaveSchema,
+  finishOptionSchema,
+  idSchema,
+  optionalBearingSchema,
+  optionalDescriptionSchema,
+  sliderMagnetConfigurationSchema,
+  toCollectionItemUpdate,
+} from "@package/services/collection-input";
+import {
   type SliderMagnetConfiguration,
   type SliderMagnetLayout,
-  sliderMagnetGrades,
   sliderMagnetLayoutDetails,
   sliderMagnetLayouts,
 } from "@package/services/constants";
-import {
-  fountainPenItemSchema,
-  fountainPenSchema,
-  nibItemSchema,
-  nibSchema,
-} from "@package/services/fountain-pens";
+import { fountainPenSchema, nibSchema } from "@package/services/fountain-pens";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getActor, requireActor, requirePermission } from "@/lib/authorization";
-import {
-  collectionOwnershipEntryReasons,
-  collectionOwnershipExitReasons,
-} from "@/lib/catalog-ownership";
 import type { PublicMaterialPage } from "@/lib/materials";
 import { absoluteUrl } from "@/lib/site-url";
 import {
@@ -95,12 +101,6 @@ export type PublicMakerPage = Omit<PublicMakerDetail, "collectionItems"> & {
   /** Related public collection items. */
   collectionItems: PublicUserCollectionItem[];
 };
-
-/** Compact row-major slider magnet snapshot accepted by forms. */
-export const sliderMagnetConfigurationSchema = z.object({
-  sideA: z.array(z.enum(sliderMagnetGrades).nullable()),
-  sideB: z.array(z.enum(sliderMagnetGrades).nullable()).nullable(),
-});
 
 /**
  * Reports whether the current actor may manage products or collections.
@@ -163,89 +163,6 @@ const catalogProductTypeSchema = z.enum([
 const productTypeSchema = catalogProductTypeSchema;
 /** Product types currently accepted by catalog authoring and collection forms. */
 export type EditableCatalogProductType = z.infer<typeof productTypeSchema>;
-/** Pen product types supported by owned-item configuration. */
-const penCollectionProductTypeSchema = z.enum([
-  "fountain-pen",
-  "nib",
-  "pen",
-  "pen-actuator",
-  "pen-clip",
-  "pen-mechanism",
-  "pen-tip",
-  "pen-top-cap",
-]);
-/** Product types supported by the standalone collection-item editor. */
-const collectionProductTypeSchema = z.enum([
-  "fountain-pen",
-  "nib",
-  "pen",
-  "pen-actuator",
-  "pen-clip",
-  "pen-mechanism",
-  "pen-tip",
-  "pen-top-cap",
-  "slider",
-  "slider-insert",
-  "slider-plate",
-  "spinner",
-  "spinner-button",
-]);
-/** Product types supported by collection-item creation and editing. */
-export type CollectionProductType = z.infer<typeof collectionProductTypeSchema>;
-/**
- * Schema for positive integer identifiers.
- */
-const idSchema = z
-  .number(requiredMessage)
-  .int(requiredMessage)
-  .positive(requiredMessage);
-
-/** Strict calendar date accepted by ownership lifecycle forms. */
-const effectiveDateSchema = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "web.collections.lifecycle.error.date")
-  .refine((value) => {
-    const parsed = new Date(`${value}T00:00:00.000Z`);
-    return (
-      !Number.isNaN(parsed.valueOf()) &&
-      parsed.toISOString().slice(0, 10) === value
-    );
-  }, "web.collections.lifecycle.error.date");
-
-/** Initial acquisition fields for a newly created physical item. */
-const ownershipStartSchema = z.object({
-  effectiveStartDate: effectiveDateSchema.nullable(),
-  entryReason: z.enum(collectionOwnershipEntryReasons),
-});
-
-/** Lifecycle correction, departure, or reacquisition fields. */
-const ownershipWriteSchema = ownershipStartSchema
-  .extend({
-    effectiveEndDate: effectiveDateSchema.nullable(),
-    exitReason: z.enum(collectionOwnershipExitReasons).nullable(),
-    periodId: idSchema.nullable(),
-  })
-  .superRefine((input, context) => {
-    if ((input.effectiveEndDate === null) !== (input.exitReason === null)) {
-      context.addIssue({
-        code: "custom",
-        message: "web.collections.lifecycle.error.departure",
-        path: ["effectiveEndDate"],
-      });
-    }
-    if (
-      input.effectiveStartDate !== null &&
-      input.effectiveEndDate !== null &&
-      input.effectiveEndDate < input.effectiveStartDate
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "web.collections.lifecycle.error.order",
-        path: ["effectiveEndDate"],
-      });
-    }
-  });
-
 /** Validated reusable slider magnet preset write. */
 const sliderMagnetPresetSchema = z
   .object({
@@ -293,10 +210,6 @@ const slugNameSchema = z
   .trim()
   .min(1, requiredMessage)
   .refine((value) => slugify(value).length > 0, requiredMessage);
-/**
- * Schema for a non-empty trimmed display name.
- */
-const displayNameSchema = z.string().trim().min(1, requiredMessage);
 /** Schema for a maker-scoped alias of a registered product type. */
 const terminologyAliasSchema = z.object({
   canonicalKey: catalogProductTypeSchema,
@@ -305,21 +218,6 @@ const terminologyAliasSchema = z.object({
   label: z.string().trim().min(1, requiredMessage).max(80),
   makerId: idSchema,
 });
-/**
- * Schema that preserves nonblank descriptions, limits them to 5,000 characters, and maps whitespace-only values to `null`.
- */
-const optionalDescriptionSchema = z
-  .string()
-  .max(5000, "web.catalog.error.descriptionLength")
-  .transform((value) => (value.trim() ? value : null));
-/**
- * Schema that trims bearing descriptions, limits them to 200 characters, and maps blanks to `null`.
- */
-const optionalBearingSchema = z
-  .string()
-  .trim()
-  .max(200, "web.catalog.error.bearingLength")
-  .transform((value) => value || null);
 /**
  * Schema that accepts blank or HTTP(S) URLs and normalizes blanks to `null`.
  */
@@ -360,79 +258,6 @@ function isWebUrl(value: string | null) {
     return false;
   }
 }
-
-/**
- * Schema that validates finish, color, and color-effect combinations.
- */
-export const finishOptionSchema = z
-  .object({
-    colorEffectId: idSchema.nullable(),
-    colorEffectSlug: z.enum(["solid", "fade"]).nullable(),
-    colorIds: z.array(idSchema),
-    finishIds: z.array(idSchema),
-    patternId: idSchema.nullable(),
-  })
-  .superRefine((option, context) => {
-    if (
-      option.finishIds.length === 0 &&
-      option.colorIds.length === 0 &&
-      option.patternId === null
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "web.catalog.error.form",
-        path: ["finishIds"],
-      });
-    }
-    if (new Set(option.finishIds).size !== option.finishIds.length) {
-      context.addIssue({
-        code: "custom",
-        message: "web.catalog.error.duplicateFinishOption",
-        path: ["finishIds"],
-      });
-    }
-    if (new Set(option.colorIds).size !== option.colorIds.length) {
-      context.addIssue({
-        code: "custom",
-        message: "web.catalog.error.duplicateFinishOption",
-        path: ["colorIds"],
-      });
-    }
-    if (
-      option.colorIds.length === 0 &&
-      (option.colorEffectId !== null || option.colorEffectSlug !== null)
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "web.catalog.error.colorEffectWithoutColors",
-        path: ["colorEffectId"],
-      });
-    }
-    if (
-      option.colorIds.length > 0 &&
-      (option.colorEffectId === null || option.colorEffectSlug === null)
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "web.catalog.error.colorEffectRequired",
-        path: ["colorEffectId"],
-      });
-    }
-    if (option.colorEffectSlug === "fade" && option.colorIds.length < 2) {
-      context.addIssue({
-        code: "custom",
-        message: "web.catalog.error.fadeColors",
-        path: ["colorIds"],
-      });
-    }
-    if (option.colorEffectSlug === "solid" && option.colorIds.length !== 1) {
-      context.addIssue({
-        code: "custom",
-        message: "web.catalog.error.form",
-        path: ["colorIds"],
-      });
-    }
-  });
 
 /**
  * Builds the order-independent identity of a material combination.
@@ -985,24 +810,6 @@ const colorSchema = z.object({
   name: slugNameSchema,
 });
 
-/**
- * Schema for collection names, privacy, summaries, descriptions, and audit reasons.
- */
-export const collectionWriteSchema = z.object({
-  description: optionalDescriptionSchema.nullable(),
-  isPrivate: z.boolean(),
-  name: z.string().trim().min(2, requiredMessage).max(80, requiredMessage),
-  reason: z.string().trim().max(1000).optional(),
-  summary: z
-    .string()
-    .trim()
-    .max(200, requiredMessage)
-    .nullable()
-    .optional()
-    .default(null)
-    .transform((value) => value || null),
-});
-
 /** Validates one administrative product approval decision. */
 export const productApprovalSchema = z.object({
   action: z.enum(["approve", "reject", "reverse"]),
@@ -1021,14 +828,6 @@ export const productDeletionSchema = z.object({
   productId: idSchema,
   reason: z.string().trim().max(1000, requiredMessage).optional(),
 });
-
-/** Validates confirmed collection deletion with an optional same-owner move destination. */
-export const collectionDeletionSchema = productDeletionSchema
-  .omit({ productId: true })
-  .extend({
-    collectionId: idSchema,
-    destinationCollectionId: idSchema.nullable(),
-  });
 
 /** Structured Pens catalog mutation accepted from admin editors. */
 export const pensAdminWriteSchema = z.discriminatedUnion("kind", [
@@ -1072,13 +871,6 @@ export const pensAdminWriteSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
-/** Validates explicit acknowledgement of permanent collection-item deletion. */
-export const collectionItemDeletionSchema = productDeletionSchema
-  .omit({ productId: true })
-  .extend({
-    collectionItemId: idSchema,
-  });
-
 /**
  * Success or validation-aware failure returned by catalog lookup mutations.
  *
@@ -1109,287 +901,6 @@ type CatalogLookupMutationResult<
        */
       ok: false;
     };
-
-/**
- * Schema for adding a configured product and optional button to a collection.
- */
-/** Exact non-negative money validated before reaching the metadata service. */
-const collectionMoneySchema = z.object({
-  amountMinor: z
-    .number("web.collectionItemMetadata.moneyAmountError")
-    .int("web.collectionItemMetadata.moneyAmountError")
-    .nonnegative("web.collectionItemMetadata.moneyAmountError")
-    .max(
-      Number.MAX_SAFE_INTEGER,
-      "web.collectionItemMetadata.moneyAmountError",
-    ),
-  currencyCode: z.enum(
-    ["CAD", "USD", "EUR", "GBP", "AUD", "JPY", "CHF", "NZD"],
-    "web.collectionItemMetadata.moneyCurrencyError",
-  ),
-});
-
-/** Trimmed, bounded Markdown note drafts with independent visibility and ordering. */
-const collectionItemNoteSchema = z.object({
-  id: z
-    .string("web.collectionItemMetadata.saveError")
-    .trim()
-    .min(1, "web.collectionItemMetadata.saveError")
-    .max(100, "web.collectionItemMetadata.saveError")
-    .optional(),
-  name: z
-    .string("web.collectionItemMetadata.noteNameError")
-    .trim()
-    .refine(
-      (value) => [...value].length >= 1 && [...value].length <= 100,
-      "web.collectionItemMetadata.noteNameError",
-    ),
-  content: z
-    .string("web.collectionItemMetadata.noteContentError")
-    .trim()
-    .refine(
-      (value) => [...value].length >= 5 && [...value].length <= 2000,
-      "web.collectionItemMetadata.noteContentError",
-    ),
-  isPublic: z.boolean("web.collectionItemMetadata.saveError").default(false),
-  position: z
-    .number("web.collectionItemMetadata.notePositionError")
-    .int("web.collectionItemMetadata.notePositionError")
-    .nonnegative("web.collectionItemMetadata.notePositionError"),
-});
-
-/** Owner-only structured metadata accepted at the item write boundary. */
-const collectionItemMetadataSchema = z.object({
-  notes: z.array(collectionItemNoteSchema).optional(),
-  pricePaid: collectionMoneySchema.extend({ isPublic: z.boolean() }).optional(),
-  priceSold: collectionMoneySchema.optional(),
-  statuses: z.object({
-    public: z.array(
-      z.enum(
-        ["grail", "favorite", "want_to_sell", "want_to_trade", "sold"],
-        "web.collectionItemMetadata.statusError",
-      ),
-    ),
-    private: z.array(
-      z.enum(
-        ["grail", "favorite", "want_to_sell", "want_to_trade", "sold"],
-        "web.collectionItemMetadata.statusError",
-      ),
-    ),
-  }),
-  saleDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "web.collectionItemMetadata.saleDateError")
-    .optional(),
-});
-
-/** One explicit owned actuator/mechanism pairing authored in an item draft. */
-const installedPenActuationSchema = z.object({
-  actuatorCollectionItemId: idSchema,
-  mechanismCollectionItemId: idSchema,
-  customizationConfirmed: z.boolean().optional(),
-});
-
-/** Validated create-item fields, including optional owner metadata. */
-const collectionAddSchema = z
-  .object({
-    fountainPen: fountainPenItemSchema.optional(),
-    nib: nibItemSchema.optional(),
-    materialAssignmentIds: z.array(idSchema).min(1).max(200).optional(),
-    bearing: optionalBearingSchema,
-    buttonCustomFinish: finishOptionSchema.nullable(),
-    buttonFinishOptionId: idSchema.nullable(),
-    buttonMaterialAssignmentId: idSchema.nullable(),
-    buttonProductId: idSchema.nullable(),
-    collectionId: idSchema.nullable().optional().default(null),
-    confirmed: z.boolean(),
-    customFinish: finishOptionSchema.nullable(),
-    isPrivate: z.boolean().optional(),
-    displayName: displayNameSchema,
-    description: optionalDescriptionSchema,
-    finishOptionId: idSchema.nullable(),
-    materialAssignmentId: idSchema.nullable(),
-    newCollection: collectionWriteSchema.nullable().optional().default(null),
-    metadata: collectionItemMetadataSchema.optional(),
-    ownership: ownershipStartSchema.default({
-      effectiveStartDate: null,
-      entryReason: "unknown",
-    }),
-    productId: idSchema,
-    productTypeSlug: collectionProductTypeSchema,
-    installedPenPartCollectionItemIds: z.array(idSchema).default([]),
-    customizationConfirmedPartCollectionItemIds: z.array(idSchema).default([]),
-    installedPenActuations: z.array(installedPenActuationSchema).optional(),
-    installedRefillOfferingId: idSchema.nullable().default(null),
-    installedRefillProductId: idSchema.nullable().default(null),
-    serialNumber: z
-      .string()
-      .trim()
-      .min(1, requiredMessage)
-      .max(200)
-      .nullable()
-      .default(null),
-  })
-  .superRefine((input, context) => {
-    if (
-      input.fountainPen !== undefined &&
-      input.productTypeSlug !== "fountain-pen"
-    )
-      context.addIssue({
-        code: "custom",
-        path: ["fountainPen"],
-        message: "web.catalog.error.form",
-      });
-    if (input.nib !== undefined && input.productTypeSlug !== "nib")
-      context.addIssue({
-        code: "custom",
-        path: ["nib"],
-        message: "web.catalog.error.form",
-      });
-    if (
-      input.materialAssignmentIds !== undefined &&
-      input.productTypeSlug !== "fountain-pen"
-    )
-      context.addIssue({
-        code: "custom",
-        path: ["materialAssignmentIds"],
-        message: "web.catalog.error.form",
-      });
-    const finishCount = [input.finishOptionId, input.customFinish].filter(
-      (value) => value !== null,
-    ).length;
-    if (finishCount > 1) {
-      context.addIssue({
-        code: "custom",
-        message: "web.catalog.error.productFinishRequired",
-        path: ["finishOptionId"],
-      });
-    }
-    const buttonFinishCount = [
-      input.buttonFinishOptionId,
-      input.buttonCustomFinish,
-    ].filter((value) => value !== null).length;
-    if (
-      buttonFinishCount > 1 ||
-      (input.productTypeSlug !== "spinner" &&
-        (input.buttonProductId !== null ||
-          input.buttonMaterialAssignmentId !== null ||
-          buttonFinishCount > 0)) ||
-      (input.buttonProductId === null &&
-        (input.buttonMaterialAssignmentId !== null || buttonFinishCount > 0)) ||
-      (input.buttonProductId !== null &&
-        input.buttonMaterialAssignmentId === null)
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: requiredMessage,
-        path: ["buttonProductId"],
-      });
-    }
-    if (input.productTypeSlug !== "spinner" && input.bearing !== null) {
-      context.addIssue({
-        code: "custom",
-        message: "web.catalog.error.form",
-        path: ["bearing"],
-      });
-    }
-    if (
-      !input.productTypeSlug.startsWith("pen") &&
-      input.materialAssignmentId === null &&
-      !(
-        input.productTypeSlug === "fountain-pen" &&
-        input.materialAssignmentIds?.length
-      )
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: requiredMessage,
-        path: ["materialAssignmentId"],
-      });
-    }
-    if (
-      input.productTypeSlug !== "pen" &&
-      (input.installedRefillProductId !== null ||
-        input.installedRefillOfferingId !== null)
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "web.catalog.error.form",
-        path: ["installedRefillProductId"],
-      });
-    }
-  });
-
-/**
- * Schema for editing a collection item and its optional installed components.
- */
-export const collectionEditSchema = z
-  .object({
-    fountainPen: fountainPenItemSchema.optional(),
-    nib: nibItemSchema.optional(),
-    materialAssignmentIds: z.array(idSchema).min(1).max(200).optional(),
-    bearing: optionalBearingSchema,
-    collectionId: idSchema.optional(),
-    collectionItemId: idSchema,
-    installedPenPartCollectionItemIds: z.array(idSchema).optional(),
-    customizationConfirmedPartCollectionItemIds: z.array(idSchema).optional(),
-    installedPenActuations: z.array(installedPenActuationSchema).optional(),
-    customFinish: finishOptionSchema.nullable().optional(),
-    isPrivate: z.boolean().optional(),
-    displayName: displayNameSchema,
-    description: optionalDescriptionSchema,
-    finishOptionId: idSchema.nullable().optional(),
-    installedButton: z
-      .object({
-        collectionItemId: idSchema,
-        customFinish: finishOptionSchema.nullable().optional(),
-        finishOptionId: idSchema.nullable().optional(),
-        materialAssignmentId: idSchema.nullable().optional(),
-      })
-      .nullable()
-      .optional(),
-    installedInsert: z
-      .object({ collectionItemId: idSchema })
-      .nullable()
-      .optional(),
-    installedPlate: z
-      .object({ collectionItemId: idSchema })
-      .nullable()
-      .optional(),
-    installedRefillOfferingId: idSchema.nullable().optional(),
-    installedRefillProductId: idSchema.nullable().optional(),
-    magnetConfiguration: sliderMagnetConfigurationSchema.nullable().optional(),
-    materialAssignmentId: idSchema.nullable().optional(),
-    metadata: collectionItemMetadataSchema.optional(),
-    ownership: ownershipWriteSchema.optional(),
-    reason: z.string().trim().max(1000).optional(),
-    serialNumber: z
-      .string()
-      .trim()
-      .min(1, requiredMessage)
-      .max(200)
-      .nullable()
-      .optional(),
-  })
-  .superRefine((input, context) => {
-    if (input.finishOptionId != null && input.customFinish != null) {
-      context.addIssue({
-        code: "custom",
-        message: "web.catalog.error.productFinishRequired",
-        path: ["finishOptionId"],
-      });
-    }
-    if (
-      input.installedButton?.finishOptionId != null &&
-      input.installedButton.customFinish != null
-    ) {
-      context.addIssue({
-        code: "custom",
-        message: "web.catalog.error.productFinishRequired",
-        path: ["installedButton", "finishOptionId"],
-      });
-    }
-  });
 
 /**
  * Unparsed input accepted by the product form schema.
@@ -2593,143 +2104,20 @@ export const addCollectionProduct = createServerFn({ method: "POST" })
 
     const { s } = await import("@/lib/services");
     try {
-      const productIds = [
-        parsed.data.productId,
-        ...(parsed.data.buttonProductId ? [parsed.data.buttonProductId] : []),
-      ];
-      const duplicateCounts = await s.db.collections.countOwnedProducts({
-        actorClerkId: actor.clerkId,
-        productIds,
+      const result = await s.db.collections.addProduct({
+        ...parsed.data,
+        actor,
       });
-      if (!parsed.data.confirmed && Object.keys(duplicateCounts).length) {
+      if (result.status === "duplicate") {
         return {
-          duplicateCounts,
+          duplicateCounts: result.duplicateCounts,
           ok: false as const,
           requiresConfirmation: true,
         };
       }
-
-      let collectionItemId: number;
-      const penProductType = penCollectionProductTypeSchema.safeParse(
-        parsed.data.productTypeSlug,
-      );
-      const materialAssignmentId = parsed.data.materialAssignmentId;
-      if (penProductType.success) {
-        collectionItemId = await s.db.collections.addPenProduct({
-          actor,
-          fountainPen: parsed.data.fountainPen,
-          nib: parsed.data.nib,
-          materialAssignmentIds: parsed.data.materialAssignmentIds,
-          ...(parsed.data.isPrivate !== undefined
-            ? { isPrivate: parsed.data.isPrivate }
-            : {}),
-          collectionId: parsed.data.collectionId,
-          installedPenPartCollectionItemIds:
-            parsed.data.installedPenPartCollectionItemIds,
-          customizationConfirmedPartCollectionItemIds:
-            parsed.data.customizationConfirmedPartCollectionItemIds,
-          installedPenActuations: parsed.data.installedPenActuations,
-          customFinish: parsed.data.customFinish
-            ? toFinishWriteOption(parsed.data.customFinish)
-            : null,
-          description: parsed.data.description,
-          displayName: parsed.data.displayName,
-          finishOptionId: parsed.data.finishOptionId,
-          installedRefillOfferingId: parsed.data.installedRefillOfferingId,
-          installedRefillProductId: parsed.data.installedRefillProductId,
-          materialAssignmentId,
-          newCollection: parsed.data.newCollection,
-          ownership: parsed.data.ownership,
-          metadata: parsed.data.metadata,
-          productId: parsed.data.productId,
-          productTypeSlug: penProductType.data,
-          serialNumber: parsed.data.serialNumber,
-        });
-      } else {
-        if (materialAssignmentId === null) {
-          throw new Error("Collection product material is required.");
-        }
-        if (parsed.data.productTypeSlug === "spinner") {
-          collectionItemId = (
-            await s.db.collections.addSpinner({
-              actor,
-              ...(parsed.data.isPrivate !== undefined
-                ? { isPrivate: parsed.data.isPrivate }
-                : {}),
-              bearing: parsed.data.bearing,
-              buttonCustomFinish: parsed.data.buttonCustomFinish
-                ? toFinishWriteOption(parsed.data.buttonCustomFinish)
-                : null,
-              buttonFinishOptionId: parsed.data.buttonFinishOptionId,
-              buttonMaterialAssignmentId:
-                parsed.data.buttonMaterialAssignmentId,
-              buttonProductId: parsed.data.buttonProductId,
-              spinnerFinishOptionId: parsed.data.finishOptionId,
-              spinnerCustomFinish: parsed.data.customFinish
-                ? toFinishWriteOption(parsed.data.customFinish)
-                : null,
-              spinnerMaterialAssignmentId: materialAssignmentId,
-              spinnerProductId: parsed.data.productId,
-              collectionId: parsed.data.collectionId,
-              displayName: parsed.data.displayName,
-              description: parsed.data.description,
-              newCollection: parsed.data.newCollection,
-              ownership: parsed.data.ownership,
-              metadata: parsed.data.metadata,
-              serialNumber: parsed.data.serialNumber,
-            })
-          ).spinnerItemId;
-        } else if (parsed.data.productTypeSlug === "spinner-button") {
-          collectionItemId = await s.db.collections.addSpinnerButton({
-            actor,
-            ...(parsed.data.isPrivate !== undefined
-              ? { isPrivate: parsed.data.isPrivate }
-              : {}),
-            customFinish: parsed.data.customFinish
-              ? toFinishWriteOption(parsed.data.customFinish)
-              : null,
-            finishOptionId: parsed.data.finishOptionId,
-            materialAssignmentId,
-            collectionId: parsed.data.collectionId,
-            displayName: parsed.data.displayName,
-            description: parsed.data.description,
-            newCollection: parsed.data.newCollection,
-            ownership: parsed.data.ownership,
-            metadata: parsed.data.metadata,
-            productId: parsed.data.productId,
-            serialNumber: parsed.data.serialNumber,
-          });
-        } else {
-          const productTypeSlug = z
-            .enum(["slider", "slider-insert", "slider-plate"])
-            .parse(parsed.data.productTypeSlug);
-          collectionItemId = await s.db.collections.addSliderProduct({
-            actor,
-            ...(parsed.data.isPrivate !== undefined
-              ? { isPrivate: parsed.data.isPrivate }
-              : {}),
-            collectionId: parsed.data.collectionId,
-            customFinish: parsed.data.customFinish
-              ? toFinishWriteOption(parsed.data.customFinish)
-              : null,
-            description: parsed.data.description,
-            displayName: parsed.data.displayName,
-            finishOptionId: parsed.data.finishOptionId,
-            materialAssignmentId,
-            newCollection: parsed.data.newCollection,
-            ownership: parsed.data.ownership,
-            metadata: parsed.data.metadata,
-            productId: parsed.data.productId,
-            productTypeSlug,
-            serialNumber: parsed.data.serialNumber,
-          });
-        }
-      }
-      const item = await s.db.collections.getOwnedItem(actor, collectionItemId);
-      if (!item) throw new Error("Failed to load collection item.");
       return {
-        collectionId: item.collectionId,
-        collectionItemId,
+        collectionId: result.collectionId,
+        collectionItemId: result.collectionItemId,
         ok: true as const,
       };
     } catch (error) {
@@ -3096,15 +2484,7 @@ export const getPublicCollection = createServerFn({ method: "GET" })
  * @rejects If input validation, authentication, service loading, service authorization, auditing, operation logging, or persistence fails.
  */
 export const selectCollectionCover = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z
-      .object({
-        collectionId: idSchema,
-        imageId: idSchema.nullable(),
-        reason: z.string().trim().max(1000).optional(),
-      })
-      .parse(input),
-  )
+  .validator((input: unknown) => collectionCoverSchema.parse(input))
   .handler(async ({ data }) => {
     const actor = await requireActor();
     const { s } = await import("@/lib/services");
@@ -3118,11 +2498,7 @@ export const selectCollectionCover = createServerFn({ method: "POST" })
  * @rejects If authentication or service loading fails.
  */
 export const saveCollection = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    collectionWriteSchema
-      .and(z.object({ collectionId: idSchema.nullable() }))
-      .safeParse(input),
-  )
+  .validator((input: unknown) => collectionSaveSchema.safeParse(input))
   .handler(async ({ data: parsed }) => {
     if (!parsed.success) return validationFailure(parsed.error);
     const actor = await requireActor();
@@ -3245,28 +2621,6 @@ export const getCollectionEditData = createServerFn({ method: "GET" })
   });
 
 /**
- * Maps a parsed collection edit to the service input. An omitted finish stays
- * omitted, so the service keeps the saved one; `null` still clears it.
- *
- * @param data - Parsed collection edit.
- * @returns Service input without the actor.
- */
-export function toCollectionItemUpdate(
-  data: z.infer<typeof collectionEditSchema>,
-): Omit<Parameters<CollectionsService["updateItem"]>[0], "actor"> {
-  return {
-    ...data,
-    customFinish: data.customFinish && toFinishWriteOption(data.customFinish),
-    installedButton: data.installedButton && {
-      ...data.installedButton,
-      customFinish:
-        data.installedButton.customFinish &&
-        toFinishWriteOption(data.installedButton.customFinish),
-    },
-  };
-}
-
-/**
  * Validates and updates a collection item.
  *
  * @returns A success marker or a validation-aware mutation failure.
@@ -3297,15 +2651,7 @@ export const updateCollectionItem = createServerFn({ method: "POST" })
  * @rejects If input validation, authentication, service loading, service authorization, auditing, operation logging, or persistence fails.
  */
 export const softDeleteCatalogImage = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z
-      .object({
-        imageId: idSchema,
-        reason: z.string().trim().max(1000).optional(),
-        targetType: z.enum(["maker", "material", "product", "collection_item"]),
-      })
-      .parse(input),
-  )
+  .validator((input: unknown) => catalogImageDeletionSchema.parse(input))
   .handler(async ({ data }) => {
     const actor = await requireActor();
     const { s } = await import("@/lib/services");
@@ -3492,23 +2838,6 @@ export const setCollectionItemVisibility = createServerFn({ method: "POST" })
       return sliderAssemblyMutationFailure(error) ?? mutationFailure(error);
     }
   });
-
-/**
- * Removes validation-only color-effect metadata from a finish option.
- *
- * @param option - Validated finish option to convert.
- * @returns The database write shape for the finish option.
- */
-function toFinishWriteOption(
-  option: z.infer<typeof finishOptionSchema>,
-): ProductWriteInput["finishOptions"][number] {
-  return {
-    colorEffectId: option.colorEffectId,
-    colorIds: option.colorIds,
-    finishIds: option.finishIds,
-    patternId: option.patternId,
-  };
-}
 
 /**
  * Loads catalog makers.

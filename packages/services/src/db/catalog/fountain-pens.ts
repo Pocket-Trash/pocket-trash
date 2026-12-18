@@ -13,6 +13,7 @@ import {
   nibItemSchema,
   nibSchema,
 } from "../../fountain-pens.js";
+import { CollectionRuleError } from "./collection-rule-error.js";
 import type {
   CatalogProduct,
   ProductWriteInput,
@@ -636,7 +637,8 @@ export async function writeNibItem(
     .select()
     .from(schema.productDetailNib)
     .where(eq(schema.productDetailNib.id, productId));
-  if (!model) throw new Error("Nib model does not exist.");
+  if (!model)
+    throw new CollectionRuleError("not_found", "Nib model does not exist.");
   const [previous] = await tx
     .select()
     .from(schema.collectionDetailNib)
@@ -651,7 +653,8 @@ export async function writeNibItem(
           eq(schema.nibWidthOffering.widthId, value.widthId),
         ),
       );
-    if (!width) throw new Error("web.nib.validation.width");
+    if (!width)
+      throw new CollectionRuleError("invalid", "web.nib.validation.width");
   }
   if (value.platingStyle !== previous?.platingStyle) {
     const [style] = await tx
@@ -663,7 +666,8 @@ export async function writeNibItem(
           eq(schema.nibPlatingStyleOffering.style, value.platingStyle),
         ),
       );
-    if (!style) throw new Error("web.nib.validation.offering");
+    if (!style)
+      throw new CollectionRuleError("invalid", "web.nib.validation.offering");
   }
   for (const field of [
     "coatingMetalId",
@@ -681,7 +685,8 @@ export async function writeNibItem(
           eq(schema.nibPlatingMetalOffering.metalId, metalId),
         ),
       );
-    if (!offered) throw new Error("web.nib.validation.offering");
+    if (!offered)
+      throw new CollectionRuleError("invalid", "web.nib.validation.offering");
   }
   const facts = {
     ...value,
@@ -729,7 +734,11 @@ export async function writeFountainPenItem(
     .select()
     .from(schema.productDetailFountainPen)
     .where(eq(schema.productDetailFountainPen.id, productId));
-  if (!model) throw new Error("Fountain-pen model does not exist.");
+  if (!model)
+    throw new CollectionRuleError(
+      "not_found",
+      "Fountain-pen model does not exist.",
+    );
   const [section] =
     value.sectionOptionId === null
       ? []
@@ -743,7 +752,7 @@ export async function writeFountainPenItem(
             ),
           );
   if (value.sectionOptionId !== null && !section)
-    throw new Error("web.fountainPen.sectionRequired");
+    throw new CollectionRuleError("invalid", "web.fountainPen.sectionRequired");
   const [availableSection] = section
     ? []
     : await tx
@@ -762,17 +771,26 @@ export async function writeFountainPenItem(
         ),
       );
     if (!finial)
-      throw new Error("Finial option does not belong to this fountain pen.");
+      throw new CollectionRuleError(
+        "invalid",
+        "Finial option does not belong to this fountain pen.",
+      );
   }
   const nibState = value.nib;
   if (nibState.mode === "default") {
     if (!section && availableSection)
-      throw new Error("web.fountainPen.sectionRequired");
+      throw new CollectionRuleError(
+        "invalid",
+        "web.fountainPen.sectionRequired",
+      );
     const defaultNib = section
       ? section.defaultNibProductId
       : model.defaultNibProductId;
     if (defaultNib === null)
-      throw new Error("web.fountainPen.sectionWithoutNib");
+      throw new CollectionRuleError(
+        "invalid",
+        "web.fountainPen.sectionWithoutNib",
+      );
     if (nibState.defaultNibWidthId !== null) {
       const [width] = await tx
         .select()
@@ -783,7 +801,8 @@ export async function writeFountainPenItem(
             eq(schema.nibWidthOffering.widthId, nibState.defaultNibWidthId),
           ),
         );
-      if (!width) throw new Error("web.nib.validation.width");
+      if (!width)
+        throw new CollectionRuleError("invalid", "web.nib.validation.width");
     }
   }
   let customizedNib = false;
@@ -816,7 +835,10 @@ export async function writeFountainPenItem(
       nib.soldAt !== null ||
       nib.approval === "rejected"
     )
-      throw new Error("web.fountainPen.unavailableNib");
+      throw new CollectionRuleError(
+        "invalid",
+        "web.fountainPen.unavailableNib",
+      );
     const [installed] = await tx
       .select({ id: schema.collectionDetailFountainPen.id })
       .from(schema.collectionDetailFountainPen)
@@ -827,7 +849,10 @@ export async function writeFountainPenItem(
         ),
       );
     if (installed && installed.id !== itemId)
-      throw new Error("web.fountainPen.alreadyInstalled");
+      throw new CollectionRuleError(
+        "conflict",
+        "web.fountainPen.alreadyInstalled",
+      );
     const explicit = section
       ? await tx
           .select()
@@ -873,7 +898,10 @@ export async function writeFountainPenItem(
           nib.productId);
     customizedNib = !compatible || model.ownerReplaceableNib === false;
     if (customizedNib && !nibState.customizationConfirmed)
-      throw new Error("web.fountainPen.incompatibleNib");
+      throw new CollectionRuleError(
+        "invalid",
+        "web.fountainPen.incompatibleNib",
+      );
     if (nib.collectionId !== collectionId) {
       await tx
         .update(schema.collectionItem)
