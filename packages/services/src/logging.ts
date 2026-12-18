@@ -6,7 +6,6 @@ import type { Logger } from "@package/logger";
  *
  * @param value - Sensitive identifier to hash.
  * @returns SHA-256 digest prefixed with its algorithm name.
- * @internal
  */
 export function hashLogIdentifier(value: string): string {
   return `sha256:${createHash("sha256").update(value).digest("hex")}`;

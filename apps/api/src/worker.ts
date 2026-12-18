@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { createClerkClient, verifyToken } from "@clerk/backend";
 import {
   TokenVerificationError,
@@ -6,7 +5,10 @@ import {
 } from "@clerk/backend/errors";
 import { decodeJwt } from "@clerk/backend/jwt";
 import { isLogLevel, type Logger, loggerMessages } from "@package/logger";
-import { AccountErasureInProgressError } from "@package/services";
+import {
+  AccountErasureInProgressError,
+  hashLogIdentifier,
+} from "@package/services";
 import { type Actor, normalizeActor } from "@package/services/authorization";
 import { type ApiBindings, createApp, type UserLimit } from "./app.js";
 import { drainAuditQueue } from "./audit.js";
@@ -504,7 +506,7 @@ export async function isWithinUserLimit(
   logger: Logger,
 ): Promise<boolean> {
   const attributes = {
-    clerkIdHash: `sha256:${createHash("sha256").update(clerkId).digest("hex")}`,
+    clerkIdHash: hashLogIdentifier(clerkId),
     limiter: limit.limiter,
     route: limit.route,
   };

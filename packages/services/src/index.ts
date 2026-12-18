@@ -206,6 +206,7 @@ export {
   spinnerTrendMetricIds,
   UserBanStateError,
 } from "./db/index.js";
+export { hashLogIdentifier } from "./logging.js";
 export type {
   DimensionMeasurement,
   DimensionUnit,

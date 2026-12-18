@@ -20,6 +20,7 @@ import {
 } from "@package/services";
 import { Scalar } from "@scalar/hono-api-reference";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
+import { routePath } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { clerkWebhookPath } from "./clerk-webhooks.js";
 import { linearWebhookPath, linearWebhookSchema } from "./linear-webhooks.js";
@@ -1216,7 +1217,7 @@ async function authenticateUpload(
   const actor = await runtime.authenticate(
     context.req.raw,
     counted
-      ? { limiter: "USER_WRITE_LIMITER", route: context.req.routePath }
+      ? { limiter: "USER_WRITE_LIMITER", route: routePath(context) }
       : undefined,
   );
   if (actor === "rate_limited") {
