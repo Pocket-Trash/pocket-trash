@@ -538,6 +538,7 @@ describe("collection catalog writes", () => {
     const { db, service, writes } = setup(
       [[{ id: 2000 }], [{ id: 3000 }], [{ id: 2001 }], [{ id: 3001 }]],
       [
+        [{ id: 1100 }, { id: 1200 }],
         [{ id: 900 }],
         [{ materialId: 1201, materialSpecificId: null }],
         [{ colorEffectId: null, patternId: 1203 }],
@@ -634,6 +635,7 @@ describe("collection catalog writes", () => {
     const { service, writes } = setup(
       [[{ id: 2001 }], [{ id: 3001 }]],
       [
+        [{ id: 1100 }],
         [{ id: 900 }],
         [{ materialId: 1101, materialSpecificId: null }],
         [{ colorEffectId: null, patternId: 1103 }],
@@ -716,7 +718,11 @@ describe("collection catalog writes", () => {
   it("stores a collection item without an appearance snapshot", async () => {
     const { service, writes } = setup(
       [[{ id: 2001 }]],
-      [[{ id: 900 }], [{ materialId: 1101, materialSpecificId: null }]],
+      [
+        [{ id: 1100 }],
+        [{ id: 900 }],
+        [{ materialId: 1101, materialSpecificId: null }],
+      ],
     );
 
     await expect(
@@ -744,6 +750,7 @@ describe("collection catalog writes", () => {
     const { service, writes } = setup(
       [[{ id: 2000 }], [{ id: 3000 }]],
       [
+        [{ id: 1200 }],
         [{ id: 900 }],
         [{ materialId: 1201, materialSpecificId: null }],
         [{ id: 10, slug: "fade" }],
@@ -985,7 +992,7 @@ describe("collection catalog writes", () => {
   });
 
   it("rejects a material not offered by the selected product", async () => {
-    const { service, writes } = setup([], [[{ id: 900 }], []]);
+    const { service, writes } = setup([], [[{ id: 1100 }], [{ id: 900 }], []]);
 
     await expect(
       service.addSpinner({
@@ -1008,7 +1015,12 @@ describe("collection catalog writes", () => {
   it("rejects a finish option from another product", async () => {
     const { service } = setup(
       [[{ id: 2001 }]],
-      [[{ id: 900 }], [{ materialId: 1101, materialSpecificId: null }], []],
+      [
+        [{ id: 1100 }],
+        [{ id: 900 }],
+        [{ materialId: 1101, materialSpecificId: null }],
+        [],
+      ],
     );
 
     await expect(

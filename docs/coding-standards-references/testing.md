@@ -62,7 +62,7 @@ They complement the final `pnpm validate:pr` workflow.
 | `pnpm test:workflows` | Developer commands, change classification, PR validation, release automation, and deployment workflow regressions. |
 | `pnpm test:jsdoc` | Regression tests for the JSDoc checker; use when changing that checker. |
 | `pnpm lint:jsdoc` | Enforces JSDoc coverage across tracked source. Included in `pnpm lint`. |
-| `pnpm lint:openapi` | Compares API route registrations with the generated OpenAPI document. Included in `pnpm lint`; requires no credentials, database, or deployment. |
+| `pnpm lint:openapi` | Compares API route registrations with the generated OpenAPI document, and checks that every web server function has an entry in `apps/api/src/web-coverage.ts`. Included in `pnpm lint`; requires no credentials, database, or deployment. |
 | `pnpm typecheck:railway` | Typechecks Railway tooling. Included in `pnpm typecheck`. |
 | `pnpm db:validate:chain` / `pnpm db:validate:personal` | Applies migrations to disposable PGlite / compares the selected local migration history without modifying it. Selected by `validate:pr` for database changes; the local check requires Infisical, Docker or Podman, and a migrated local database. |
 | `pnpm bunny:audit` | Read-only Bunny service, usage, and billing inventory for infrastructure investigations. Requires the Infisical `dev` credential at `/local/bunny`; writes `bunny-audit/`. Review endpoint errors in the report, and keep raw JSON out of commits because responses can contain secrets. |

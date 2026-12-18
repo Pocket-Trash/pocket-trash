@@ -143,7 +143,7 @@ No hosted Redis service or Infisical Redis secret is required. See
 | `pnpm icons:check` | Checks web imports and installed Kit exports against the reviewed icon inventory. |
 | `pnpm lint` | Runs repository ESLint and the complete JSDoc check. |
 | `pnpm lint:jsdoc` | Checks JSDoc on eligible tracked JavaScript and TypeScript declarations. |
-| `pnpm lint:openapi` | Checks every API endpoint against the live OpenAPI document. |
+| `pnpm lint:openapi` | Checks every API endpoint against the live OpenAPI document, and every web server function against the API coverage list. |
 | `pnpm typecheck` | Typechecks all apps and packages through Turborepo. |
 
 ## Tests
@@ -175,9 +175,9 @@ suite without the Infisical authentication check.
 | `pnpm db:validate:chain` | Applies the repository migration chain to disposable PGlite. |
 | `pnpm db:validate:personal` | Read-only comparison of the selected local migration history. |
 | `pnpm db:studio` | Opens Drizzle Studio for the selected local database. |
-| `pnpm deploy` | Deploys the production API Worker. |
-| `pnpm deploy:development` | Deploys the development API Worker. |
-| `pnpm deploy:preview` | Deploys the preview API Worker. |
+| `pnpm deploy` | Deploys the production realtime Worker, then the API Worker. |
+| `pnpm deploy:development` | Deploys the development realtime Worker, then the API Worker. |
+| `pnpm deploy:preview` | Deploys the preview realtime Worker, then the API Worker. |
 | `pnpm release` | Applies pending Changesets and runs the repository release workflow. |
 
 ## Scraper

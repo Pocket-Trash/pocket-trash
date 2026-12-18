@@ -189,8 +189,17 @@ const changeClassificationRules = [
     domains: ["web", "storybook", "preview", "safe_e2e", "validation"],
   },
   {
+    category: "api-web-coverage",
+    paths: [
+      "apps/api/src/web-coverage.ts",
+      "apps/api/src/web-coverage.test.ts",
+    ],
+    domains: ["validation"],
+  },
+  {
     category: "api",
-    prefixes: ["apps/api/"],
+    // The realtime Worker deploys with the API and only the API reaches it.
+    prefixes: ["apps/api/", "apps/realtime/"],
     domains: ["api", "preview", "safe_e2e", "validation"],
     mutationDomains: allMutationDomains,
   },

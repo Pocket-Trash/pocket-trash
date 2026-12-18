@@ -10,6 +10,10 @@ prod [color: green, label: "Production"] {
   prod_Web [label: "Web"] {
     prod_web [color: black, icon: vercel, label: "apps/web\nTanStack Start"]
   }
+  prod_API [label: "API"] {
+    prod_api [color: orange, icon: cloudflare, label: "apps/api\napi.pocket-trash.app"]
+    prod_realtime [color: orange, icon: cloudflare, label: "apps/realtime\nNotificationHub Durable Object"]
+  }
   prod_Ingestion [label: "Ingestion"] {
     prod_scraper [color: purple, icon: server, label: "apps/scraper\nRailway service"]
   }
@@ -37,6 +41,9 @@ prod [color: green, label: "Production"] {
   }
 }
 
+prod_github_actions > prod_realtime: deploy realtime before API
+prod_github_actions > prod_api: deploy API
+prod_api > prod_realtime: service binding
 prod_github_actions > prod_web: deploy web
 prod_github_actions > prod_scraper: deploy scraper
 prod_github_actions > prod_neon: run migrations
@@ -54,6 +61,10 @@ preview [color: yellow, label: "Preview"] {
   preview_Web [label: "Web"] {
     preview_web [color: black, icon: vercel, label: "Vercel preview"]
   }
+  preview_API [label: "API"] {
+    preview_api [color: orange, icon: cloudflare, label: "API version preview\npr-<number> alias"]
+    preview_realtime [color: orange, icon: cloudflare, label: "pocket-trash-realtime-preview\nhub object pr-<number>"]
+  }
   preview_Ingestion [label: "Ingestion"] {
     preview_scraper [color: purple, icon: server, label: "Railway preview scraper"]
   }
@@ -69,6 +80,7 @@ preview [color: yellow, label: "Preview"] {
   }
 }
 
+preview_api > preview_realtime: service binding
 preview_web > preview_neon: branch DATABASE_URL
 preview_web > preview_axiom: same-origin log ingestion
 preview_scraper > preview_neon: isolated data writes
@@ -77,6 +89,9 @@ preview_scraper > preview_queue: scraper queues
 dev [color: blue, label: "Local Development"] {
   dev_Web [label: "Web"] {
     dev_web [color: black, icon: vercel, label: "apps/web\nlocalhost:4005"]
+  }
+  dev_API [label: "API"] {
+    dev_api [color: orange, icon: cloudflare, label: "apps/api + apps/realtime\nwrangler dev localhost:4006"]
   }
   dev_Ingestion [label: "Ingestion"] {
     dev_scraper [color: purple, icon: server, label: "apps/scraper"]
@@ -98,6 +113,7 @@ dev_scraper > dev_queue: scraper queues
 shared_packages [label: "Shared packages and detected runtime links", color: "gray"] {
   app_api [icon: box, label: "@app/api\napps/api"]
   app_discord_bot [icon: box, label: "@app/discord-bot\napps/discord-bot"]
+  app_realtime [icon: box, label: "@app/realtime\napps/realtime"]
   app_scraper [icon: box, label: "@app/scraper\napps/scraper"]
   app_web [icon: box, label: "@app/web\napps/web"]
   package_database [icon: package, label: "@package/database\npackages/database"]
@@ -115,6 +131,7 @@ shared_packages [label: "Shared packages and detected runtime links", color: "gr
   service_axiom [color: blue, icon: activity, label: "Axiom"]
   service_clerk [color: purple, icon: lock, label: "Clerk"]
   service_discord [color: indigo, icon: message-circle, label: "Discord"]
+  service_cloudflare [color: orange, icon: cloudflare, label: "Cloudflare Workers"]
 }
 
 app_api > package_logger: workspace dependency

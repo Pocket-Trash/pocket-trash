@@ -257,6 +257,10 @@ test("classifies representative application paths", () => {
       "apps/api/src/index.ts",
       ["api", "preview", "safe_e2e", "mutation_e2e", "validation"],
     ],
+    [
+      "apps/realtime/src/worker.ts",
+      ["api", "preview", "safe_e2e", "mutation_e2e", "validation"],
+    ],
     ["apps/discord-bot/src/index.ts", ["discord_bot", "validation"]],
     ["apps/scraper/src/index.ts", ["scraper", "preview", "validation"]],
     [
@@ -1439,6 +1443,15 @@ test("local scraper tooling gets scraper checks without a mutation preview", () 
       expected(["scraper", "validation"]),
       file,
     );
+  }
+});
+
+test("the web coverage list needs only validation", () => {
+  for (const file of [
+    "apps/api/src/web-coverage.ts",
+    "apps/api/src/web-coverage.test.ts",
+  ]) {
+    assert.deepEqual(classifyChanges([file]), expected(["validation"]), file);
   }
 });
 

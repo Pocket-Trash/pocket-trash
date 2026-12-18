@@ -6,6 +6,7 @@ scope:
   apps:
     - "@app/api"
     - "@app/discord-bot"
+    - "@app/realtime"
     - "@app/scraper"
     - "@app/web"
   packages:
@@ -54,6 +55,10 @@ services:
     label: "Discord"
     icon: "message-circle"
     color: "indigo"
+  - id: "cloudflare"
+    label: "Cloudflare Workers"
+    icon: "cloudflare"
+    color: "orange"
 environments:
   - id: "prod"
     label: "Production"
@@ -63,6 +68,16 @@ environments:
         label: "apps/web\nTanStack Start"
         service: "vercel"
         group: "Web"
+      - id: "prod_api"
+        label: "apps/api\napi.pocket-trash.app"
+        service: "cloudflare"
+        group: "API"
+      - id: "prod_realtime"
+        label: "apps/realtime
+
+          NotificationHub Durable Object"
+        service: "cloudflare"
+        group: "API"
       - id: "prod_scraper"
         label: "apps/scraper\nRailway service"
         service: "railway"
@@ -100,6 +115,15 @@ environments:
         service: "github_actions"
         group: "Automation"
     edges:
+      - from: "prod_github_actions"
+        to: "prod_realtime"
+        label: "deploy realtime before API"
+      - from: "prod_github_actions"
+        to: "prod_api"
+        label: "deploy API"
+      - from: "prod_api"
+        to: "prod_realtime"
+        label: "service binding"
       - from: "prod_github_actions"
         to: "prod_web"
         label: "deploy web"
@@ -144,6 +168,18 @@ environments:
         label: "Vercel preview"
         service: "vercel"
         group: "Web"
+      - id: "preview_api"
+        label: "API version preview
+
+          pr-<number> alias"
+        service: "cloudflare"
+        group: "API"
+      - id: "preview_realtime"
+        label: "pocket-trash-realtime-preview
+
+          hub object pr-<number>"
+        service: "cloudflare"
+        group: "API"
       - id: "preview_scraper"
         label: "Railway preview scraper"
         service: "railway"
@@ -165,6 +201,9 @@ environments:
         service: "axiom"
         group: "Observability"
     edges:
+      - from: "preview_api"
+        to: "preview_realtime"
+        label: "service binding"
       - from: "preview_web"
         to: "preview_neon"
         label: "branch DATABASE_URL"
@@ -185,6 +224,12 @@ environments:
         label: "apps/web\nlocalhost:4005"
         service: "vercel"
         group: "Web"
+      - id: "dev_api"
+        label: "apps/api + apps/realtime
+
+          wrangler dev localhost:4006"
+        service: "cloudflare"
+        group: "API"
       - id: "dev_scraper"
         label: "apps/scraper"
         service: "railway"
