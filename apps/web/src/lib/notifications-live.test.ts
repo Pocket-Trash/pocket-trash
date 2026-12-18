@@ -163,6 +163,15 @@ describe("live notifications", () => {
     expect(FakeSocket.all[0]?.protocols[1]).toBe("bearer.token-2");
   });
 
+  it("catches up when the first connection fails and a retry opens", async () => {
+    const { onRefetch } = start();
+    await flush();
+    FakeSocket.all[0]?.onclose?.({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(750);
+    FakeSocket.all[1]?.onopen?.();
+    expect(onRefetch).toHaveBeenCalledOnce();
+  });
+
   it("stops after a sign-in failure", async () => {
     start();
     await flush();

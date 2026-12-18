@@ -29,7 +29,13 @@ export async function pushNotificationRefetch(
   audience: StaffNotificationAudience,
   { apiUrl, fetcher = fetch, logger, secret }: NotificationPushOptions,
 ): Promise<void> {
-  if (!secret) return;
+  if (!secret) {
+    // Without the secret, live updates are off; say so instead of failing quietly.
+    logger.warn(loggerMessages.web.notificationsPushSkipped, {
+      attributes: { audience: audience.type },
+    });
+    return;
+  }
   try {
     const response = await fetcher(
       `${apiUrl.replace(/\/+$/u, "")}/api/v0/notifications/push`,

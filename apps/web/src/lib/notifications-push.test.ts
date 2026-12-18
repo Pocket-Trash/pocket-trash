@@ -5,18 +5,23 @@ import { pushNotificationRefetch } from "./notifications-push";
 describe("notification push", () => {
   const secret = "s".repeat(32);
 
-  it("skips the push without a secret", async () => {
+  it("skips the push without a secret and says so", async () => {
     const fetcher = vi.fn();
+    const warn = vi.fn();
     await pushNotificationRefetch(
       { type: "everyone" },
       {
         apiUrl: "https://api.test",
         fetcher,
-        logger: { warn: vi.fn() },
+        logger: { warn },
         secret: undefined,
       },
     );
     expect(fetcher).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      loggerMessages.web.notificationsPushSkipped,
+      { attributes: { audience: "everyone" } },
+    );
   });
 
   it("sends the audience with the secret and a timeout", async () => {

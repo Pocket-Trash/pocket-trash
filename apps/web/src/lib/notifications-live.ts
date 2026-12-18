@@ -80,7 +80,8 @@ export function connectNotificationsLive({
   let stopWaiting: () => void = noop;
   let socket: WebSocket | null = null;
   let attempts = 0;
-  let connectedBefore = false;
+  // Set by every retry, so the next open catches up on signals the tab could not receive.
+  let missed = false;
   const timers = new Set<ReturnType<typeof setTimeout>>();
 
   /**
@@ -104,6 +105,7 @@ export function connectNotificationsLive({
   function reconnect() {
     const base = Math.min(maxReconnectMs, 1_000 * 2 ** attempts);
     attempts++;
+    missed = true;
     later(
       () => {
         stopWaiting = whenVisible(() => void open());
@@ -132,9 +134,9 @@ export function connectNotificationsLive({
     socket = current;
     current.onopen = () => {
       attempts = 0;
-      // Signals sent while this tab was disconnected are lost, so catch up once.
-      if (connectedBefore) onRefetch();
-      connectedBefore = true;
+      // Signals sent while this tab was not connected are lost, so catch up once.
+      if (missed) onRefetch();
+      missed = false;
     };
     current.onmessage = ({ data }) => {
       if (data === "refetch") onRefetch();
