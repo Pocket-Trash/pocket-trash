@@ -191,6 +191,12 @@ function setup(actor: UploadActor | "rate_limited" | null = staff) {
     services: {
       catalog: {
         getProduct: vi.fn(async () => product),
+        searchProducts: vi.fn(async () => ({
+          items: [product],
+          page: 2,
+          pageSize: 20,
+          total: 21,
+        })),
       } as unknown as UserServices["catalog"],
       collections,
     },
@@ -305,6 +311,37 @@ describe("user routes", () => {
     expect(JSON.parse(body).images).toHaveLength(1);
   });
 
+  it("searches products as a regular user without returning owners", async () => {
+    const { app, runtime } = setup();
+    const response = await app.request(
+      "/api/v0/products?query=%20orbit%20&page=2&typeSlug=spinner",
+    );
+    const body = await response.text();
+    expect(response.status).toBe(200);
+    expect(body).not.toContain("user_");
+    expect(JSON.parse(body)).toMatchObject({
+      items: [{ id: 5, images: [{ id: 3 }] }],
+      page: 2,
+      pageSize: 20,
+      total: 21,
+    });
+    expect(runtime.services.catalog.searchProducts).toHaveBeenCalledWith({
+      page: 2,
+      productTypeSlug: "spinner",
+      query: "orbit",
+      viewer: expect.objectContaining({ role: "user" }),
+    });
+  });
+
+  it("rejects a product search shorter than 2 characters", async () => {
+    const { app } = setup();
+    const response = await app.request("/api/v0/products?query=%20o%20");
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      fieldErrors: { query: [expect.any(String)] },
+    });
+  });
+
   it("marks 404s private and closes the pool", async () => {
     const { app, close } = setup();
     const response = await app.request("/api/v0/collection-items/8");
@@ -353,6 +390,7 @@ describe("user routes", () => {
       "listCollectionItemStatuses",
       "listCollectionItems",
       "listCollections",
+      "searchProducts",
     ]) {
       const operation = operations.find((o) => o.operationId === operationId);
       expect(operation?.responses).toHaveProperty("429");

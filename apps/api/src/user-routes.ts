@@ -2,6 +2,7 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Logger } from "@package/logger";
 import {
   type CatalogImage,
+  type CatalogProduct,
   type CatalogService,
   type CollectionsService,
   signImages,
@@ -29,6 +30,7 @@ export type UserServices = {
     | "listPatterns"
     | "listProductTypes"
     | "listSliderMagnetPresets"
+    | "searchProducts"
   >;
   /** Owner-scoped collection reads. */
   collections: Pick<
@@ -457,6 +459,73 @@ async function toImages(
     size: image.size,
     url: image.url,
   }));
+}
+
+/**
+ * Builds a product response from an explicit field list.
+ *
+ * @param product - Visible catalog product.
+ * @param services - User services that may sign URLs.
+ * @returns The product response without its owner.
+ */
+async function toProduct(
+  product: CatalogProduct,
+  services: UserServices,
+): Promise<z.infer<typeof ProductSchema>> {
+  return {
+    aliases: product.aliases,
+    approvalStatus: product.approvalStatus,
+    bearing: product.bearing,
+    buttonDiameter: product.buttonDiameter,
+    clickCount: product.clickCount,
+    compatibleButton:
+      product.compatibleButtonId === null
+        ? null
+        : {
+            id: product.compatibleButtonId,
+            name: product.compatibleButtonName,
+          },
+    compatibleParts: product.compatibleParts,
+    compatiblePens: product.compatiblePens,
+    createdAt: product.createdAt.toISOString(),
+    description: product.description,
+    diameter: product.diameter,
+    finishOptions: product.finishOptions,
+    fountainPen: product.fountainPen ?? null,
+    id: product.id,
+    images: await toImages(product.images, services),
+    includedInsert: product.includedInsert,
+    includedPlate: product.includedPlate,
+    isPrivate: product.isPrivate,
+    length: product.length,
+    magnetLayout: product.magnetLayout,
+    maker: {
+      id: product.makerId,
+      name: product.makerName,
+      slug: product.makerSlug,
+    },
+    materials: product.materials,
+    name: product.name,
+    nib: product.nib ?? null,
+    penPartRoles: product.penPartRoles ?? [],
+    productLinks: product.productLinks,
+    productType: {
+      id: product.productTypeId,
+      name: product.productTypeName,
+      slug: product.productTypeSlug,
+    },
+    refillCompatibility: product.refillCompatibility,
+    refillModel: product.refillModel,
+    refillOfferings: product.refillOfferings,
+    slug: product.slug,
+    spinDiameter: product.spinDiameter,
+    thickness: product.thickness,
+    thicknessWithButton: product.thicknessWithButton,
+    updatedAt: product.updatedAt.toISOString(),
+    usesInserts: product.usesInserts,
+    weight: product.weight,
+    width: product.width,
+  };
 }
 
 /**
@@ -919,6 +988,77 @@ export function registerUserRoutes(
   api.openapi(
     createRoute({
       method: "get",
+      path: "/products",
+      operationId: "searchProducts",
+      summary: "Search catalog products",
+      description:
+        "Finds approved public products and your own products, including pending and private ones, by name, alias, maker, and product type. Results are ranked and come 20 per page.",
+      tags: ["Catalog"],
+      security,
+      middleware: [read],
+      request: {
+        query: z.object({
+          page: z.coerce
+            .number()
+            .int()
+            .min(1)
+            .default(1)
+            .openapi({ param: { in: "query", name: "page" } }),
+          query: z
+            .string()
+            .trim()
+            .min(2)
+            .max(200)
+            .openapi({ param: { in: "query", name: "query" } }),
+          typeSlug: z
+            .string()
+            .min(1)
+            .optional()
+            .openapi({ param: { in: "query", name: "typeSlug" } }),
+        }),
+      },
+      responses: {
+        ...ok(
+          z
+            .object({
+              items: z.array(ProductSchema),
+              page: z.number().int(),
+              pageSize: z.number().int(),
+              total: z.number().int(),
+            })
+            .openapi("ProductSearchPage"),
+          "One page of matching products.",
+        ),
+        ...commonResponses,
+      },
+    }),
+    async (context) => {
+      const { services } = context.get("userRuntime");
+      const { page, query, typeSlug } = context.req.valid("query");
+      const result = await services.catalog.searchProducts({
+        page,
+        productTypeSlug: typeSlug,
+        query,
+        viewer: context.get("userActor"),
+      });
+      return context.json(
+        {
+          items: await Promise.all(
+            result.items.map((product) => toProduct(product, services)),
+          ),
+          page: result.page,
+          pageSize: result.pageSize,
+          total: result.total,
+        },
+        200,
+      );
+    },
+    validationHook,
+  );
+
+  api.openapi(
+    createRoute({
+      method: "get",
       path: "/products/{typeSlug}/{productSlug}",
       operationId: "getProduct",
       summary: "Read one catalog product",
@@ -952,63 +1092,7 @@ export function registerUserRoutes(
         context.get("userActor"),
       );
       if (!product) return context.json({ error: "not_found" }, 404);
-      return context.json(
-        {
-          aliases: product.aliases,
-          approvalStatus: product.approvalStatus,
-          bearing: product.bearing,
-          buttonDiameter: product.buttonDiameter,
-          clickCount: product.clickCount,
-          compatibleButton:
-            product.compatibleButtonId === null
-              ? null
-              : {
-                  id: product.compatibleButtonId,
-                  name: product.compatibleButtonName,
-                },
-          compatibleParts: product.compatibleParts,
-          compatiblePens: product.compatiblePens,
-          createdAt: product.createdAt.toISOString(),
-          description: product.description,
-          diameter: product.diameter,
-          finishOptions: product.finishOptions,
-          fountainPen: product.fountainPen ?? null,
-          id: product.id,
-          images: await toImages(product.images, services),
-          includedInsert: product.includedInsert,
-          includedPlate: product.includedPlate,
-          isPrivate: product.isPrivate,
-          length: product.length,
-          magnetLayout: product.magnetLayout,
-          maker: {
-            id: product.makerId,
-            name: product.makerName,
-            slug: product.makerSlug,
-          },
-          materials: product.materials,
-          name: product.name,
-          nib: product.nib ?? null,
-          penPartRoles: product.penPartRoles ?? [],
-          productLinks: product.productLinks,
-          productType: {
-            id: product.productTypeId,
-            name: product.productTypeName,
-            slug: product.productTypeSlug,
-          },
-          refillCompatibility: product.refillCompatibility,
-          refillModel: product.refillModel,
-          refillOfferings: product.refillOfferings,
-          slug: product.slug,
-          spinDiameter: product.spinDiameter,
-          thickness: product.thickness,
-          thicknessWithButton: product.thicknessWithButton,
-          updatedAt: product.updatedAt.toISOString(),
-          usesInserts: product.usesInserts,
-          weight: product.weight,
-          width: product.width,
-        },
-        200,
-      );
+      return context.json(await toProduct(product, services), 200);
     },
     validationHook,
   );
