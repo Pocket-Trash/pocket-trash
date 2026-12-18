@@ -46,6 +46,12 @@ describe("product search", () => {
       ) AS v(type, name, slug, status, private, owner)
       JOIN product_types pt ON pt.slug = v.type
       CROSS JOIN makers m;
+      INSERT INTO catalog_terminology_concept
+        (namespace, key, canonical_label_key, canonical_label_fallback, normalized_canonical_label)
+      VALUES ('product-type', 'spinner', 'productType.spinner', 'Spinner', 'spinner');
+      INSERT INTO catalog_terminology_alias (canonical_namespace, concept_id, label, normalized_value)
+      SELECT 'product-type', id, 'Whirligig', 'whirligig'
+      FROM catalog_terminology_concept WHERE key = 'spinner';
       INSERT INTO product_alias (product_id, label, normalized_value)
       SELECT id, 'Comet', 'comet' FROM product WHERE slug = 'orbit-secret';
       INSERT INTO product (product_type_id, maker_id, name, slug, approval_status, is_private)
@@ -122,6 +128,20 @@ describe("product search", () => {
     expect(result.items.map((product) => product.name)).toEqual([
       "Orbit Secret",
     ]);
+  });
+
+  it("finds the viewer's pending product by a product type alias", async () => {
+    const result = await services.catalog.searchProducts({
+      query: "whirligig 36",
+      viewer,
+    });
+    expect(result.items.map((product) => product.name)).toEqual(["36"]);
+  });
+
+  it("keeps the total on a page past the end", async () => {
+    await expect(
+      services.catalog.searchProducts({ page: 3, query: "paged", viewer }),
+    ).resolves.toMatchObject({ items: [], page: 3, total: 25 });
   });
 
   it("pages without repeats", async () => {

@@ -4158,7 +4158,7 @@ export function createCatalogService(
       const typeFilter = productTypeSlug
         ? sql`product_types.slug = ${productTypeSlug}`
         : sql`true`;
-      // The index holds only public products, so the viewer's own unlisted products are matched on the same fields here.
+      // The index holds only public products, so the viewer's own unlisted products are matched here on the same fields except description.
       const result = await db.execute(sql`
         with query as (select ${searchQueryExpression(text)} as value),
         matches as (
@@ -4176,10 +4176,18 @@ export function createCatalogService(
             select string_agg(label, ' ') as labels
             from product_alias where product_id = own.id
           ) aliases on true
+          left join lateral (
+            select concat_ws(' ', concept.canonical_label_fallback, string_agg(alias.label, ' ')) as labels
+            from catalog_terminology_concept concept
+            left join catalog_terminology_alias alias
+              on alias.canonical_namespace = concept.namespace and alias.concept_id = concept.id
+            where concept.namespace = 'product-type' and concept.key = own_type.slug
+            group by concept.id, concept.canonical_label_fallback
+          ) type_terms on true
           cross join query
           cross join lateral (
             select setweight(to_tsvector('simple', normalize_search_text(concat_ws(' ', own.name, aliases.labels))), 'A') ||
-              setweight(to_tsvector('simple', normalize_search_text(concat_ws(' ', makers.name, own_type.name))), 'B') as value
+              setweight(to_tsvector('simple', normalize_search_text(concat_ws(' ', makers.name, own_type.name, type_terms.labels))), 'B') as value
           ) own_vector
           where own.owner_clerk_id = ${viewer.clerkId}
             and not (own.approval_status = 'approved' and not own.is_private)
@@ -4187,28 +4195,39 @@ export function createCatalogService(
         ),
         ranked as (
           select id, max(rank) as rank from matches group by id
+        ),
+        filtered as (
+          select ranked.id, ranked.rank, product.name
+          from ranked
+          join product on product.id = ranked.id
+          join product_types on product_types.id = product.product_type_id
+          where ${typeFilter}
         )
-        select ranked.id, count(*) over () as total
-        from ranked
-        join product on product.id = ranked.id
-        join product_types on product_types.id = product.product_type_id
-        where ${typeFilter}
-        order by
-          (normalize_search_text(product.name) = normalize_search_text(${text})) desc,
-          (normalize_search_text(product.name) like normalize_search_text(${text}) || '%') desc,
-          ranked.rank desc,
-          normalize_search_text(product.name),
-          ranked.id
-        limit ${productSearchPageSize} offset ${(page - 1) * productSearchPageSize}
+        -- The left join keeps one row, and so the total, when the page is past the end.
+        select page_rows.id, (select count(*) from filtered) as total
+        from (select 1) one
+        left join lateral (
+          select filtered.id from filtered
+          order by
+            (normalize_search_text(filtered.name) = normalize_search_text(${text})) desc,
+            (normalize_search_text(filtered.name) like normalize_search_text(${text}) || '%') desc,
+            filtered.rank desc,
+            normalize_search_text(filtered.name),
+            filtered.id
+          limit ${productSearchPageSize} offset ${(page - 1) * productSearchPageSize}
+        ) page_rows on true
       `);
       const rows = result.rows as Array<{
-        /** Matching product ID. */
-        id: number | string;
+        /** Matching product ID, or `null` past the last page. */
+        id: number | string | null;
         /** Matching products across all pages. */
         total: number | string;
       }>;
-      if (rows.length === 0) return empty;
-      const ids = rows.map((row) => Number(row.id));
+      const total = Number(rows[0]?.total ?? 0);
+      const ids = rows.flatMap((row) =>
+        row.id === null ? [] : [Number(row.id)],
+      );
+      if (ids.length === 0) return { ...empty, total };
       const products = new Map(
         (
           await queryProducts(
@@ -4224,7 +4243,7 @@ export function createCatalogService(
         items: ids.flatMap((id) => products.get(id) ?? []),
         page,
         pageSize: productSearchPageSize,
-        total: Number(rows[0]?.total ?? 0),
+        total,
       };
     },
     /**
