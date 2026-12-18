@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { sliderMagnetGrades } from "./constants.js";
 import type {
-  CollectionsService,
   OwnershipEntryReason,
   OwnershipExitReason,
   ProductWriteFinishOption,
@@ -565,12 +564,18 @@ export const collectionEditSchema =
  * Maps a parsed collection edit to the service input. An omitted finish stays
  * omitted, so the service keeps the saved one; `null` still clears it.
  *
- * @param data - Parsed collection edit.
+ * @template T - Edit fields, whole or partial.
+ * @param data - Parsed collection edit, whole or partial.
  * @returns Service input without the actor.
  */
-export function toCollectionItemUpdate(
-  data: z.infer<typeof collectionEditSchema>,
-): Omit<Parameters<CollectionsService["updateItem"]>[0], "actor"> {
+export function toCollectionItemUpdate<
+  T extends Partial<
+    Pick<
+      z.infer<typeof collectionEditSchema>,
+      "customFinish" | "installedButton"
+    >
+  >,
+>(data: T) {
   return {
     ...data,
     customFinish: data.customFinish && toFinishWriteOption(data.customFinish),

@@ -623,6 +623,27 @@ describe("collection writes", () => {
       expect(error).toMatchObject({ kind: "conflict" });
     });
 
+    it("keeps omitted collection fields on an edit", async () => {
+      const created = await service.createCollection({
+        actor: adder,
+        description: "Saved description",
+        isPrivate: true,
+        name: "Keep",
+        summary: "Saved summary",
+      });
+      const updated = await service.updateCollection({
+        actor: adder,
+        collectionId: created.id,
+        name: "Kept",
+      });
+      expect(updated).toMatchObject({
+        description: "Saved description",
+        isPrivate: true,
+        name: "Kept",
+        summary: "Saved summary",
+      });
+    });
+
     it("asks for a collection when the user has two", async () => {
       await service.createCollection({
         actor: adder,

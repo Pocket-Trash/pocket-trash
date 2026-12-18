@@ -3249,12 +3249,12 @@ export type CollectionsService = {
   /**
    * Updates collection.
    *
-   * @param input - Collection identifier, replacement values, and authenticated actor.
+   * @param input - Collection identifier, values to change, and authenticated actor. An omitted value keeps the saved one.
    * @returns Updated collection.
    * @rejects When validation, authorization, persistence, auditing, or operation logging fails.
    */
   updateCollection(
-    input: CollectionWriteInput & {
+    input: Partial<CollectionWriteInput> & {
       /**
        * Authenticated actor.
        */
@@ -8581,16 +8581,19 @@ export function createCollectionsService(
               })
               .from(schema.userCollection)
               .where(eq(schema.userCollection.id, input.collectionId))
-              .limit(1);
+              .limit(1)
+              .for("update");
             if (!row || (row.ownerId !== actorUser.id && !canManage)) {
               throw new CollectionRuleError(
                 "not_found",
                 "Collection does not exist.",
               );
             }
+            // Read under the row lock, so a concurrent edit is not written back.
+            const isPrivate = input.isPrivate ?? row.isPrivate;
             const actorIsModerating = row.ownerId !== actorUser.id;
             if (
-              !input.isPrivate &&
+              !isPrivate &&
               row.privatedByClerkId &&
               row.privatedByClerkId !== input.actor.clerkId &&
               !actorIsModerating
@@ -8600,13 +8603,22 @@ export function createCollectionsService(
                 "Collection is private by an administrator.",
               );
             }
-            if (row.isPrivate && !input.isPrivate) {
+            if (row.isPrivate && !isPrivate) {
               await assertCollectionAssembliesMayBePublic(
                 tx,
                 input.collectionId,
               );
             }
-            const values = validatedCollectionValues(input);
+            const values = validatedCollectionValues({
+              description:
+                input.description === undefined
+                  ? row.description
+                  : input.description,
+              isPrivate,
+              name: input.name ?? row.name,
+              summary:
+                input.summary === undefined ? row.summary : input.summary,
+            });
             const before = {
               description: row.description,
               id: input.collectionId,
@@ -8618,12 +8630,12 @@ export function createCollectionsService(
               .update(schema.userCollection)
               .set({
                 ...values,
-                ...(input.isPrivate === row.isPrivate
+                ...(isPrivate === row.isPrivate
                   ? { updatedAt: new Date() }
                   : privacyUpdate({
                       actorClerkId: input.actor.clerkId,
                       actorIsModerating,
-                      isPrivate: input.isPrivate,
+                      isPrivate: isPrivate,
                       reason: input.reason,
                     })),
               })
@@ -8632,7 +8644,7 @@ export function createCollectionsService(
             const after = {
               description: values.description,
               id: input.collectionId,
-              isPrivate: input.isPrivate,
+              isPrivate: isPrivate,
               name: values.name,
               summary: values.summary,
             };
@@ -8646,7 +8658,7 @@ export function createCollectionsService(
               reason: input.reason,
               targetId: input.collectionId,
             });
-            if (input.isPrivate !== row.isPrivate) {
+            if (isPrivate !== row.isPrivate) {
               await writeCollectionAudit(audit, tx, {
                 actor: input.actor,
                 actorUser,
