@@ -768,6 +768,61 @@ describe("collection writes", () => {
       });
     });
 
+    it("keeps an inherited name when an edit leaves the name out", async () => {
+      const { buttonItemId } = await addSpinner(
+        "public-spinner",
+        "public-button",
+      );
+      if (!buttonItemId) throw new Error("Button missing.");
+      await service.updateItem({
+        actor,
+        collectionItemId: buttonItemId,
+        description: "Edited",
+      });
+      const [row] = await db
+        .select({ displayName: schema.collectionItem.displayName })
+        .from(schema.collectionItem)
+        .where(eq(schema.collectionItem.id, buttonItemId));
+      expect(row?.displayName).toBeNull();
+    });
+
+    it("undoes a sale from metadata alone", async () => {
+      const itemId = await service.addSpinnerButton({
+        actor,
+        collectionId,
+        customFinish: null,
+        displayName: "Sold button",
+        finishOptionId: null,
+        materialAssignmentId: material("public-button"),
+        productId: id("public-button"),
+      });
+      const statuses = { private: [], public: [] };
+      await service.updateItem({
+        actor,
+        collectionItemId: itemId,
+        metadata: {
+          priceSold: { amountMinor: 900, currencyCode: "CAD" },
+          saleDate: new Date().toISOString().slice(0, 10),
+          statuses: { private: ["sold"], public: [] },
+        },
+      });
+      expect(
+        (await service.getOwnedItem(actor, itemId))?.ownershipPeriods?.at(-1)
+          ?.exitReason,
+      ).toBe("sale");
+      await service.updateItem({
+        actor,
+        collectionItemId: itemId,
+        metadata: { statuses },
+      });
+      const reopened = await service.getOwnedItem(actor, itemId);
+      expect(reopened?.ownershipPeriods?.at(-1)).toMatchObject({
+        effectiveEndDate: null,
+        exitReason: null,
+      });
+      expect(reopened?.metadata?.statuses).toEqual(statuses);
+    });
+
     it("treats an unchanged privacy on an installed button as no change", async () => {
       const { buttonItemId } = await addSpinner(
         "public-spinner",

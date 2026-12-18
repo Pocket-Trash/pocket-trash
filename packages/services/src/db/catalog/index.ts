@@ -1394,7 +1394,7 @@ export type CatalogService = {
      */
     hex: string;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     name: string;
     /**
@@ -1415,7 +1415,7 @@ export type CatalogService = {
      */
     actor: Actor;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     name: string;
     /**
@@ -1438,7 +1438,7 @@ export type CatalogService = {
     /** Optional Markdown profile description. */
     description?: string | null;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     name: string;
     /**
@@ -1461,7 +1461,7 @@ export type CatalogService = {
     /** Optional Markdown description. */
     description?: string | null;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     name: string;
   }): Promise<AdminMaterial>;
@@ -2717,7 +2717,7 @@ export type CollectionsService = {
      */
     collectionId?: number | null;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     displayName: string;
     /**
@@ -2779,7 +2779,7 @@ export type CollectionsService = {
      */
     collectionId?: number | null;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     displayName: string;
     /**
@@ -3187,9 +3187,9 @@ export type CollectionsService = {
      */
     finishOptionId?: number | null;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
-    displayName: string;
+    displayName?: string;
     /**
      * Optional description.
      */
@@ -9156,22 +9156,26 @@ export function createCollectionsService(
               materialAssignmentIds: input.materialAssignmentIds,
               productId,
             });
-            await tx
-              .update(schema.collectionItem)
-              .set({
-                ...(input.description !== undefined
-                  ? {
-                      description: normalizeOptionalDescription(
-                        input.description,
-                      ),
-                    }
-                  : {}),
-                displayName: input.displayName.trim(),
-                ...(input.serialNumber !== undefined
-                  ? { serialNumber: normalizeOptionalText(input.serialNumber) }
-                  : {}),
-              })
-              .where(eq(schema.collectionItem.id, input.collectionItemId));
+            const itemFields = {
+              ...(input.description !== undefined
+                ? {
+                    description: normalizeOptionalDescription(
+                      input.description,
+                    ),
+                  }
+                : {}),
+              ...(input.displayName !== undefined
+                ? { displayName: input.displayName.trim() }
+                : {}),
+              ...(input.serialNumber !== undefined
+                ? { serialNumber: normalizeOptionalText(input.serialNumber) }
+                : {}),
+            };
+            if (Object.keys(itemFields).length > 0)
+              await tx
+                .update(schema.collectionItem)
+                .set(itemFields)
+                .where(eq(schema.collectionItem.id, input.collectionItemId));
 
             if (
               input.installedPenPartCollectionItemIds !== undefined ||
@@ -9611,7 +9615,7 @@ export function createCollectionsService(
                 input.description === undefined
                   ? item.description
                   : normalizeOptionalDescription(input.description),
-              displayName: input.displayName.trim(),
+              displayName: input.displayName?.trim() ?? item.displayName,
               installedButtonId:
                 input.installedButton === undefined
                   ? item.installedButtonId
