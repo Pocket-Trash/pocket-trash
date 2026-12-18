@@ -11,6 +11,7 @@ import {
   fountainPenItemSchema,
   fountainPenNibStateSchema,
   fountainPenSchema,
+  hashLogIdentifier,
   nibItemSchema,
   nibSchema,
   type StorageService,
@@ -46,8 +47,11 @@ export const notificationsPushPath = `${apiPrefix}/notifications/push`;
 export const liveProtocol = "pocket-trash-notifications";
 /** Prefix of the second subprotocol, which carries the browser's Clerk token. */
 export const liveTokenPrefix = "bearer.";
-/** Header carrying the authenticated Clerk ID to the realtime Worker. Matches `apps/realtime`. */
-const liveUserHeader = "x-pocket-trash-live-user";
+/**
+ * Header carrying the account's socket tag to the realtime Worker. Matches `apps/realtime`.
+ * The tag is a hashed Clerk ID, because Workers Logs records request headers.
+ */
+const liveTagHeader = "x-pocket-trash-live-tag";
 /** Header carrying the hub name to the realtime Worker. Matches `apps/realtime`. */
 const liveHubHeader = "x-pocket-trash-live-hub";
 /** Client log-ingestion endpoint. */
@@ -242,8 +246,8 @@ export type NotificationPushTarget =
   | {
       /** Only these accounts' open tabs. */
       type: "users";
-      /** Clerk IDs of the accounts. */
-      clerkIds: string[];
+      /** The accounts' socket tags: hashed Clerk IDs. */
+      tags: string[];
     };
 
 /** Authenticates live-notification sockets. */
@@ -527,8 +531,10 @@ const NotificationPushRoute = createRoute({
   tags: ["Notifications"],
   request: {
     headers: z.object({
+      // Optional so a missing header reaches the handler and gets 401, not a validation 400.
       authorization: z
         .string()
+        .optional()
         .openapi({ description: "`Bearer` and NOTIFICATION_PUSH_SECRET." }),
     }),
     body: { required: true, content: jsonContent(NotificationPushSchema) },
@@ -644,7 +650,7 @@ export function createApp(dependencies: AppDependencies = {}) {
       new Request("https://realtime.internal/live", {
         headers: {
           [liveHubHeader]: context.env.REALTIME_HUB ?? "main",
-          [liveUserHeader]: clerkId,
+          [liveTagHeader]: hashLogIdentifier(clerkId),
           upgrade: "websocket",
         },
       }),
@@ -689,9 +695,12 @@ export function createApp(dependencies: AppDependencies = {}) {
     const authorization = context.req.header("authorization") ?? "";
     if (!(await secretsMatch(authorization, `Bearer ${secret}`)))
       return context.json({ error: "Unauthorized." }, 401);
+    const body = NotificationPushSchema.parse(context.req.valid("json"));
     const delivered = await realtime.push(
       context.env.REALTIME_HUB ?? "main",
-      NotificationPushSchema.parse(context.req.valid("json")),
+      body.type === "everyone"
+        ? body
+        : { tags: body.clerkIds.map(hashLogIdentifier), type: "users" },
     );
     return context.json({ delivered }, 200);
   });

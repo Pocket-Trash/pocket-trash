@@ -39,7 +39,7 @@ function socket() {
 }
 
 /**
- * Creates a hub over sockets tagged by Clerk ID.
+ * Creates a hub over sockets tagged by hashed Clerk ID.
  *
  * @param tagged - Sockets by tag.
  * @returns The hub.
@@ -62,7 +62,7 @@ function hub(
     /**
      * Lists sockets, optionally by tag.
      *
-     * @param tag - Clerk ID tag.
+     * @param tag - Socket tag.
      * @returns Matching sockets.
      */
     getWebSockets: (tag?: string) =>
@@ -81,9 +81,7 @@ describe("notification hub", () => {
     const b = socket();
     const { hub: target } = hub({ a: [a1.socket, a2.socket], b: [b.socket] });
 
-    expect(
-      target.push({ clerkIds: ["a", "a", "missing"], type: "users" }),
-    ).toBe(2);
+    expect(target.push({ tags: ["a", "a", "missing"], type: "users" })).toBe(2);
     expect(a1.sent).toEqual(["refetch"]);
     expect(a2.sent).toEqual(["refetch"]);
     expect(b.sent).toEqual([]);
@@ -119,11 +117,82 @@ describe("notification hub", () => {
       ],
     });
 
-    expect(target.push({ clerkIds: ["a"], type: "users" })).toBe(1);
+    expect(target.push({ tags: ["a"], type: "users" })).toBe(1);
     expect(open.sent).toEqual(["refetch"]);
   });
 
-  it("refuses an upgrade without the API's user header", async () => {
+  it("accepts a tagged socket and echoes the live protocol", async () => {
+    const pair = [{ side: "browser" }, { side: "hub" }];
+    vi.stubGlobal(
+      "WebSocketPair",
+      /** Stand-in pair constructor. */
+      function WebSocketPair() {
+        return pair;
+      },
+    );
+    vi.stubGlobal(
+      "Response",
+      /** Stand-in response that keeps its init, since Node refuses status 101. */
+      class {
+        /**
+         * Keeps the response init.
+         *
+         * @param _body - Body.
+         * @param init - Status, headers, and socket.
+         */
+        constructor(
+          _body: unknown,
+          readonly init: ResponseInit & {
+            /** Browser side of the socket. */
+            webSocket?: unknown;
+          },
+        ) {}
+      },
+    );
+    const { ctx, hub: target } = hub({});
+    const response = (await target.fetch(
+      new Request("https://realtime.internal/live", {
+        headers: { upgrade: "websocket", "x-pocket-trash-live-tag": "t1" },
+      }),
+    )) as unknown as {
+      /** Recorded init. */
+      init: ResponseInit & {
+        /** Browser side of the socket. */
+        webSocket?: unknown;
+      };
+    };
+    vi.unstubAllGlobals();
+
+    expect(ctx.acceptWebSocket).toHaveBeenCalledWith(pair[1], ["t1"]);
+    expect(response.init).toMatchObject({
+      headers: { "sec-websocket-protocol": "pocket-trash-notifications" },
+      status: 101,
+      webSocket: pair[0],
+    });
+  });
+
+  it("refuses a socket past the per-account limit", async () => {
+    const { ctx, hub: target } = hub({
+      t1: Array.from({ length: 10 }, () => socket().socket),
+    });
+
+    const response = await target.fetch(
+      new Request("https://realtime.internal/live", {
+        headers: { upgrade: "websocket", "x-pocket-trash-live-tag": "t1" },
+      }),
+    );
+
+    expect(response.status).toBe(429);
+    expect(ctx.acceptWebSocket).not.toHaveBeenCalled();
+  });
+
+  it("closes a socket that sends a message", () => {
+    const close = vi.fn();
+    hub({}).hub.webSocketMessage({ close } as never);
+    expect(close).toHaveBeenCalledWith(1008, "Unexpected message.");
+  });
+
+  it("refuses an upgrade without the API's tag header", async () => {
     const { ctx, hub: target } = hub({});
 
     const response = await target.fetch(

@@ -4,7 +4,11 @@ import {
   type LogEvent,
   loggerValues,
 } from "@package/logger";
-import { type StorageService, UploadSessionError } from "@package/services";
+import {
+  hashLogIdentifier,
+  type StorageService,
+  UploadSessionError,
+} from "@package/services";
 import { describe, expect, it, vi } from "vitest";
 import {
   apiDocsPath,
@@ -180,7 +184,7 @@ describe("api", () => {
     expect(Object.fromEntries(forwarded.headers)).toEqual({
       upgrade: "websocket",
       "x-pocket-trash-live-hub": "pr-42",
-      "x-pocket-trash-live-user": "user_a",
+      "x-pocket-trash-live-tag": hashLogIdentifier("user_a"),
     });
     expect(forwarded.url).not.toContain("good");
 
@@ -247,7 +251,23 @@ describe("api", () => {
     const response = await send("s".repeat(32), target);
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ delivered: 3 });
-    expect(push).toHaveBeenCalledWith("pr-42", target);
+    expect(push).toHaveBeenCalledWith("pr-42", {
+      tags: [hashLogIdentifier("user_a")],
+      type: "users",
+    });
+    expect(
+      (
+        await app.request(
+          notificationsPushPath,
+          {
+            body: JSON.stringify(target),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+          },
+          env,
+        )
+      ).status,
+    ).toBe(401);
   });
 
   it("validates, authenticates, and forwards client logs", async () => {

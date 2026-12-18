@@ -15,18 +15,20 @@ export type RealtimePushTarget =
   | {
       /** Only the sockets of these accounts. */
       type: "users";
-      /** Clerk IDs of the accounts. */
-      clerkIds: readonly string[];
+      /** The accounts' socket tags: hashed Clerk IDs from the API, never raw IDs. */
+      tags: readonly string[];
     };
 
 /** WebSocket subprotocol the browser offers and the hub accepts. */
 const liveProtocol = "pocket-trash-notifications";
-/** Header the API sets to the authenticated Clerk ID before forwarding a socket. */
-const liveUserHeader = "x-pocket-trash-live-user";
+/** Header the API sets to the account's socket tag (a hashed Clerk ID) before forwarding a socket. */
+const liveTagHeader = "x-pocket-trash-live-tag";
 /** Header the API sets to the hub name before forwarding a socket. */
 const liveHubHeader = "x-pocket-trash-live-hub";
 /** Most sockets one hub object accepts. */
 const maxHubSockets = 32_768;
+/** Most sockets one account may hold, so one account cannot fill the hub. */
+const maxAccountSockets = 10;
 
 /** Row of the hub object's single-row `hub` table. */
 type HubRow = {
@@ -35,7 +37,8 @@ type HubRow = {
 };
 
 /**
- * SQLite-backed Durable Object that holds every live notification socket, tagged by Clerk ID.
+ * SQLite-backed Durable Object that holds every live notification socket, tagged by hashed
+ * Clerk ID.
  * Sockets use the Hibernation API, so an idle hub costs no duration.
  */
 export class NotificationHub extends DurableObject<Env> {
@@ -57,17 +60,19 @@ export class NotificationHub extends DurableObject<Env> {
   /**
    * Accepts a socket the API already authenticated.
    *
-   * @param request - Upgrade request carrying the user header.
+   * @param request - Upgrade request carrying the tag header.
    * @returns The upgraded socket, or an error status.
    */
   override async fetch(request: Request): Promise<Response> {
-    const user = request.headers.get(liveUserHeader);
-    if (request.headers.get("upgrade") !== "websocket" || !user)
+    const tag = request.headers.get(liveTagHeader);
+    if (request.headers.get("upgrade") !== "websocket" || !tag)
       return new Response(null, { status: 400 });
+    if (this.ctx.getWebSockets(tag).length >= maxAccountSockets)
+      return new Response(null, { status: 429 });
     if (this.ctx.getWebSockets().length >= maxHubSockets)
       return new Response(null, { status: 503 });
     const pair = new WebSocketPair();
-    this.ctx.acceptWebSocket(pair[1], [user]);
+    this.ctx.acceptWebSocket(pair[1], [tag]);
     return new Response(null, {
       headers: { "sec-websocket-protocol": liveProtocol },
       status: 101,
@@ -85,8 +90,8 @@ export class NotificationHub extends DurableObject<Env> {
     const sockets =
       target.type === "everyone"
         ? this.ctx.getWebSockets()
-        : [...new Set(target.clerkIds)].flatMap((id) =>
-            this.ctx.getWebSockets(id),
+        : [...new Set(target.tags)].flatMap((tag) =>
+            this.ctx.getWebSockets(tag),
           );
     const message = target.type === "everyone" ? "refetch-spread" : "refetch";
     let sent = 0;
@@ -101,8 +106,15 @@ export class NotificationHub extends DurableObject<Env> {
     return sent;
   }
 
-  /** Ignores client messages; the socket only carries refetch signals to the browser. */
-  override webSocketMessage() {}
+  /**
+   * Closes a socket that sends anything: signals only go to the browser, and client messages
+   * would spend the shared Durable Object request quota.
+   *
+   * @param socket - Socket that sent a message.
+   */
+  override webSocketMessage(socket: WebSocket) {
+    socket.close(1008, "Unexpected message.");
+  }
 
   /**
    * Completes the close handshake.
@@ -135,7 +147,7 @@ export default class Realtime extends WorkerEntrypoint<Env> {
   /**
    * Forwards an authenticated socket to its hub.
    *
-   * @param request - Upgrade request from the API with the hub and user headers.
+   * @param request - Upgrade request from the API with the hub and tag headers.
    * @returns The hub's upgrade response.
    */
   override async fetch(request: Request): Promise<Response> {
