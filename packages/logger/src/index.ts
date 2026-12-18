@@ -470,9 +470,9 @@ export function serializeError(error: unknown): SerializedError {
   if (error instanceof Error) {
     return {
       cause: error.cause ? redactValue(error.cause) : undefined,
-      message: error.message,
+      message: withoutQueryParams(error.message),
       name: error.name,
-      stack: error.stack,
+      stack: error.stack && withoutQueryParams(error.stack),
     };
   }
 
@@ -480,6 +480,17 @@ export function serializeError(error: unknown): SerializedError {
     message: String(error),
     name: "Error",
   };
+}
+
+/**
+ * Removes the `params: ...` part Drizzle appends to failed-query messages, so
+ * query values never reach logs. In a stack, the stack frames stay.
+ *
+ * @param text - Error message or stack.
+ * @returns The text without query parameters.
+ */
+function withoutQueryParams(text: string): string {
+  return text.replace(/\nparams: [\s\S]*?(?=\n\s+at |$)/u, "");
 }
 
 /**

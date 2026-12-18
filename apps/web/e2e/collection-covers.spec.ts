@@ -238,10 +238,14 @@ test("@mutation collection covers survive failures and retain reusable history",
     await page
       .locator('input[type="file"][aria-label="Gallery"]')
       .setInputFiles(secondImage);
-    await page.getByRole("button", { name: "Upload images" }).click();
+    // The API answers a duplicate with a readable 409, so the gallery reuses the saved image.
+    await clickAndWaitForReload(
+      page,
+      page.getByRole("button", { name: "Upload images" }),
+    );
     await expect(
       page.getByText("We couldn't save your upload. Try again."),
-    ).toBeVisible();
+    ).toHaveCount(0);
     const afterDuplicate = await database
       .select({
         id: schema.collectionImage.id,
