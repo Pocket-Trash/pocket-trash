@@ -109,7 +109,12 @@ export const app = createApp({
           );
           return actor === "rate_limited" ? actor : (actor?.clerkId ?? null);
         } finally {
-          await services.close();
+          // Rate-limit events go out by fetch; flush before the response ends the invocation.
+          try {
+            await logger.flush();
+          } finally {
+            await services.close();
+          }
         }
       },
       /**

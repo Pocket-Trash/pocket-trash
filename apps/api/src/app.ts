@@ -708,8 +708,8 @@ export function createApp(dependencies: AppDependencies = {}) {
     responses: {
       101: { description: "The socket is open, or closes at once with 4401." },
       429: {
-        description: "The account opened too many sockets in the last minute.",
-        content: jsonContent(ErrorResponseSchema),
+        description:
+          "The account opened more than 10 sockets in the last minute (JSON body), or already holds 100 open sockets (empty body from the realtime hub).",
       },
       400: {
         description: "The live subprotocols are missing.",
@@ -720,8 +720,8 @@ export function createApp(dependencies: AppDependencies = {}) {
         content: jsonContent(ErrorResponseSchema),
       },
       503: {
-        description: "This deployment has no realtime binding.",
-        content: jsonContent(ErrorResponseSchema),
+        description:
+          "This deployment has no realtime binding (JSON body), or the realtime hub is full (empty body).",
       },
     },
   });
