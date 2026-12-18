@@ -237,6 +237,22 @@ describe("live notifications", () => {
     expect(FakeSocket.all).toHaveLength(2);
   });
 
+  it("waits for a visible tab before replacing a silent socket", async () => {
+    const pending: Array<() => void> = [];
+    const { wake } = start(undefined, (run) => {
+      pending.push(run);
+      return () => {};
+    });
+    await flush();
+    FakeSocket.all[0]?.onopen?.();
+    wake();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(FakeSocket.all).toHaveLength(1);
+    pending[0]?.();
+    await flush();
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
   it("stops after a sign-in failure", async () => {
     start();
     await flush();

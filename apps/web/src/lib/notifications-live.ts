@@ -198,7 +198,7 @@ export function connectNotificationsLive({
       socket = null;
       current.close(1000);
       missed = true;
-      void open();
+      stopWaiting = whenVisible(() => void open());
     }, pongTimeoutMs);
   });
 
