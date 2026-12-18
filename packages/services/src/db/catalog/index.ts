@@ -3054,13 +3054,13 @@ export type CollectionsService = {
     /** Complete installed actuation replacement; omission preserves retained pairs. */
     installedPenActuations?: InstalledPenActuationInput[];
     /**
-     * Custom finish.
+     * Custom finish. Omit both finish fields to keep the saved finish.
      */
-    customFinish: ProductWriteFinishOption | null;
+    customFinish?: ProductWriteFinishOption | null;
     /**
-     * Finish option identifier.
+     * Finish option identifier. Omit both finish fields to keep the saved finish.
      */
-    finishOptionId: number | null;
+    finishOptionId?: number | null;
     /**
      * Display name.
      */
@@ -3078,13 +3078,13 @@ export type CollectionsService = {
        */
       collectionItemId: number;
       /**
-       * Custom finish.
+       * Custom finish. Omit both finish fields to keep the saved finish.
        */
-      customFinish: ProductWriteFinishOption | null;
+      customFinish?: ProductWriteFinishOption | null;
       /**
-       * Finish option identifier.
+       * Finish option identifier. Omit both finish fields to keep the saved finish.
        */
-      finishOptionId: number | null;
+      finishOptionId?: number | null;
       /**
        * Material identifier.
        */
@@ -10672,11 +10672,11 @@ async function updateCollectionItemSnapshot(
     /**
      * Custom finish.
      */
-    customFinish: ProductWriteFinishOption | null;
+    customFinish?: ProductWriteFinishOption | null;
     /**
      * Finish option identifier.
      */
-    finishOptionId: number | null;
+    finishOptionId?: number | null;
     /**
      * Material identifier.
      */
@@ -10719,14 +10719,19 @@ async function updateCollectionItemSnapshot(
     await replaceCollectionItemMaterials(tx, input.collectionItemId, materials);
   }
 
+  // Both finish fields omitted means the caller left the finish alone.
+  if (input.customFinish === undefined && input.finishOptionId === undefined)
+    return { materials };
   await tx
     .delete(schema.finishOption)
     .where(eq(schema.finishOption.collectionItemId, input.collectionItemId));
-  if (input.customFinish !== null || input.finishOptionId !== null) {
+  const customFinish = input.customFinish ?? null;
+  const finishOptionId = input.finishOptionId ?? null;
+  if (customFinish !== null || finishOptionId !== null) {
     await createCollectionFinishOption(tx, {
       collectionItemId: input.collectionItemId,
-      customFinish: input.customFinish,
-      productFinishOptionId: input.finishOptionId,
+      customFinish,
+      productFinishOptionId: finishOptionId,
       productId: input.productId,
     });
   }
