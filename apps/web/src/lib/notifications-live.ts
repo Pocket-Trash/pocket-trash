@@ -1,3 +1,8 @@
+import { whenVisible as whenTabVisible } from "./notifications-store";
+
+/** Does nothing; the initial "stop waiting" before any wait starts. */
+function noop() {}
+
 /** WebSocket subprotocol the API accepts; matches `liveProtocol` in `apps/api`. */
 const liveProtocol = "pocket-trash-notifications";
 /** Prefix of the subprotocol that carries the Clerk token; matches `apps/api`. */
@@ -35,6 +40,13 @@ export type LiveNotificationsOptions = {
    * @returns The random number.
    */
   random?(): number;
+  /**
+   * Runs a callback once the tab is visible, now or later.
+   *
+   * @param run - Callback.
+   * @returns Cleanup that stops waiting.
+   */
+  whenVisible?(run: () => void): () => void;
 };
 
 /**
@@ -62,8 +74,10 @@ export function connectNotificationsLive({
   onRefetch,
   random = Math.random,
   url,
+  whenVisible = whenTabVisible,
 }: LiveNotificationsOptions) {
   let stopped = false;
+  let stopWaiting: () => void = noop;
   let socket: WebSocket | null = null;
   let attempts = 0;
   let connectedBefore = false;
@@ -83,26 +97,32 @@ export function connectNotificationsLive({
     timers.add(timer);
   }
 
-  /** Reconnects after a growing, jittered delay. */
+  /**
+   * Reconnects after a growing, jittered delay, and only from a visible tab, so hidden tabs
+   * do not spend the shared request quota during an outage.
+   */
   function reconnect() {
     const base = Math.min(maxReconnectMs, 1_000 * 2 ** attempts);
     attempts++;
-    later(() => void open(), base / 2 + (random() * base) / 2);
+    later(
+      () => {
+        stopWaiting = whenVisible(() => void open());
+      },
+      base / 2 + (random() * base) / 2,
+    );
   }
 
-  /** Opens a socket with a fresh token, or stops when signed out. */
+  /** Opens a socket with a fresh token. Sign-out stops the connection from the provider. */
   async function open() {
-    let token: string | null;
+    let token: string | null = null;
     try {
       token = await getToken();
     } catch {
-      // A failed token request is a network problem, not a sign-out.
-      if (!stopped) reconnect();
-      return;
+      // A failed token request is a network problem; retry below.
     }
     if (stopped) return;
     if (!token) {
-      stopped = true;
+      reconnect();
       return;
     }
     const current = createSocket(url, [
@@ -132,6 +152,7 @@ export function connectNotificationsLive({
   void open();
   return () => {
     stopped = true;
+    stopWaiting();
     for (const timer of timers) clearTimeout(timer);
     timers.clear();
     socket?.close(1000);

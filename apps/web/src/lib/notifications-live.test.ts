@@ -63,10 +63,15 @@ describe("live notifications", () => {
    * Starts a connection with fakes.
    *
    * @param getToken - Token source.
+   * @param whenVisible - Visibility gate; runs at once by default.
    * @returns The refetch spy and the stop function.
    */
   function start(
     getToken: () => Promise<string | null> = vi.fn(async () => "token-1"),
+    whenVisible: (run: () => void) => () => void = (run) => {
+      run();
+      return () => {};
+    },
   ) {
     const onRefetch = vi.fn();
     const stop = connectNotificationsLive({
@@ -88,6 +93,7 @@ describe("live notifications", () => {
        */
       random: () => 0.5,
       url: "wss://api.test/api/v0/notifications/live",
+      whenVisible,
     });
     return { getToken, onRefetch, stop };
   }
@@ -157,17 +163,46 @@ describe("live notifications", () => {
     expect(FakeSocket.all[0]?.protocols[1]).toBe("bearer.token-2");
   });
 
-  it("stops after a sign-in failure or a missing token", async () => {
+  it("stops after a sign-in failure", async () => {
     start();
     await flush();
     FakeSocket.all[0]?.onclose?.({ code: 4401 });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(FakeSocket.all).toHaveLength(1);
+  });
 
-    FakeSocket.all = [];
-    start(vi.fn(async () => null));
+  it("retries a missing token, since sign-out closes the connection elsewhere", async () => {
+    const getToken = vi
+      .fn<() => Promise<string | null>>()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue("token-2");
+    start(getToken);
+    await vi.advanceTimersByTimeAsync(750);
+    expect(FakeSocket.all[0]?.protocols[1]).toBe("bearer.token-2");
+  });
+
+  it("waits for a visible tab before reconnecting", async () => {
+    let show: () => void = vi.fn();
+    const { stop } = start(undefined, (run) => {
+      show = run;
+      return () => {
+        show = vi.fn();
+      };
+    });
+    await flush();
+    FakeSocket.all[0]?.onclose?.({ code: 1006 });
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(FakeSocket.all).toHaveLength(0);
+    expect(FakeSocket.all).toHaveLength(1);
+    show();
+    await flush();
+    expect(FakeSocket.all).toHaveLength(2);
+
+    FakeSocket.all[1]?.onclose?.({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    stop();
+    show();
+    await flush();
+    expect(FakeSocket.all).toHaveLength(2);
   });
 
   it("closes the socket and cancels pending work when stopped", async () => {

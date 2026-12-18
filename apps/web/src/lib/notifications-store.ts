@@ -42,6 +42,24 @@ type QueuedRequest<T> = {
 };
 
 /**
+ * Runs a callback the first time the tab is visible, now or later.
+ *
+ * @param run - Callback to run once.
+ * @returns Cleanup that stops waiting.
+ */
+export function whenVisible(run: () => void) {
+  /** Runs the callback once the document is visible. */
+  const check = () => {
+    if (document.visibilityState !== "visible") return;
+    document.removeEventListener("visibilitychange", check);
+    run();
+  };
+  document.addEventListener("visibilitychange", check);
+  check();
+  return () => document.removeEventListener("visibilitychange", check);
+}
+
+/**
  * Creates the app-root owner of the signed-in user's unread count and new-notification toast.
  *
  * @param options - Store callbacks.
@@ -86,24 +104,6 @@ export function createNotificationsStore({
    */
   function setCount(count: number | null) {
     if (count !== null) unreadCount.set(count);
-  }
-
-  /**
-   * Runs a callback the first time the tab is visible, now or later.
-   *
-   * @param run - Callback to run once.
-   * @returns Cleanup that stops waiting.
-   */
-  function whenVisible(run: () => void) {
-    /** Runs the callback once the document is visible. */
-    const check = () => {
-      if (document.visibilityState !== "visible") return;
-      document.removeEventListener("visibilitychange", check);
-      run();
-    };
-    document.addEventListener("visibilitychange", check);
-    check();
-    return () => document.removeEventListener("visibilitychange", check);
   }
 
   /**
