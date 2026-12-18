@@ -47,15 +47,21 @@ export function NotificationsProvider() {
       /** Refreshes the count and toast, and reloads an open notifications page. */
       onRefetch: () => {
         store.refresh();
-        void router.invalidate({
-          /**
-           * Selects the notifications page match.
-           *
-           * @param match - Route match.
-           * @returns Whether it is the notifications page.
-           */
-          filter: (match) => match.routeId === "/user/notifications",
-        });
+        // invalidate() reloads every current route, so call it only on the notifications page.
+        if (
+          router.state.matches.some(
+            (match) => match.routeId === "/user/notifications",
+          )
+        )
+          void router.invalidate({
+            /**
+             * Selects the notifications page match.
+             *
+             * @param match - Route match.
+             * @returns Whether it is the notifications page.
+             */
+            filter: (match) => match.routeId === "/user/notifications",
+          });
       },
       url: liveUrl(clientEnv.VITE_API_URL),
     });

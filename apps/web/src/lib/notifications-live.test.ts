@@ -145,6 +145,18 @@ describe("live notifications", () => {
     expect(onRefetch).toHaveBeenCalledOnce();
   });
 
+  it("retries a failed token request instead of stopping", async () => {
+    const getToken = vi
+      .fn<() => Promise<string | null>>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue("token-2");
+    start(getToken);
+    await flush();
+    expect(FakeSocket.all).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(750);
+    expect(FakeSocket.all[0]?.protocols[1]).toBe("bearer.token-2");
+  });
+
   it("stops after a sign-in failure or a missing token", async () => {
     start();
     await flush();

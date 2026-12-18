@@ -92,7 +92,14 @@ export function connectNotificationsLive({
 
   /** Opens a socket with a fresh token, or stops when signed out. */
   async function open() {
-    const token = await getToken().catch(() => null);
+    let token: string | null;
+    try {
+      token = await getToken();
+    } catch {
+      // A failed token request is a network problem, not a sign-out.
+      if (!stopped) reconnect();
+      return;
+    }
     if (stopped) return;
     if (!token) {
       stopped = true;
