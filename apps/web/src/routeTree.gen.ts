@@ -71,6 +71,7 @@ import { Route as AdminMaterialsIndexRouteImport } from './routes/admin.material
 import { Route as AdminMaterialsAddRouteImport } from './routes/admin.materials.add'
 import { Route as AdminNotificationsFeedbackRouteImport } from './routes/admin.notifications.feedback'
 import { Route as AdminNotificationsResourcesRouteImport } from './routes/admin.notifications.resources'
+import { Route as AdminNotificationsSendRouteImport } from './routes/admin.notifications.send'
 import { Route as AdminSettingsIndexRouteImport } from './routes/admin.settings.index'
 import { Route as AdminSettingsFeatureFlagsRouteImport } from './routes/admin.settings.feature-flags'
 import { Route as AdminTrashIndexRouteImport } from './routes/admin.trash.index'
@@ -406,6 +407,11 @@ const AdminNotificationsResourcesRoute =
     path: '/notifications/resources',
     getParentRoute: () => AdminRoute,
   } as any)
+const AdminNotificationsSendRoute = AdminNotificationsSendRouteImport.update({
+  id: '/notifications/send',
+  path: '/notifications/send',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminSettingsIndexRoute = AdminSettingsIndexRouteImport.update({
   id: '/settings/',
   path: '/settings/',
@@ -583,6 +589,7 @@ export interface FileRoutesByFullPath {
   '/admin/materials/add': typeof AdminMaterialsAddRoute
   '/admin/notifications/feedback': typeof AdminNotificationsFeedbackRoute
   '/admin/notifications/resources': typeof AdminNotificationsResourcesRoute
+  '/admin/notifications/send': typeof AdminNotificationsSendRoute
   '/admin/settings/feature-flags': typeof AdminSettingsFeatureFlagsRoute
   '/admin/trash/catalog-images': typeof AdminTrashCatalogImagesRoute
   '/admin/trash/resources': typeof AdminTrashResourcesRoute
@@ -664,6 +671,7 @@ export interface FileRoutesByTo {
   '/admin/materials/add': typeof AdminMaterialsAddRoute
   '/admin/notifications/feedback': typeof AdminNotificationsFeedbackRoute
   '/admin/notifications/resources': typeof AdminNotificationsResourcesRoute
+  '/admin/notifications/send': typeof AdminNotificationsSendRoute
   '/admin/settings/feature-flags': typeof AdminSettingsFeatureFlagsRoute
   '/admin/trash/catalog-images': typeof AdminTrashCatalogImagesRoute
   '/admin/trash/resources': typeof AdminTrashResourcesRoute
@@ -750,6 +758,7 @@ export interface FileRoutesById {
   '/admin/materials/add': typeof AdminMaterialsAddRoute
   '/admin/notifications/feedback': typeof AdminNotificationsFeedbackRoute
   '/admin/notifications/resources': typeof AdminNotificationsResourcesRoute
+  '/admin/notifications/send': typeof AdminNotificationsSendRoute
   '/admin/settings/feature-flags': typeof AdminSettingsFeatureFlagsRoute
   '/admin/trash/catalog-images': typeof AdminTrashCatalogImagesRoute
   '/admin/trash/resources': typeof AdminTrashResourcesRoute
@@ -837,6 +846,7 @@ export interface FileRouteTypes {
     | '/admin/materials/add'
     | '/admin/notifications/feedback'
     | '/admin/notifications/resources'
+    | '/admin/notifications/send'
     | '/admin/settings/feature-flags'
     | '/admin/trash/catalog-images'
     | '/admin/trash/resources'
@@ -918,6 +928,7 @@ export interface FileRouteTypes {
     | '/admin/materials/add'
     | '/admin/notifications/feedback'
     | '/admin/notifications/resources'
+    | '/admin/notifications/send'
     | '/admin/settings/feature-flags'
     | '/admin/trash/catalog-images'
     | '/admin/trash/resources'
@@ -1003,6 +1014,7 @@ export interface FileRouteTypes {
     | '/admin/materials/add'
     | '/admin/notifications/feedback'
     | '/admin/notifications/resources'
+    | '/admin/notifications/send'
     | '/admin/settings/feature-flags'
     | '/admin/trash/catalog-images'
     | '/admin/trash/resources'
@@ -1505,6 +1517,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminNotificationsResourcesRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/notifications/send': {
+      id: '/admin/notifications/send'
+      path: '/notifications/send'
+      fullPath: '/admin/notifications/send'
+      preLoaderRoute: typeof AdminNotificationsSendRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/settings/': {
       id: '/admin/settings/'
       path: '/settings'
@@ -1682,6 +1701,7 @@ interface AdminRouteChildren {
   AdminMaterialsAddRoute: typeof AdminMaterialsAddRoute
   AdminNotificationsFeedbackRoute: typeof AdminNotificationsFeedbackRoute
   AdminNotificationsResourcesRoute: typeof AdminNotificationsResourcesRoute
+  AdminNotificationsSendRoute: typeof AdminNotificationsSendRoute
   AdminSettingsFeatureFlagsRoute: typeof AdminSettingsFeatureFlagsRoute
   AdminTrashCatalogImagesRoute: typeof AdminTrashCatalogImagesRoute
   AdminTrashResourcesRoute: typeof AdminTrashResourcesRoute
@@ -1710,6 +1730,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminMaterialsAddRoute: AdminMaterialsAddRoute,
   AdminNotificationsFeedbackRoute: AdminNotificationsFeedbackRoute,
   AdminNotificationsResourcesRoute: AdminNotificationsResourcesRoute,
+  AdminNotificationsSendRoute: AdminNotificationsSendRoute,
   AdminSettingsFeatureFlagsRoute: AdminSettingsFeatureFlagsRoute,
   AdminTrashCatalogImagesRoute: AdminTrashCatalogImagesRoute,
   AdminTrashResourcesRoute: AdminTrashResourcesRoute,

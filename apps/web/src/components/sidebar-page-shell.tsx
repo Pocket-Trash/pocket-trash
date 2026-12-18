@@ -37,6 +37,7 @@ type SidebarPath =
   | "/admin/slider-magnet-presets"
   | "/admin/notifications/feedback"
   | "/admin/notifications/resources"
+  | "/admin/notifications/send"
   | "/admin/settings/feature-flags"
   | "/admin/trash"
   | "/admin/trash/catalog-images"

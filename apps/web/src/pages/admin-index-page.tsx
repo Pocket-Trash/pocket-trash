@@ -5,6 +5,7 @@ import {
   faGear,
   faIndustry,
   faMessage,
+  faMessagePlus,
   faShieldCheck,
   faSliders,
   faUsers,
@@ -45,6 +46,11 @@ export function AdminIndexPage() {
     icon: faBell,
     label: t("web.admin.notifications.title"),
     to: "/notifications" as const,
+  };
+  const sendNotificationLink = {
+    icon: faMessagePlus,
+    label: t("web.admin.hub.sendNotification"),
+    to: "/admin/notifications/send" as const,
   };
   const auditLink = {
     icon: faComputerMouseScrollwheel,
@@ -87,6 +93,9 @@ export function AdminIndexPage() {
     ...(hasPermission(actor, "feedback.manage") ||
     hasPermission(actor, "resources.manage")
       ? [notificationsLink]
+      : []),
+    ...(hasPermission(actor, "notifications.send")
+      ? [sendNotificationLink]
       : []),
   ];
 
