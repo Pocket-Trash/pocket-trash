@@ -60,6 +60,7 @@ export type {
   CatalogTerminologyAlias,
   CatalogTerminologyNamespace,
   CatalogViewer,
+  CollectionAddResult,
   CollectionItemMetadata,
   CollectionItemMetadataWrite,
   CollectionItemNote,
@@ -70,6 +71,7 @@ export type {
   CollectionItemStatus,
   CollectionItemStatusState,
   CollectionItemStatusTrendItem,
+  CollectionRuleErrorKind,
   CollectionsService,
   CreateAuditExportInput,
   DeleteAuditExportInput,
@@ -186,6 +188,7 @@ export {
   CollectionAssemblyPrivacyBlockedError,
   CollectionButtonAlreadyInstalledError,
   CollectionItemPrivacyInheritedError,
+  CollectionRuleError,
   CollectionSliderComponentAlreadyInstalledError,
   collectionOwnershipEntryReasons,
   collectionOwnershipExitReasons,
@@ -214,6 +217,7 @@ export {
   spinnerTrendMetricIds,
   UserBanStateError,
 } from "./db/index.js";
+export { hashLogIdentifier } from "./logging.js";
 export type {
   DimensionMeasurement,
   DimensionUnit,
@@ -275,6 +279,8 @@ export type ServicesConfig = {
  * importing server application.
  */
 export class Services {
+  /** Database client whose pool {@link Services.close} ends. */
+  #client?: ReturnType<typeof createDb>;
   /** Configured database-backed services. */
   #db?: DbServices;
   /** Configured feature-flag service. */
@@ -320,6 +326,7 @@ export class Services {
       }
 
       const db = createDb(config.db);
+      this.#client = db;
       this.#db = createDbServices(db, this.#logger);
       this.#flags = createFeatureFlagsService(
         db,
@@ -353,6 +360,19 @@ export class Services {
 
       this.#images = createImagesService(config.images, this.#logger);
     }
+  }
+
+  /**
+   * Ends the database pool. Call once per request on runtimes such as
+   * Cloudflare Workers, where a pool must close within the request that opened it.
+   *
+   * Ignores close errors: the pool is discarded either way, and a failed close
+   * must not turn a finished request into an error.
+   *
+   * @returns Completion after the pool's connections close; nothing when no database is configured.
+   */
+  async close(): Promise<void> {
+    await this.#client?.$client.end().catch(() => {});
   }
 
   /**

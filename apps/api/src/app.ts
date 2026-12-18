@@ -19,7 +19,9 @@ import {
   uploadManifestSchema,
 } from "@package/services";
 import { Scalar } from "@scalar/hono-api-reference";
-import { Hono, type MiddlewareHandler } from "hono";
+import { type Context, Hono, type MiddlewareHandler } from "hono";
+import { routePath } from "hono/route";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { clerkWebhookPath } from "./clerk-webhooks.js";
 import { linearWebhookPath, linearWebhookSchema } from "./linear-webhooks.js";
 
@@ -61,10 +63,19 @@ export { clerkWebhookPath, linearWebhookPath };
 /** Cloudflare bindings used by the API worker. */
 export type ApiBindings = Omit<
   Env,
-  "APP_ENV" | "BUNNY_IMAGE_FOLDER_PREFIX" | "REALTIME" | "REALTIME_HUB"
+  | "APP_ENV"
+  | "BUNNY_IMAGE_FOLDER_PREFIX"
+  | "REALTIME"
+  | "REALTIME_HUB"
+  | "USER_READ_LIMITER"
+  | "USER_WRITE_LIMITER"
 > & {
   /** Deployment environment name. */
   APP_ENV?: string;
+  /** Per-user read limit; requests pass when it is missing. */
+  USER_READ_LIMITER?: RateLimit;
+  /** Per-user write limit; requests pass when it is missing. */
+  USER_WRITE_LIMITER?: RateLimit;
   /** Axiom dataset receiving API logs. */
   AXIOM_DATASET?: string;
   /** Optional Axiom edge-ingestion domain. */
@@ -282,18 +293,40 @@ export type LinearWebhookRuntime = {
   handle(request: Request, targetKind: "local" | "primary"): Promise<Response>;
 };
 
+/** Per-user rate limit binding names. */
+export type UserLimiter = "USER_READ_LIMITER" | "USER_WRITE_LIMITER";
+
+/** The per-user limit a request counts against, and its route for logs. */
+export type UserLimit = {
+  /** Limit binding to count against. */
+  limiter: UserLimiter;
+  /** Route pattern, such as `/api/v0/storage/upload-sessions`. */
+  route: string;
+};
+
 /** Authentication, origin policy, logging, and storage operations for upload routes. */
 export type UploadRuntime = {
   /** Optional upload logger used for request flushing. */
   logger?: Logger;
   /**
-   * Authenticates an upload request and verifies the account is active.
+   * Authenticates an upload request, counts it against a per-user limit when
+   * one is given, and verifies the account is active.
    *
    * @param request - Incoming upload request.
-   * @returns Authenticated actor, or `null` when credentials or origin are invalid.
-   * @rejects When authentication infrastructure fails without converting the result to `null`.
+   * @param limit - Optional per-user limit, checked after the token and before the account.
+   * @returns Authenticated actor, `null` for a rejected token, origin, or erasing account, or `"rate_limited"`.
+   * @rejects When authentication infrastructure fails, such as the database or Clerk key loading.
    */
-  authenticate(request: Request): Promise<UploadActor | null>;
+  authenticate(
+    request: Request,
+    limit?: UserLimit,
+  ): Promise<UploadActor | "rate_limited" | null>;
+  /**
+   * Releases request-scoped resources such as the database pool.
+   *
+   * @returns Completion after the resources close.
+   */
+  close?(): Promise<void>;
   /**
    * Checks whether an origin may call upload routes.
    *
@@ -353,6 +386,14 @@ const ErrorResponseSchema = z
 /** Deployed worker response for an unhandled infrastructure or handler failure. */
 const internalErrorResponse = {
   description: "An unhandled runtime, service, or logging failure occurred.",
+  content: jsonContent(ErrorResponseSchema),
+};
+
+/** OpenAPI response for a user over a per-user rate limit. */
+const rateLimitedResponse = {
+  description:
+    "The user reached the per-user limit. Retry after the `Retry-After` seconds.",
+  headers: z.object({ "retry-after": z.string().openapi({ example: "60" }) }),
   content: jsonContent(ErrorResponseSchema),
 };
 
@@ -786,6 +827,7 @@ export function createApp(dependencies: AppDependencies = {}) {
     const origin = context.req.header("origin");
     if (origin && runtime?.isAllowedOrigin(origin)) {
       context.header("access-control-allow-origin", origin);
+      context.header("access-control-expose-headers", "retry-after");
       context.header("vary", "Origin");
     }
     if (context.req.method === "OPTIONS") {
@@ -802,14 +844,18 @@ export function createApp(dependencies: AppDependencies = {}) {
     try {
       await next();
     } finally {
-      await runtime?.logger?.flush();
+      try {
+        await runtime?.logger?.flush();
+      } finally {
+        await runtime?.close?.();
+      }
     }
   };
   api.options("/storage/*", storageMiddleware);
   api.post("/storage/upload-sessions", storageMiddleware, async (context) => {
     const runtime = requireUploadRuntime(context.get("uploadRuntime"));
-    const actor = await runtime.authenticate(context.req.raw);
-    if (!actor) return context.json({ error: "unauthorized" }, 401);
+    const actor = await authenticateUpload(context, runtime, true);
+    if (actor instanceof Response) return actor;
     const parsed = uploadManifestSchema.safeParse(
       await context.req.json().catch(() => null),
     );
@@ -820,7 +866,7 @@ export function createApp(dependencies: AppDependencies = {}) {
         201,
       );
     } catch (error) {
-      return uploadErrorResponse(error);
+      return uploadErrorResponse(context, error);
     }
   });
   api.put(
@@ -828,8 +874,8 @@ export function createApp(dependencies: AppDependencies = {}) {
     storageMiddleware,
     async (context) => {
       const runtime = requireUploadRuntime(context.get("uploadRuntime"));
-      const actor = await runtime.authenticate(context.req.raw);
-      if (!actor) return context.json({ error: "unauthorized" }, 401);
+      const actor = await authenticateUpload(context, runtime, false);
+      if (actor instanceof Response) return actor;
       const { sessionId, fileId } = context.req.param();
       if (
         !z.string().uuid().safeParse(sessionId).success ||
@@ -840,7 +886,7 @@ export function createApp(dependencies: AppDependencies = {}) {
         await runtime.service.upload(sessionId, fileId, actor, context.req.raw);
         return context.body(null, 204);
       } catch (error) {
-        return uploadErrorResponse(error);
+        return uploadErrorResponse(context, error);
       }
     },
   );
@@ -849,8 +895,8 @@ export function createApp(dependencies: AppDependencies = {}) {
     storageMiddleware,
     async (context) => {
       const runtime = requireUploadRuntime(context.get("uploadRuntime"));
-      const actor = await runtime.authenticate(context.req.raw);
-      if (!actor) return context.json({ error: "unauthorized" }, 401);
+      const actor = await authenticateUpload(context, runtime, false);
+      if (actor instanceof Response) return actor;
       const sessionId = context.req.param("sessionId");
       if (!z.string().uuid().safeParse(sessionId).success)
         return context.json({ error: "invalid_request" }, 400);
@@ -859,7 +905,7 @@ export function createApp(dependencies: AppDependencies = {}) {
           await runtime.service.completeUpload(sessionId, actor),
         );
       } catch (error) {
-        return uploadErrorResponse(error);
+        return uploadErrorResponse(context, error);
       }
     },
   );
@@ -868,8 +914,8 @@ export function createApp(dependencies: AppDependencies = {}) {
     storageMiddleware,
     async (context) => {
       const runtime = requireUploadRuntime(context.get("uploadRuntime"));
-      const actor = await runtime.authenticate(context.req.raw);
-      if (!actor) return context.json({ error: "unauthorized" }, 401);
+      const actor = await authenticateUpload(context, runtime, true);
+      if (actor instanceof Response) return actor;
       const type = z.enum(fileTypes).safeParse(context.req.param("fileType"));
       const fileId = Number(context.req.param("fileId"));
       if (!type.success || !Number.isSafeInteger(fileId) || fileId <= 0)
@@ -887,7 +933,7 @@ export function createApp(dependencies: AppDependencies = {}) {
         });
         return context.body(null, 204);
       } catch (error) {
-        return uploadErrorResponse(error);
+        return uploadErrorResponse(context, error);
       }
     },
   );
@@ -923,6 +969,7 @@ export function createApp(dependencies: AppDependencies = {}) {
           "An active upload or duplicate image conflicts with this declaration.",
         content: jsonContent(uploadErrorSchema),
       },
+      429: rateLimitedResponse,
       500: internalErrorResponse,
     },
   });
@@ -1175,6 +1222,7 @@ export function createApp(dependencies: AppDependencies = {}) {
         description: "The attachment or its target was not found.",
         content: jsonContent(uploadErrorSchema),
       },
+      429: rateLimitedResponse,
       500: internalErrorResponse,
     },
   });
@@ -1370,21 +1418,55 @@ async function requireLinearWebhookRuntime(
 }
 
 /**
- * Converts a storage-session failure into its caller-visible JSON response.
+ * Authenticates a storage request. Only starting an upload and deleting a file
+ * count against the write limit: the web app does not retry a 429, so limiting
+ * a started upload's file or completion step would waste the whole upload.
  *
+ * @param context - Storage request context; its headers carry CORS.
+ * @param runtime - Upload runtime.
+ * @param counted - Whether the request counts against `USER_WRITE_LIMITER`.
+ * @returns The actor, or a 401 or 429 response.
+ * @rejects When authentication infrastructure fails.
+ */
+async function authenticateUpload(
+  context: Context<ApiEnv>,
+  runtime: UploadRuntime,
+  counted: boolean,
+): Promise<UploadActor | Response> {
+  const actor = await runtime.authenticate(
+    context.req.raw,
+    counted
+      ? { limiter: "USER_WRITE_LIMITER", route: routePath(context) }
+      : undefined,
+  );
+  if (actor === "rate_limited") {
+    context.header("retry-after", "60");
+    return context.json({ error: "rate_limited" }, 429);
+  }
+  return actor ?? context.json({ error: "unauthorized" }, 401);
+}
+
+/**
+ * Converts a storage-session failure into its caller-visible JSON response.
+ * Uses the context so CORS headers set by the storage middleware survive.
+ *
+ * @param context - Storage request context.
  * @param error - Candidate error.
  * @returns Upload error body with the operation's HTTP status.
  * @throws When the failure is not an {@link UploadSessionError}.
  */
-function uploadErrorResponse(error: unknown): Response {
+function uploadErrorResponse(
+  context: Context<ApiEnv>,
+  error: unknown,
+): Response {
   if (error instanceof UploadSessionError)
-    return Response.json(
+    return context.json(
       {
         error: error.code,
         ...(error.imageId ? { imageId: error.imageId } : {}),
         ...(error.sha256 ? { sha256: error.sha256 } : {}),
       },
-      { status: error.status },
+      error.status as ContentfulStatusCode,
     );
   throw new Error("Storage operation failed.");
 }

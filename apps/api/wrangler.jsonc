@@ -27,6 +27,18 @@
   "triggers": {
     "crons": ["15 * * * *"]
   },
+  "ratelimits": [
+    {
+      "name": "USER_READ_LIMITER",
+      "namespace_id": "7381",
+      "simple": { "limit": 300, "period": 60 }
+    },
+    {
+      "name": "USER_WRITE_LIMITER",
+      "namespace_id": "7382",
+      "simple": { "limit": 120, "period": 60 }
+    }
+  ],
   "vars": {
     "APP_ENV": "production",
     "BUNNY_IMAGE_FOLDER_PREFIX": "images",
@@ -46,6 +58,18 @@
       "triggers": {
         "crons": []
       },
+      "ratelimits": [
+        {
+          "name": "USER_READ_LIMITER",
+          "namespace_id": "7383",
+          "simple": { "limit": 300, "period": 60 }
+        },
+        {
+          "name": "USER_WRITE_LIMITER",
+          "namespace_id": "7384",
+          "simple": { "limit": 120, "period": 60 }
+        }
+      ],
       "vars": {
         "APP_ENV": "development",
         "BUNNY_IMAGE_FOLDER_PREFIX": "images/dev",
@@ -71,6 +95,18 @@
         "crons": []
       },
       "workers_dev": false,
+      "ratelimits": [
+        {
+          "name": "USER_READ_LIMITER",
+          "namespace_id": "7385",
+          "simple": { "limit": 300, "period": 60 }
+        },
+        {
+          "name": "USER_WRITE_LIMITER",
+          "namespace_id": "7386",
+          "simple": { "limit": 120, "period": 60 }
+        }
+      ],
       "vars": {
         "APP_ENV": "preview",
         "BUNNY_IMAGE_FOLDER_PREFIX": "images/preview",

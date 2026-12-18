@@ -34,6 +34,11 @@ import {
   penPartRoles,
 } from "@package/services/catalog-terminology";
 import {
+  collectionOwnershipEntryReasons,
+  collectionOwnershipExitReasons,
+  finishOptionSchema,
+} from "@package/services/collection-input";
+import {
   maxImageBytes,
   maxImageSessionBytes,
   maxImageSessionFiles,
@@ -131,7 +136,6 @@ import {
   deleteCollectionItem,
   deleteUserCollection,
   type EditableCatalogProductType,
-  finishOptionSchema,
   getCollectionAddContext,
   materialCombinationSignature,
   type ProductFormInput,
@@ -157,10 +161,6 @@ import {
   moneyFromInput,
   moneyInput,
 } from "@/lib/catalog-money";
-import {
-  collectionOwnershipEntryReasons,
-  collectionOwnershipExitReasons,
-} from "@/lib/catalog-ownership";
 import { getImageUploadGuidance } from "@/lib/help-content";
 import {
   deleteCollectionCover,
