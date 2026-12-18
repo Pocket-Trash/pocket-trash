@@ -58,6 +58,7 @@ import type {
   WeightMeasurement,
   WeightUnit,
 } from "../../measurements.js";
+import { SEARCH_QUERY_MIN_LENGTH } from "../../search-limits.js";
 import {
   assertMaterialScope,
   attachImages as attachStoredImages,
@@ -77,6 +78,7 @@ import {
   writeProductAdminAudit,
   writeProductAudit,
 } from "../audit/products.js";
+import { searchQueryExpression } from "../search/index.js";
 import type { UsersService } from "../users/index.js";
 import { CollectionRuleError } from "./collection-rule-error.js";
 import {
@@ -518,6 +520,21 @@ export type CatalogFinishOption = {
  * Authenticated actor whose permissions control catalog visibility.
  */
 export type CatalogViewer = Actor;
+
+/** Number of products in one page of product search results. */
+export const productSearchPageSize = 20;
+
+/** One page of product search results. */
+export type CatalogProductSearchPage = {
+  /** Matching products in ranked order. */
+  items: CatalogProduct[];
+  /** One-based page number. */
+  page: number;
+  /** Products per page. */
+  pageSize: number;
+  /** Matching products across all pages. */
+  total: number;
+};
 
 /**
  * Stored catalog image metadata, ordering, and soft-deletion state.
@@ -1377,7 +1394,7 @@ export type CatalogService = {
      */
     hex: string;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     name: string;
     /**
@@ -1398,7 +1415,7 @@ export type CatalogService = {
      */
     actor: Actor;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     name: string;
     /**
@@ -1421,7 +1438,7 @@ export type CatalogService = {
     /** Optional Markdown profile description. */
     description?: string | null;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     name: string;
     /**
@@ -1444,7 +1461,7 @@ export type CatalogService = {
     /** Optional Markdown description. */
     description?: string | null;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     name: string;
   }): Promise<AdminMaterial>;
@@ -1609,6 +1626,27 @@ export type CatalogService = {
     productSlug: string,
     viewer?: CatalogViewer,
   ): Promise<CatalogProduct | null>;
+  /**
+   * Searches approved public products and the viewer's own products, including pending and private ones.
+   *
+   * @param input - Search input.
+   * @param input.query - User query; shorter than 2 characters matches nothing.
+   * @param input.productTypeSlug - Optional product type filter.
+   * @param input.page - One-based page number.
+   * @param input.viewer - Signed-in viewer.
+   * @returns Ranked page of matching products.
+   * @rejects When product data cannot be queried.
+   */
+  searchProducts(input: {
+    /** User query; shorter than 2 characters matches nothing. */
+    query: string;
+    /** Optional product type filter. */
+    productTypeSlug?: string;
+    /** One-based page number. */
+    page?: number;
+    /** Signed-in viewer. */
+    viewer: CatalogViewer;
+  }): Promise<CatalogProductSearchPage>;
   /**
    * Returns one public maker profile and its public catalog content.
    *
@@ -2195,6 +2233,8 @@ export type UserCollectionItem = {
   penPartRoles?: PenPartRole[];
   /** Already-redacted metadata for the current viewer. */
   metadata?: CollectionItemMetadata;
+  /** Whether the owner still has the item; owner reads always set it. */
+  currentlyOwned?: boolean;
   /** Durable administrative review state, independent of privacy. */
   approvalStatus: CatalogApprovalStatus;
   /**
@@ -2677,7 +2717,7 @@ export type CollectionsService = {
      */
     collectionId?: number | null;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     displayName: string;
     /**
@@ -2739,7 +2779,7 @@ export type CollectionsService = {
      */
     collectionId?: number | null;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     displayName: string;
     /**
@@ -2992,10 +3032,19 @@ export type CollectionsService = {
    *
    * @param actor - Authenticated actor.
    * @param collectionId - Collection identifier.
+   * @param options - Listing options.
+   * @param options.includeDeparted - Also list sold, gifted, lost, and other departed items.
    * @returns Owned collection items visible to the actor.
    * @rejects When the required catalog data cannot be queried.
    */
-  listOwned(actor: Actor, collectionId?: number): Promise<UserCollectionItem[]>;
+  listOwned(
+    actor: Actor,
+    collectionId?: number,
+    options?: {
+      /** Also list sold, gifted, lost, and other departed items. */
+      includeDeparted?: boolean;
+    },
+  ): Promise<UserCollectionItem[]>;
   /**
    * Lists exact owner-authorized status assignments, including latest Sold departures.
    * @param actor - Authenticated owner; staff permissions do not widen this scope.
@@ -3138,9 +3187,9 @@ export type CollectionsService = {
      */
     finishOptionId?: number | null;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
-    displayName: string;
+    displayName?: string;
     /**
      * Optional description.
      */
@@ -3200,12 +3249,12 @@ export type CollectionsService = {
   /**
    * Updates collection.
    *
-   * @param input - Collection identifier, replacement values, and authenticated actor.
+   * @param input - Collection identifier, values to change, and authenticated actor. An omitted value keeps the saved one.
    * @returns Updated collection.
    * @rejects When validation, authorization, persistence, auditing, or operation logging fails.
    */
   updateCollection(
-    input: CollectionWriteInput & {
+    input: Partial<CollectionWriteInput> & {
       /**
        * Authenticated actor.
        */
@@ -4083,6 +4132,119 @@ export function createCatalogService(
         viewer,
       );
       return products[0] ?? null;
+    },
+    /**
+     * Searches approved public products and the viewer's own products.
+     *
+     * @param input - Search input.
+     * @returns Ranked page of matching products.
+     * @rejects When product data cannot be queried.
+     */
+    async searchProducts({
+      page: requestedPage,
+      productTypeSlug,
+      query,
+      viewer,
+    }) {
+      const text = query.trim();
+      const page = Math.max(1, Math.trunc(requestedPage ?? 1));
+      const empty = {
+        items: [],
+        page,
+        pageSize: productSearchPageSize,
+        total: 0,
+      };
+      if (text.length < SEARCH_QUERY_MIN_LENGTH) return empty;
+      const typeFilter = productTypeSlug
+        ? sql`product_types.slug = ${productTypeSlug}`
+        : sql`true`;
+      // The index holds only public products, so the viewer's own unlisted products are matched here on the same fields except description.
+      const result = await db.execute(sql`
+        with query as (select ${searchQueryExpression(text)} as value),
+        matches as (
+          select search_documents.source_id as id,
+            ts_rank_cd(search_documents.search_vector, query.value) as rank
+          from search_documents cross join query
+          where search_documents.kind = 'product'
+            and search_documents.search_vector @@ query.value
+          union all
+          select own.id, ts_rank_cd(own_vector.value, query.value) as rank
+          from product own
+          join makers on makers.id = own.maker_id
+          join product_types own_type on own_type.id = own.product_type_id
+          left join lateral (
+            select string_agg(label, ' ') as labels
+            from product_alias where product_id = own.id
+          ) aliases on true
+          left join lateral (
+            select concat_ws(' ', concept.canonical_label_fallback, string_agg(alias.label, ' ')) as labels
+            from catalog_terminology_concept concept
+            left join catalog_terminology_alias alias
+              on alias.canonical_namespace = concept.namespace and alias.concept_id = concept.id
+            where concept.namespace = 'product-type' and concept.key = own_type.slug
+            group by concept.id, concept.canonical_label_fallback
+          ) type_terms on true
+          cross join query
+          cross join lateral (
+            select setweight(to_tsvector('simple', normalize_search_text(concat_ws(' ', own.name, aliases.labels))), 'A') ||
+              setweight(to_tsvector('simple', normalize_search_text(concat_ws(' ', makers.name, own_type.name, type_terms.labels))), 'B') as value
+          ) own_vector
+          where own.owner_clerk_id = ${viewer.clerkId}
+            and not (own.approval_status = 'approved' and not own.is_private)
+            and own_vector.value @@ query.value
+        ),
+        ranked as (
+          select id, max(rank) as rank from matches group by id
+        ),
+        filtered as (
+          select ranked.id, ranked.rank, product.name
+          from ranked
+          join product on product.id = ranked.id
+          join product_types on product_types.id = product.product_type_id
+          where ${typeFilter}
+        )
+        -- The left join keeps one row, and so the total, when the page is past the end.
+        select page_rows.id, (select count(*) from filtered) as total
+        from (select 1) one
+        left join lateral (
+          select filtered.id from filtered
+          order by
+            (normalize_search_text(filtered.name) = normalize_search_text(${text})) desc,
+            (normalize_search_text(filtered.name) like normalize_search_text(${text}) || '%') desc,
+            filtered.rank desc,
+            normalize_search_text(filtered.name),
+            filtered.id
+          limit ${productSearchPageSize} offset ${(page - 1) * productSearchPageSize}
+        ) page_rows on true
+      `);
+      const rows = result.rows as Array<{
+        /** Matching product ID, or `null` past the last page. */
+        id: number | string | null;
+        /** Matching products across all pages. */
+        total: number | string;
+      }>;
+      const total = Number(rows[0]?.total ?? 0);
+      const ids = rows.flatMap((row) =>
+        row.id === null ? [] : [Number(row.id)],
+      );
+      if (ids.length === 0) return { ...empty, total };
+      const products = new Map(
+        (
+          await queryProducts(
+            db,
+            undefined,
+            undefined,
+            { ...viewer, role: "user" },
+            ids,
+          )
+        ).map((product) => [product.id, product]),
+      );
+      return {
+        items: ids.flatMap((id) => products.get(id) ?? []),
+        page,
+        pageSize: productSearchPageSize,
+        total,
+      };
     },
     /**
      * Deletes a reusable slider magnet preset.
@@ -6404,7 +6566,8 @@ export function createCollectionsService(
         "not_found",
         "Collection item does not exist.",
       );
-    if (item.installedParentId != null) {
+    // An installed part inherits privacy, so only a change is an error.
+    if (item.installedParentId != null && item.isPrivate !== input.isPrivate) {
       throw new CollectionItemPrivacyInheritedError(item.installedParentId);
     }
     const actorIsModerating = item.ownerId !== actorUser.id;
@@ -8193,12 +8356,14 @@ export function createCollectionsService(
      *
      * @param actor - Authenticated actor.
      * @param collectionId - Collection identifier.
+     * @param options - Listing options.
      * @returns Owned collection items visible to the actor.
      * @rejects When the required catalog data cannot be queried.
      */
-    async listOwned(actor, collectionId) {
+    async listOwned(actor, collectionId, options = {}) {
       return await queryOwnedItems(db, actor.clerkId, undefined, {
         collectionId,
+        includeDeparted: options.includeDeparted,
         includePrivate: true,
         viewerClerkId: actor.clerkId,
         viewerCanManage: hasPermission(actor, "collections.manage"),
@@ -8416,16 +8581,19 @@ export function createCollectionsService(
               })
               .from(schema.userCollection)
               .where(eq(schema.userCollection.id, input.collectionId))
-              .limit(1);
+              .limit(1)
+              .for("update");
             if (!row || (row.ownerId !== actorUser.id && !canManage)) {
               throw new CollectionRuleError(
                 "not_found",
                 "Collection does not exist.",
               );
             }
+            // Read under the row lock, so a concurrent edit is not written back.
+            const isPrivate = input.isPrivate ?? row.isPrivate;
             const actorIsModerating = row.ownerId !== actorUser.id;
             if (
-              !input.isPrivate &&
+              !isPrivate &&
               row.privatedByClerkId &&
               row.privatedByClerkId !== input.actor.clerkId &&
               !actorIsModerating
@@ -8435,13 +8603,22 @@ export function createCollectionsService(
                 "Collection is private by an administrator.",
               );
             }
-            if (row.isPrivate && !input.isPrivate) {
+            if (row.isPrivate && !isPrivate) {
               await assertCollectionAssembliesMayBePublic(
                 tx,
                 input.collectionId,
               );
             }
-            const values = validatedCollectionValues(input);
+            const values = validatedCollectionValues({
+              description:
+                input.description === undefined
+                  ? row.description
+                  : input.description,
+              isPrivate,
+              name: input.name ?? row.name,
+              summary:
+                input.summary === undefined ? row.summary : input.summary,
+            });
             const before = {
               description: row.description,
               id: input.collectionId,
@@ -8453,12 +8630,12 @@ export function createCollectionsService(
               .update(schema.userCollection)
               .set({
                 ...values,
-                ...(input.isPrivate === row.isPrivate
+                ...(isPrivate === row.isPrivate
                   ? { updatedAt: new Date() }
                   : privacyUpdate({
                       actorClerkId: input.actor.clerkId,
                       actorIsModerating,
-                      isPrivate: input.isPrivate,
+                      isPrivate: isPrivate,
                       reason: input.reason,
                     })),
               })
@@ -8467,7 +8644,7 @@ export function createCollectionsService(
             const after = {
               description: values.description,
               id: input.collectionId,
-              isPrivate: input.isPrivate,
+              isPrivate: isPrivate,
               name: values.name,
               summary: values.summary,
             };
@@ -8481,7 +8658,7 @@ export function createCollectionsService(
               reason: input.reason,
               targetId: input.collectionId,
             });
-            if (input.isPrivate !== row.isPrivate) {
+            if (isPrivate !== row.isPrivate) {
               await writeCollectionAudit(audit, tx, {
                 actor: input.actor,
                 actorUser,
@@ -8991,22 +9168,26 @@ export function createCollectionsService(
               materialAssignmentIds: input.materialAssignmentIds,
               productId,
             });
-            await tx
-              .update(schema.collectionItem)
-              .set({
-                ...(input.description !== undefined
-                  ? {
-                      description: normalizeOptionalDescription(
-                        input.description,
-                      ),
-                    }
-                  : {}),
-                displayName: input.displayName.trim(),
-                ...(input.serialNumber !== undefined
-                  ? { serialNumber: normalizeOptionalText(input.serialNumber) }
-                  : {}),
-              })
-              .where(eq(schema.collectionItem.id, input.collectionItemId));
+            const itemFields = {
+              ...(input.description !== undefined
+                ? {
+                    description: normalizeOptionalDescription(
+                      input.description,
+                    ),
+                  }
+                : {}),
+              ...(input.displayName !== undefined
+                ? { displayName: input.displayName.trim() }
+                : {}),
+              ...(input.serialNumber !== undefined
+                ? { serialNumber: normalizeOptionalText(input.serialNumber) }
+                : {}),
+            };
+            if (Object.keys(itemFields).length > 0)
+              await tx
+                .update(schema.collectionItem)
+                .set(itemFields)
+                .where(eq(schema.collectionItem.id, input.collectionItemId));
 
             if (
               input.installedPenPartCollectionItemIds !== undefined ||
@@ -9446,7 +9627,7 @@ export function createCollectionsService(
                 input.description === undefined
                   ? item.description
                   : normalizeOptionalDescription(input.description),
-              displayName: input.displayName.trim(),
+              displayName: input.displayName?.trim() ?? item.displayName,
               installedButtonId:
                 input.installedButton === undefined
                   ? item.installedButtonId

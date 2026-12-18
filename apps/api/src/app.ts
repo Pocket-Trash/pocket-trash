@@ -25,6 +25,8 @@ import { routePath } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { clerkWebhookPath } from "./clerk-webhooks.js";
 import { linearWebhookPath, linearWebhookSchema } from "./linear-webhooks.js";
+import { registerUserRoutes, type UserRuntime } from "./user-routes.js";
+import { registerUserWriteRoutes } from "./user-write-routes.js";
 
 /** OpenAPI schema for storage upload error codes. */
 const uploadErrorSchema = z.object({
@@ -205,6 +207,17 @@ type AppDependencies = {
   /** Fixed upload runtime used by tests. */
   uploadRuntime?: UploadRuntime;
   /**
+   * Resolves the user-route runtime from environment bindings.
+   *
+   * @param bindings - Cloudflare request bindings.
+   * @returns User-route runtime for the request.
+   */
+  getUserRuntime?: (
+    bindings: ApiBindings,
+  ) => Promise<UserRuntime> | UserRuntime;
+  /** Fixed user-route runtime used by tests. */
+  userRuntime?: UserRuntime;
+  /**
    * Resolves the Clerk webhook runtime for a request.
    *
    * @param bindings - Request environment bindings.
@@ -343,13 +356,17 @@ export type UploadRuntime = {
 };
 
 /** Request bindings and variables shared by API routes and their middleware. */
-type ApiEnv = {
+export type ApiEnv = {
   /** Cloudflare environment bindings. */
   Bindings: ApiBindings;
   /** Request-local state. */
   Variables: {
     /** Authenticated storage runtime attached by upload middleware. */
     uploadRuntime: UploadRuntime;
+    /** Signed-in user, always with role `user`, attached by user-route middleware. */
+    userActor: UploadActor;
+    /** User-route runtime attached by user-route middleware. */
+    userRuntime: UserRuntime;
   };
 };
 
@@ -1275,6 +1292,23 @@ export function createApp(dependencies: AppDependencies = {}) {
       500: internalErrorResponse,
     },
   });
+
+  /**
+   * Resolves the user runtime for a request.
+   *
+   * @param context - Request context.
+   * @returns The configured user runtime.
+   * @rejects When no user runtime is configured.
+   */
+  const resolveUserRuntime = async (context: Context<ApiEnv>) => {
+    const runtime =
+      (await dependencies.getUserRuntime?.(context.env)) ??
+      dependencies.userRuntime;
+    if (!runtime) throw new Error("User routes are not configured.");
+    return runtime;
+  };
+  registerUserRoutes(api, resolveUserRuntime);
+  registerUserWriteRoutes(api, resolveUserRuntime);
 
   app.route(apiPrefix, api);
   app.openAPIRegistry.registerPath({

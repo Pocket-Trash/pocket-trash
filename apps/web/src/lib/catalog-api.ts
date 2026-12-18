@@ -51,8 +51,10 @@ import {
   collectionDeletionSchema,
   collectionEditSchema,
   collectionItemDeletionSchema,
+  collectionItemVisibilitySchema,
   collectionProductTypeSchema,
   collectionSaveSchema,
+  collectionVisibilitySchema,
   finishOptionSchema,
   idSchema,
   optionalBearingSchema,
@@ -2792,15 +2794,7 @@ export const decideCollectionItemApproval = createServerFn({ method: "POST" })
  * @rejects If input validation, authentication, service loading, service authorization, auditing, operation logging, or persistence fails.
  */
 export const setCollectionVisibility = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z
-      .object({
-        isPrivate: z.boolean(),
-        collectionId: idSchema,
-        reason: z.string().max(1000).optional(),
-      })
-      .parse(input),
-  )
+  .validator((input: unknown) => collectionVisibilitySchema.parse(input))
   .handler(async ({ data }) => {
     const actor = await requireActor();
     const { s } = await import("@/lib/services");
@@ -2816,15 +2810,7 @@ export const setCollectionVisibility = createServerFn({ method: "POST" })
  * @rejects If input validation, authentication, service loading, service authorization, auditing, operation logging, or persistence fails.
  */
 export const setCollectionItemVisibility = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z
-      .object({
-        collectionItemId: idSchema,
-        isPrivate: z.boolean(),
-        reason: z.string().max(1000).optional(),
-      })
-      .parse(input),
-  )
+  .validator((input: unknown) => collectionItemVisibilitySchema.parse(input))
   .handler(async ({ data }) => {
     const actor = await requireActor();
     const { s } = await import("@/lib/services");
