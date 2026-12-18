@@ -176,6 +176,7 @@ describe("account database erasure", () => {
           select
             (select count(*)::int from users where clerk_id = 'user_to_erase') as users,
             (select count(*)::int from user_settings) as settings,
+            (select count(*)::int from user_notifications) as notifications,
             (select count(*)::int from user_collection where name = 'Erased collection') as collections,
             (select count(*)::int from collection_item where display_name = 'Erased item') as items,
             (select count(*)::int from collection_item_ownership_period) as "ownershipPeriods",
@@ -189,6 +190,7 @@ describe("account database erasure", () => {
         collections: 0,
         feedback: 0,
         items: 0,
+        notifications: 0,
         ownershipPeriods: 1,
         resources: 0,
         settings: 0,
@@ -489,6 +491,8 @@ async function seedInventory(client: PGlite) {
     ) e where u.clerk_id = 'user_to_erase';
     insert into user_settings (user_id)
       select id from users where clerk_id = 'user_to_erase';
+    insert into user_notifications (user_id, send_id, title, message)
+      select id, 'erasure-send', 'Erased title', 'Erased message' from users where clerk_id = 'user_to_erase';
 
     insert into makers (name, slug, root_url) values ('Shared maker', 'shared-maker', 'https://maker.test');
     insert into maker_image (

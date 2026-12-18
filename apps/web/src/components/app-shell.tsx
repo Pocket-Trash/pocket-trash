@@ -8,6 +8,7 @@ import { Link } from "@tanstack/react-router";
 import type React from "react";
 import { GlobalSearch } from "@/components/global-search";
 import { LanguageSelect } from "@/components/language-select";
+import { NotificationBell } from "@/components/notification-bell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
 import { cn } from "@/lib/utils";
@@ -217,6 +218,7 @@ function AppShellControls() {
         onLocaleChange={setLocale}
       />
       <ThemeToggle />
+      <NotificationBell />
       <UserMenu />
       <GlobalSearch />
     </div>

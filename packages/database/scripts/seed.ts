@@ -38,6 +38,7 @@ import {
   type SliderMagnetConfigurationValue,
   sliderMagnetPreset,
   user,
+  userNotification,
   userSettings,
 } from "../src/schema/index.js";
 
@@ -726,6 +727,27 @@ export async function loadKapedcSeedData(): Promise<KapedcSeedSnapshot> {
   return { ...snapshot, products };
 }
 
+/** Sample notifications every seeded user receives, newest last. */
+const seedNotifications = [
+  {
+    message:
+      "Your notifications appear here and in the bell beside your account menu.",
+    sendId: "seed-welcome",
+    title: "Welcome to notifications",
+  },
+  {
+    message:
+      "Messages support **Markdown**, including [links](/help) and lists:\n\n- one\n- two",
+    sendId: "seed-markdown",
+    title: "Formatted message",
+  },
+  {
+    message: "This notification is the newest seeded one.",
+    sendId: "seed-latest",
+    title: "Latest update",
+  },
+];
+
 /**
  * Upserts the users and preferences needed in non-production databases.
  *
@@ -766,6 +788,16 @@ export async function seedUsersAndSettings(db: ReturnType<typeof createDb>) {
         target: userSettings.userId,
       });
   }
+
+  // Fixed send IDs keep reseeding from duplicating the sample notifications.
+  await db
+    .insert(userNotification)
+    .values(
+      users.flatMap(({ id }) =>
+        seedNotifications.map((value) => ({ ...value, userId: id })),
+      ),
+    )
+    .onConflictDoNothing();
 }
 
 /**

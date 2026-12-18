@@ -19,6 +19,10 @@ import {
   createFeedbackService,
   type FeedbackService,
 } from "./feedback/index.js";
+import {
+  createNotificationsService,
+  type NotificationsService,
+} from "./notifications/index.js";
 import { createSearchService, type SearchService } from "./search/index.js";
 import { createTrendsService, type TrendsService } from "./trends/index.js";
 import {
@@ -40,6 +44,8 @@ export type DbServices = {
   erasure: ErasureService;
   /** Product-feedback service. */
   feedback: FeedbackService;
+  /** Per-user notification service. */
+  notifications: NotificationsService;
   /** Privacy-safe public Trends service. */
   trends: TrendsService;
   /** Public full-text search service. */
@@ -79,6 +85,7 @@ export function createDbServices(db: Database, logger: Logger): DbServices {
     collections: createCollectionsService(db, users, audit, logger),
     erasure: createErasureService(db, logger, undefined, audit),
     feedback: createFeedbackService(db, logger, audit),
+    notifications: createNotificationsService(db, logger),
     search: createSearchService(db),
     trends: createTrendsService(db),
     userSettings: createUserSettingsService(db, users, logger),
@@ -230,6 +237,13 @@ export {
   FeedbackStateError,
   FeedbackSubmissionLimitError,
 } from "./feedback/index.js";
+export type {
+  NotificationItem,
+  NotificationPage,
+  NotificationsService,
+  SendNotificationInput,
+} from "./notifications/index.js";
+export { notificationPageSize } from "./notifications/index.js";
 export type {
   SearchCounts,
   SearchGroup,

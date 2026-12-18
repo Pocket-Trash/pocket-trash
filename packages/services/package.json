@@ -54,7 +54,7 @@
     "@package/feature-flags": "workspace:*",
     "@package/logger": "workspace:*",
     "@package/storage": "workspace:*",
-    "@pocket-trash/localizations": "^0.59.3",
+    "@pocket-trash/localizations": "^0.60.0",
     "drizzle-orm": "1.0.0-rc.4",
     "zod": "^4.6.6"
   },

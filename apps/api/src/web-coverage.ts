@@ -65,6 +65,7 @@ export const plannedGroups = {
   feedback: "ENG-734",
   settings: "ENG-735",
   publicBrowsing: "ENG-736",
+  notifications: "ENG-769",
 } as const satisfies Record<string, string>;
 
 /**
@@ -650,6 +651,10 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   planFeedback: { exempt: "admin" },
   syncFeedbackStatus: { exempt: "admin" },
   toggleFeedbackVote: { planned: "feedback" },
+  // lib/notifications.ts
+  getUnreadNotificationCount: { planned: "notifications" },
+  loadNotificationsPage: { planned: "notifications" },
+  markNotificationsRead: { planned: "notifications" },
   // lib/resources.ts
   canManageResources: {
     exempt: "web-only",

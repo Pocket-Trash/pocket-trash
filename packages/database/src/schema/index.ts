@@ -6,6 +6,7 @@ export * from "./erasure.js";
 export * from "./feature-flags.js";
 export * from "./feedback.js";
 export * from "./fountain-pens.js";
+export * from "./notifications.js";
 export * from "./pens.js";
 export * from "./relations.js";
 export * from "./resources.js";

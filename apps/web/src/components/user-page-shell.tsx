@@ -1,5 +1,6 @@
 import {
   faArrowRightFromBracket,
+  faBell,
   faChartBar,
   faFiles,
   faFlask,
@@ -31,6 +32,7 @@ export type UserSection =
   | "account"
   | "beta-features"
   | "collections"
+  | "notifications"
   | "resources"
   | "settings"
   | "trends";
@@ -96,6 +98,12 @@ export function UserPageShell({
       icon: faChartBar,
       label: t("web.trends.title"),
       to: "/user/trends",
+    },
+    {
+      active: section === "notifications",
+      icon: faBell,
+      label: t("web.navigation.notifications"),
+      to: "/user/notifications",
     },
     {
       active: section === "resources",
