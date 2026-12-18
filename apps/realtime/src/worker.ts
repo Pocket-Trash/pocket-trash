@@ -21,14 +21,20 @@ export type RealtimePushTarget =
 
 /** WebSocket subprotocol the browser offers and the hub accepts. */
 const liveProtocol = "pocket-trash-notifications";
-/** Header the API sets to the account's socket tag (a hashed Clerk ID) before forwarding a socket. */
-const liveTagHeader = "x-pocket-trash-live-tag";
+/**
+ * Header the API sets to the account's socket tag (a hashed Clerk ID) before forwarding a socket.
+ * Its name contains `key`, so Workers Logs redacts the value.
+ */
+const liveTagHeader = "x-pocket-trash-live-key";
 /** Header the API sets to the hub name before forwarding a socket. */
 const liveHubHeader = "x-pocket-trash-live-hub";
 /** Most sockets one hub object accepts. */
 const maxHubSockets = 32_768;
-/** Most sockets one account may hold, so one account cannot fill the hub. */
-const maxAccountSockets = 10;
+/**
+ * Most sockets one account may hold, so one account cannot fill the hub. High, because sockets
+ * from sleeping devices stay counted until Cloudflare notices they are gone.
+ */
+const maxAccountSockets = 100;
 
 /** Row of the hub object's single-row `hub` table. */
 type HubRow = {

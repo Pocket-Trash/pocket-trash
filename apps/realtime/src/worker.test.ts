@@ -152,7 +152,7 @@ describe("notification hub", () => {
     const { ctx, hub: target } = hub({});
     const response = (await target.fetch(
       new Request("https://realtime.internal/live", {
-        headers: { upgrade: "websocket", "x-pocket-trash-live-tag": "t1" },
+        headers: { upgrade: "websocket", "x-pocket-trash-live-key": "t1" },
       }),
     )) as unknown as {
       /** Recorded init. */
@@ -173,12 +173,12 @@ describe("notification hub", () => {
 
   it("refuses a socket past the per-account limit", async () => {
     const { ctx, hub: target } = hub({
-      t1: Array.from({ length: 10 }, () => socket().socket),
+      t1: Array.from({ length: 100 }, () => socket().socket),
     });
 
     const response = await target.fetch(
       new Request("https://realtime.internal/live", {
-        headers: { upgrade: "websocket", "x-pocket-trash-live-tag": "t1" },
+        headers: { upgrade: "websocket", "x-pocket-trash-live-key": "t1" },
       }),
     );
 

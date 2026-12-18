@@ -15,6 +15,7 @@ import {
   type ApiBindings,
   createApp,
   liveProtocol,
+  notificationsLivePath,
   type UserLimit,
 } from "./app.js";
 import { drainAuditQueue } from "./audit.js";
@@ -88,7 +89,7 @@ export const app = createApp({
        *
        * @param request - Upgrade request.
        * @param token - Clerk session token from the protocol header.
-       * @returns The Clerk ID, or `null` when the socket may not connect.
+       * @returns The Clerk ID, `null` when the socket may not connect, or `"rate_limited"`.
        */
       authenticate: async (request, token) => {
         const { logger, services } = createApiServices(bindings);
@@ -104,8 +105,9 @@ export const app = createApp({
             bindings,
             services.db.erasure.assertAccountActive,
             logger,
+            { limiter: "LIVE_CONNECT_LIMITER", route: notificationsLivePath },
           );
-          return actor && actor !== "rate_limited" ? actor.clerkId : null;
+          return actor === "rate_limited" ? actor : (actor?.clerkId ?? null);
         } finally {
           await services.close();
         }

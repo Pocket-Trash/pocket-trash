@@ -133,7 +133,7 @@ describe("api", () => {
 
   it("authenticates live sockets and keeps the token from the realtime Worker", async () => {
     const authenticate = vi.fn(async (_request: Request, token: string) =>
-      token === "good" ? "user_a" : null,
+      token === "good" ? "user_a" : token === "busy" ? "rate_limited" : null,
     );
     const rejected = new Response("rejected");
     const app = createApp({
@@ -173,6 +173,14 @@ describe("api", () => {
         "sec-websocket-protocol": "pocket-trash-notifications, bearer.bad",
       }),
     ).toBe(rejected);
+    expect(
+      (
+        await open({
+          ...upgrade,
+          "sec-websocket-protocol": "pocket-trash-notifications, bearer.busy",
+        })
+      ).status,
+    ).toBe(429);
     expect(fetch).not.toHaveBeenCalled();
 
     const response = await open({
@@ -184,7 +192,7 @@ describe("api", () => {
     expect(Object.fromEntries(forwarded.headers)).toEqual({
       upgrade: "websocket",
       "x-pocket-trash-live-hub": "pr-42",
-      "x-pocket-trash-live-tag": hashLogIdentifier("user_a"),
+      "x-pocket-trash-live-key": hashLogIdentifier("user_a"),
     });
     expect(forwarded.url).not.toContain("good");
 

@@ -51,9 +51,9 @@ export const liveProtocol = "pocket-trash-notifications";
 export const liveTokenPrefix = "bearer.";
 /**
  * Header carrying the account's socket tag to the realtime Worker. Matches `apps/realtime`.
- * The tag is a hashed Clerk ID, because Workers Logs records request headers.
+ * The tag is a hashed Clerk ID, and the name contains `key` so Workers Logs redacts it.
  */
-const liveTagHeader = "x-pocket-trash-live-tag";
+const liveTagHeader = "x-pocket-trash-live-key";
 /** Header carrying the hub name to the realtime Worker. Matches `apps/realtime`. */
 const liveHubHeader = "x-pocket-trash-live-hub";
 /** Client log-ingestion endpoint. */
@@ -75,6 +75,7 @@ export type ApiBindings = Omit<
   | "REALTIME_HUB"
   | "USER_READ_LIMITER"
   | "USER_WRITE_LIMITER"
+  | "LIVE_CONNECT_LIMITER"
 > & {
   /** Deployment environment name. */
   APP_ENV?: string;
@@ -82,6 +83,11 @@ export type ApiBindings = Omit<
   USER_READ_LIMITER?: RateLimit;
   /** Per-user write limit; requests pass when it is missing. */
   USER_WRITE_LIMITER?: RateLimit;
+  /**
+   * Per-user live-socket connect limit, tight because each connect spends a Durable Object
+   * request from the account's shared daily allowance. Connects pass when it is missing.
+   */
+  LIVE_CONNECT_LIMITER?: RateLimit;
   /** Axiom dataset receiving API logs. */
   AXIOM_DATASET?: string;
   /** Optional Axiom edge-ingestion domain. */
@@ -270,9 +276,13 @@ export type LiveRuntime = {
    *
    * @param request - Upgrade request, for its origin.
    * @param token - Clerk session token from the socket protocol header.
-   * @returns The account's Clerk ID, or `null` when the token, origin, or account is not valid.
+   * @returns The account's Clerk ID, `null` when the token, origin, or account is not valid, or
+   *   `"rate_limited"` when the account connected too often.
    */
-  authenticate(request: Request, token: string): Promise<string | null>;
+  authenticate(
+    request: Request,
+    token: string,
+  ): Promise<string | "rate_limited" | null>;
   /**
    * Accepts the socket only to close it with code 4401, so the browser can tell a sign-in
    * failure from a network drop and stop reconnecting.
@@ -311,7 +321,10 @@ export type LinearWebhookRuntime = {
 };
 
 /** Per-user rate limit binding names. */
-export type UserLimiter = "USER_READ_LIMITER" | "USER_WRITE_LIMITER";
+export type UserLimiter =
+  | "USER_READ_LIMITER"
+  | "USER_WRITE_LIMITER"
+  | "LIVE_CONNECT_LIMITER";
 
 /** The per-user limit a request counts against, and its route for logs. */
 export type UserLimit = {
@@ -661,6 +674,11 @@ export function createApp(dependencies: AppDependencies = {}) {
     if (!realtime || !runtime)
       return context.json({ error: "Realtime is not configured." }, 503);
     const clerkId = await runtime.authenticate(context.req.raw, token);
+    // A plain 429 reads as a dropped connection, so the browser retries later; 4401 would stop it.
+    if (clerkId === "rate_limited")
+      return context.json({ error: "rate_limited" }, 429, {
+        "retry-after": "60",
+      });
     if (!clerkId) return runtime.reject();
     // A fresh request, so the token never reaches the realtime Worker.
     return await realtime.fetch(
@@ -689,6 +707,10 @@ export function createApp(dependencies: AppDependencies = {}) {
     },
     responses: {
       101: { description: "The socket is open, or closes at once with 4401." },
+      429: {
+        description: "The account opened too many sockets in the last minute.",
+        content: jsonContent(ErrorResponseSchema),
+      },
       400: {
         description: "The live subprotocols are missing.",
         content: jsonContent(ErrorResponseSchema),
