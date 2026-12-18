@@ -1,5 +1,5 @@
 import type { Database } from "@package/database";
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 
 /** Stable search result kinds emitted by the public search index. */
 export type SearchKind =
@@ -179,6 +179,21 @@ function splitPrefixQuery(query: string): PrefixQuery {
 }
 
 /**
+ * Builds the text-search query for a user query, matching its final word as a prefix.
+ *
+ * @param query - User query.
+ * @returns SQL `tsquery` expression.
+ */
+export function searchQueryExpression(query: string): SQL {
+  const { base, prefix } = splitPrefixQuery(query);
+  return prefix
+    ? base
+      ? sql`websearch_to_tsquery('simple', normalize_search_text(${base})) && to_tsquery('simple', normalize_search_text(${prefix}) || ':*')`
+      : sql`to_tsquery('simple', normalize_search_text(${prefix}) || ':*')`
+    : sql`websearch_to_tsquery('simple', normalize_search_text(${base}))`;
+}
+
+/**
  * Creates an empty scope-count response.
  *
  * @returns Zero counts for every public search scope.
@@ -222,12 +237,7 @@ export function createSearchService(db: Database): SearchService {
         return { counts: emptyCounts(), items: [], page, pageSize, total: 0 };
       }
 
-      const { base, prefix } = splitPrefixQuery(query);
-      const queryExpression = prefix
-        ? base
-          ? sql`websearch_to_tsquery('simple', normalize_search_text(${base})) && to_tsquery('simple', normalize_search_text(${prefix}) || ':*')`
-          : sql`to_tsquery('simple', normalize_search_text(${prefix}) || ':*')`
-        : sql`websearch_to_tsquery('simple', normalize_search_text(${base}))`;
+      const queryExpression = searchQueryExpression(query);
       const groupFilter =
         group === "all"
           ? sql`true`

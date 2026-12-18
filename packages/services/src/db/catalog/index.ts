@@ -58,6 +58,7 @@ import type {
   WeightMeasurement,
   WeightUnit,
 } from "../../measurements.js";
+import { SEARCH_QUERY_MIN_LENGTH } from "../../search-limits.js";
 import {
   assertMaterialScope,
   attachImages as attachStoredImages,
@@ -77,6 +78,7 @@ import {
   writeProductAdminAudit,
   writeProductAudit,
 } from "../audit/products.js";
+import { searchQueryExpression } from "../search/index.js";
 import type { UsersService } from "../users/index.js";
 import { CollectionRuleError } from "./collection-rule-error.js";
 import {
@@ -518,6 +520,21 @@ export type CatalogFinishOption = {
  * Authenticated actor whose permissions control catalog visibility.
  */
 export type CatalogViewer = Actor;
+
+/** Number of products in one page of product search results. */
+export const productSearchPageSize = 20;
+
+/** One page of product search results. */
+export type CatalogProductSearchPage = {
+  /** Matching products in ranked order. */
+  items: CatalogProduct[];
+  /** One-based page number. */
+  page: number;
+  /** Products per page. */
+  pageSize: number;
+  /** Matching products across all pages. */
+  total: number;
+};
 
 /**
  * Stored catalog image metadata, ordering, and soft-deletion state.
@@ -1609,6 +1626,27 @@ export type CatalogService = {
     productSlug: string,
     viewer?: CatalogViewer,
   ): Promise<CatalogProduct | null>;
+  /**
+   * Searches approved public products and the viewer's own products, including pending and private ones.
+   *
+   * @param input - Search input.
+   * @param input.query - User query; shorter than 2 characters matches nothing.
+   * @param input.productTypeSlug - Optional product type filter.
+   * @param input.page - One-based page number.
+   * @param input.viewer - Signed-in viewer.
+   * @returns Ranked page of matching products.
+   * @rejects When product data cannot be queried.
+   */
+  searchProducts(input: {
+    /** User query; shorter than 2 characters matches nothing. */
+    query: string;
+    /** Optional product type filter. */
+    productTypeSlug?: string;
+    /** One-based page number. */
+    page?: number;
+    /** Signed-in viewer. */
+    viewer: CatalogViewer;
+  }): Promise<CatalogProductSearchPage>;
   /**
    * Returns one public maker profile and its public catalog content.
    *
@@ -4094,6 +4132,119 @@ export function createCatalogService(
         viewer,
       );
       return products[0] ?? null;
+    },
+    /**
+     * Searches approved public products and the viewer's own products.
+     *
+     * @param input - Search input.
+     * @returns Ranked page of matching products.
+     * @rejects When product data cannot be queried.
+     */
+    async searchProducts({
+      page: requestedPage,
+      productTypeSlug,
+      query,
+      viewer,
+    }) {
+      const text = query.trim();
+      const page = Math.max(1, Math.trunc(requestedPage ?? 1));
+      const empty = {
+        items: [],
+        page,
+        pageSize: productSearchPageSize,
+        total: 0,
+      };
+      if (text.length < SEARCH_QUERY_MIN_LENGTH) return empty;
+      const typeFilter = productTypeSlug
+        ? sql`product_types.slug = ${productTypeSlug}`
+        : sql`true`;
+      // The index holds only public products, so the viewer's own unlisted products are matched here on the same fields except description.
+      const result = await db.execute(sql`
+        with query as (select ${searchQueryExpression(text)} as value),
+        matches as (
+          select search_documents.source_id as id,
+            ts_rank_cd(search_documents.search_vector, query.value) as rank
+          from search_documents cross join query
+          where search_documents.kind = 'product'
+            and search_documents.search_vector @@ query.value
+          union all
+          select own.id, ts_rank_cd(own_vector.value, query.value) as rank
+          from product own
+          join makers on makers.id = own.maker_id
+          join product_types own_type on own_type.id = own.product_type_id
+          left join lateral (
+            select string_agg(label, ' ') as labels
+            from product_alias where product_id = own.id
+          ) aliases on true
+          left join lateral (
+            select concat_ws(' ', concept.canonical_label_fallback, string_agg(alias.label, ' ')) as labels
+            from catalog_terminology_concept concept
+            left join catalog_terminology_alias alias
+              on alias.canonical_namespace = concept.namespace and alias.concept_id = concept.id
+            where concept.namespace = 'product-type' and concept.key = own_type.slug
+            group by concept.id, concept.canonical_label_fallback
+          ) type_terms on true
+          cross join query
+          cross join lateral (
+            select setweight(to_tsvector('simple', normalize_search_text(concat_ws(' ', own.name, aliases.labels))), 'A') ||
+              setweight(to_tsvector('simple', normalize_search_text(concat_ws(' ', makers.name, own_type.name, type_terms.labels))), 'B') as value
+          ) own_vector
+          where own.owner_clerk_id = ${viewer.clerkId}
+            and not (own.approval_status = 'approved' and not own.is_private)
+            and own_vector.value @@ query.value
+        ),
+        ranked as (
+          select id, max(rank) as rank from matches group by id
+        ),
+        filtered as (
+          select ranked.id, ranked.rank, product.name
+          from ranked
+          join product on product.id = ranked.id
+          join product_types on product_types.id = product.product_type_id
+          where ${typeFilter}
+        )
+        -- The left join keeps one row, and so the total, when the page is past the end.
+        select page_rows.id, (select count(*) from filtered) as total
+        from (select 1) one
+        left join lateral (
+          select filtered.id from filtered
+          order by
+            (normalize_search_text(filtered.name) = normalize_search_text(${text})) desc,
+            (normalize_search_text(filtered.name) like normalize_search_text(${text}) || '%') desc,
+            filtered.rank desc,
+            normalize_search_text(filtered.name),
+            filtered.id
+          limit ${productSearchPageSize} offset ${(page - 1) * productSearchPageSize}
+        ) page_rows on true
+      `);
+      const rows = result.rows as Array<{
+        /** Matching product ID, or `null` past the last page. */
+        id: number | string | null;
+        /** Matching products across all pages. */
+        total: number | string;
+      }>;
+      const total = Number(rows[0]?.total ?? 0);
+      const ids = rows.flatMap((row) =>
+        row.id === null ? [] : [Number(row.id)],
+      );
+      if (ids.length === 0) return { ...empty, total };
+      const products = new Map(
+        (
+          await queryProducts(
+            db,
+            undefined,
+            undefined,
+            { ...viewer, role: "user" },
+            ids,
+          )
+        ).map((product) => [product.id, product]),
+      );
+      return {
+        items: ids.flatMap((id) => products.get(id) ?? []),
+        page,
+        pageSize: productSearchPageSize,
+        total,
+      };
     },
     /**
      * Deletes a reusable slider magnet preset.
