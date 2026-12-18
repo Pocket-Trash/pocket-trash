@@ -231,7 +231,7 @@ const StatusItemSchema = z
     }),
     name: z.string(),
     productId: z.number().int(),
-    statuses: z.array(DetailSchema),
+    statuses: z.array(z.string()),
   })
   .openapi("CollectionItemStatus");
 
