@@ -30,6 +30,7 @@ import {
   materialSpecific,
   productType,
   user,
+  userNotification,
   userSettings,
 } from "../src/schema/index.js";
 
@@ -806,6 +807,7 @@ describe("user seed", () => {
   it("upserts every approved user and configured preference", async () => {
     const insertedUsers: unknown[] = [];
     const insertedSettings: unknown[] = [];
+    const insertedNotifications: unknown[] = [];
     const selectedUsers = seedUsers.map(({ clerkId }, index) => ({
       clerkId,
       id: index + 1000,
@@ -813,6 +815,10 @@ describe("user seed", () => {
     const db = {
       insert: vi.fn((table: unknown) => ({
         values: vi.fn((value: unknown) => {
+          if (table === userNotification) {
+            insertedNotifications.push(...(value as unknown[]));
+            return { onConflictDoNothing: vi.fn(async () => undefined) };
+          }
           (table === user ? insertedUsers : insertedSettings).push(value);
           return { onConflictDoUpdate: vi.fn(async () => undefined) };
         }),
@@ -833,5 +839,10 @@ describe("user seed", () => {
     ]);
     expect(db.insert).toHaveBeenCalledWith(user);
     expect(db.insert).toHaveBeenCalledWith(userSettings);
+    expect(insertedNotifications).toHaveLength(selectedUsers.length * 3);
+    for (const { id } of selectedUsers)
+      expect(insertedNotifications).toContainEqual(
+        expect.objectContaining({ sendId: "seed-welcome", userId: id }),
+      );
   });
 });
