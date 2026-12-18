@@ -241,6 +241,7 @@ export type {
   NotificationItem,
   NotificationPage,
   NotificationsService,
+  NotificationToastClaim,
   SendNotificationInput,
 } from "./notifications/index.js";
 export { notificationPageSize } from "./notifications/index.js";

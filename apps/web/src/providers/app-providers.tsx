@@ -1,6 +1,7 @@
 import type React from "react";
 import { useRef } from "react";
 import { Toaster } from "sonner";
+import { showNotificationToast } from "@/components/notification-toast";
 import {
   createNotificationsStore,
   NotificationsContext,
@@ -35,7 +36,9 @@ export function AppProviders({
 }) {
   const notifications = useRef<NotificationsStore | null>(null);
   if (!notifications.current)
-    notifications.current = createNotificationsStore();
+    notifications.current = createNotificationsStore({
+      onToast: showNotificationToast,
+    });
   return (
     <InitialUiPreferencesContext.Provider value={initialUiPreferences}>
       <NotificationsContext.Provider value={notifications.current}>
