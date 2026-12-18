@@ -166,6 +166,17 @@ export const Route = createFileRoute("/x")({ server: { handlers: { ...methods } 
     ).toMatch(/apps\/web\/src\/routes\/x\.ts: (?:declare|write|name)/u);
   });
 
+  it("rule 1: ignores handlers outside object literals and in stories", () => {
+    const classMethod = source(
+      `export class Registry { handlers() { return []; } }`,
+    );
+    const story = source(
+      `export const Default = { parameters: { msw: { handlers: [] } } };`,
+      "apps/web/src/components/thing.stories.tsx",
+    );
+    expect(check([classMethod, story], {})).toEqual([]);
+  });
+
   it("rule 1: rejects two functions with the same name", () => {
     const text = `${startImport}export const getThing = createServerFn().handler(async () => 1);`;
     expect(

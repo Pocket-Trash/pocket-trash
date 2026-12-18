@@ -8,8 +8,8 @@ export const webCoverageListPath = "apps/api/src/web-coverage.ts";
 /** Web source files the check parses. */
 const sourceExtensions = /\.(?:[cm]?[jt]sx?)$/u;
 
-/** Test files mock `createServerFn` and never ship. */
-const testFile = /\.(?:test|spec)\.[^.]+$/u;
+/** Test and story files mock web code and never ship. */
+const testFile = /\.(?:test|spec|stories)\.[^.]+$/u;
 
 /** Package that exports `createServerFn`. */
 const startModule = "@tanstack/react-start";
@@ -131,6 +131,7 @@ export function scanWebSources(sources: readonly WebSource[]): WebScan {
     visit(file, (node) => {
       if (
         ts.isObjectLiteralElementLike(node) &&
+        ts.isObjectLiteralExpression(node.parent) &&
         propertyName(node) === "handlers" &&
         !read.has(node)
       )
