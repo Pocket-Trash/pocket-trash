@@ -14,6 +14,9 @@ describe("authorization", () => {
     expect(hasPermission(editor, "collections.manage")).toBe(true);
     expect(hasPermission(editor, "feedback.manage")).toBe(false);
     expect(hasPermission(admin, "audit.export")).toBe(true);
+    expect(hasPermission(admin, "notifications.send")).toBe(true);
+    expect(hasPermission(systemAdmin, "notifications.send")).toBe(true);
+    expect(hasPermission(editor, "notifications.send")).toBe(false);
     expect(hasPermission(admin, "accounts.erase")).toBe(false);
     expect(hasPermission(systemAdmin, "audit.delete")).toBe(true);
     expect(

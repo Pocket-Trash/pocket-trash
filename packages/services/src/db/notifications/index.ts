@@ -1,7 +1,10 @@
 import { type Database, schema } from "@package/database";
 import { type Logger, loggerMessages } from "@package/logger";
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { type Actor, hasPermission } from "../../authorization.js";
 import { hashLogIdentifier } from "../../logging.js";
+import type { AuditService } from "../audit/index.js";
+import { notificationAudit } from "../audit/notifications.js";
 
 /** Notifications shown on one page of the notifications list. */
 export const notificationPageSize = 20;
@@ -42,6 +45,40 @@ export type SendNotificationInput = {
   message: string;
 };
 
+/** Who a staff send reaches. */
+export type StaffNotificationAudience =
+  | {
+      /** Send to the chosen accounts. */
+      type: "users";
+      /** Clerk IDs of the chosen accounts; IDs without an account are skipped. */
+      clerkIds: readonly string[];
+    }
+  | {
+      /** Send to every account that is not banned. */
+      type: "everyone";
+    };
+
+/** A staff send from the admin page. */
+export type StaffNotificationInput = {
+  /** Staff member sending; needs `notifications.send`. */
+  actor: Actor;
+  /** Who receives the notification. */
+  audience: StaffNotificationAudience;
+  /** UUID the page creates once per message, so a retry adds nothing. */
+  sendId: string;
+  /** Plain-text title. */
+  title: string;
+  /** Markdown message. */
+  message: string;
+};
+
+/** Most accounts one chosen-users send accepts. */
+export const maxChosenRecipients = 100;
+
+/** Pattern for the page-generated send ID. */
+const sendIdPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+
 /** Stores, lists, counts, and marks user notifications. Every read is scoped to one account. */
 export type NotificationsService = {
   /**
@@ -79,6 +116,19 @@ export type NotificationsService = {
    * @rejects When the update or operation logging fails.
    */
   markReadForClerkId(clerkId: string, ids: readonly number[]): Promise<number>;
+  /**
+   * Sends a staff notification and records it in the audit log, both in one transaction.
+   * A retried send ID creates nothing and writes no second audit event.
+   *
+   * @param input - Authorized actor, audience, send ID, and text.
+   * @returns How many accounts have this send.
+   * @throws When the actor lacks `notifications.send` or the input is invalid.
+   * @rejects When persistence, auditing, or operation logging fails.
+   */
+  sendAsStaff(input: StaffNotificationInput): Promise<{
+    /** Accounts that have this send, including from an earlier attempt. */
+    recipientCount: number;
+  }>;
 };
 
 /**
@@ -102,11 +152,13 @@ function requireText(value: string, max: number, field: string) {
  *
  * @param db - Application database.
  * @param logger - Operation logger.
+ * @param audit - Audit service for staff sends.
  * @returns Account-scoped notification operations.
  */
 export function createNotificationsService(
   db: Database,
   logger: Logger,
+  audit: AuditService,
 ): NotificationsService {
   /**
    * Looks up the user ID behind a Clerk ID.
@@ -263,6 +315,101 @@ export function createNotificationsService(
           attributes: {
             clerkIdHash: hashLogIdentifier(clerkId),
             idCount: ids.length,
+          },
+        },
+      );
+    },
+    /** @inheritdoc */
+    async sendAsStaff(input) {
+      if (!hasPermission(input.actor, "notifications.send"))
+        throw new Error("Notification sending is not allowed.");
+      if (!sendIdPattern.test(input.sendId))
+        throw new Error("Notification send ID must be a UUID.");
+      const title = requireText(
+        input.title,
+        schema.userNotificationTitleMaxLength,
+        "title",
+      );
+      const message = requireText(
+        input.message,
+        schema.userNotificationMessageMaxLength,
+        "message",
+      );
+      const { audience } = input;
+      if (
+        audience.type === "users" &&
+        (!audience.clerkIds.length ||
+          audience.clerkIds.length > maxChosenRecipients)
+      )
+        throw new Error(
+          `Choose 1 to ${maxChosenRecipients} notification recipients.`,
+        );
+      return await logger.operation(
+        loggerMessages.database.notifications.sendAsStaff,
+        async () =>
+          await db.transaction(async (tx) => {
+            // One INSERT ... SELECT, so even an everyone send has no parameter-count limit.
+            const recipients =
+              audience.type === "users"
+                ? inArray(schema.user.clerkId, [...audience.clerkIds])
+                : sql`not exists (
+                    select 1 from user_ban
+                    where user_ban.user_id = users.id
+                      and user_ban.status in ('banned', 'pending_ban', 'pending_unban')
+                  )`;
+            const created = await tx.execute(sql`
+              insert into user_notifications (user_id, send_id, title, message)
+              select id, ${input.sendId}, ${title}, ${message} from users
+              where ${recipients}
+              on conflict (send_id, user_id) do nothing
+              returning id
+            `);
+            const [total] = await tx
+              .select({ value: count() })
+              .from(schema.userNotification)
+              .where(eq(schema.userNotification.sendId, input.sendId));
+            const recipientCount = total?.value ?? 0;
+            if (created.rows.length) {
+              const [actorUser] = await tx
+                .insert(schema.user)
+                .values({ clerkId: input.actor.clerkId })
+                .onConflictDoUpdate({
+                  set: { clerkId: input.actor.clerkId },
+                  target: schema.user.clerkId,
+                })
+                .returning({
+                  id: schema.user.id,
+                  username: schema.user.username,
+                });
+              if (!actorUser)
+                throw new Error("Notification sender is missing.");
+              await audit.write(tx, {
+                actor: {
+                  role: input.actor.role,
+                  userId: actorUser.id,
+                  username: actorUser.username,
+                },
+                authorization: {
+                  permission: "notifications.send",
+                  type: "permission",
+                },
+                data: {
+                  audience: audience.type,
+                  recipientCount,
+                  sendId: input.sendId,
+                },
+                definition: notificationAudit.sent,
+                occurredAt: new Date(),
+                targetId: input.sendId,
+              });
+            }
+            return { recipientCount };
+          }),
+        {
+          attributes: {
+            actorHash: hashLogIdentifier(input.actor.clerkId),
+            audience: audience.type,
+            sendIdHash: hashLogIdentifier(input.sendId),
           },
         },
       );
