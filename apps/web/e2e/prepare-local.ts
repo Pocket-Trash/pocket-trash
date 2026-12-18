@@ -50,6 +50,7 @@ try {
     "BUNNY_STORAGE_ZONE_NAME",
     "ERASURE_HMAC_SECRET",
     "LOG_PROXY_CLIENT_KEY",
+    "NOTIFICATION_PUSH_SECRET",
   ];
   writeFileSync(
     z.string().min(1).parse(process.env.E2E_API_ENV_FILE),

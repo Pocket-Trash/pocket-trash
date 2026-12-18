@@ -20,6 +20,11 @@ export type WebServerRuntimeEnv = {
    * Must match the API value in the same environment and remain stable until all receipts expire.
    */
   ERASURE_HMAC_SECRET?: string;
+  /**
+   * Shared secret the web server sends to the API push route.
+   * Must match the API value in the same environment.
+   */
+  NOTIFICATION_PUSH_SECRET?: string;
   /** Deployment-scoped Bunny image object prefix. */
   BUNNY_IMAGE_FOLDER_PREFIX?: string;
   /** Console log output mode. */
@@ -87,6 +92,7 @@ export function createWebServerEnv(runtimeEnv: WebServerRuntimeEnv) {
       CLERK_SECRET_KEY: runtimeEnv.CLERK_SECRET_KEY,
       DATABASE_URL: runtimeEnv.DATABASE_URL,
       ERASURE_HMAC_SECRET: runtimeEnv.ERASURE_HMAC_SECRET,
+      NOTIFICATION_PUSH_SECRET: runtimeEnv.NOTIFICATION_PUSH_SECRET,
       BUNNY_IMAGE_FOLDER_PREFIX: runtimeEnv.BUNNY_IMAGE_FOLDER_PREFIX,
       LOGGER: runtimeEnv.LOGGER,
       LOG_DEPLOYMENT_ID: runtimeEnv.LOG_DEPLOYMENT_ID,
@@ -111,6 +117,7 @@ export function createWebServerEnv(runtimeEnv: WebServerRuntimeEnv) {
       CLERK_SECRET_KEY: z.string().min(1),
       DATABASE_URL: z.string().min(1).url(),
       ERASURE_HMAC_SECRET: z.string().min(32),
+      NOTIFICATION_PUSH_SECRET: z.string().min(32).optional(),
       BUNNY_IMAGE_FOLDER_PREFIX: z
         .string()
         .regex(

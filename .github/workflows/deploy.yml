@@ -100,6 +100,7 @@ jobs:
     timeout-minutes: 90
     runs-on: ubuntu-26.04
     outputs:
+      api_url: ${{ steps.api_preview.outputs.url }}
       can_deploy: ${{ steps.db.outputs.can_deploy }}
       deployment_id: ${{ steps.vercel_preview.outputs.deployment_id }}
       isolated: ${{ steps.db.outputs.isolated }}
@@ -305,7 +306,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          for name in AXIOM_DATASET AXIOM_MANAGEMENT_TOKEN AXIOM_TOKEN CLERK_SECRET_KEY CLERK_WEBHOOK_SIGNING_SECRET LINEAR_WEBHOOK_SIGNING_SECRET CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN LOG_PROXY_CLIENT_KEY ERASURE_HMAC_SECRET BUNNY_API_KEY BUNNY_CDN_BASE_URL BUNNY_CDN_TOKEN_KEY BUNNY_PULL_ZONE_ID BUNNY_STORAGE_ACCESS_KEY BUNNY_STORAGE_ENDPOINT BUNNY_STORAGE_ZONE_NAME; do
+          for name in AXIOM_DATASET AXIOM_MANAGEMENT_TOKEN AXIOM_TOKEN CLERK_SECRET_KEY CLERK_WEBHOOK_SIGNING_SECRET LINEAR_WEBHOOK_SIGNING_SECRET CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN LOG_PROXY_CLIENT_KEY ERASURE_HMAC_SECRET NOTIFICATION_PUSH_SECRET BUNNY_API_KEY BUNNY_CDN_BASE_URL BUNNY_CDN_TOKEN_KEY BUNNY_PULL_ZONE_ID BUNNY_STORAGE_ACCESS_KEY BUNNY_STORAGE_ENDPOINT BUNNY_STORAGE_ZONE_NAME; do
             if [[ -z "${!name:-}" ]]; then
               echo "$name is required." >&2
               exit 1
@@ -374,12 +375,13 @@ jobs:
             --arg clerk_webhook_signing_secret "$CLERK_WEBHOOK_SIGNING_SECRET" \
             --arg linear_webhook_signing_secret "$LINEAR_WEBHOOK_SIGNING_SECRET" \
             --arg erasure_hmac_secret "$ERASURE_HMAC_SECRET" \
+            --arg notification_push_secret "$NOTIFICATION_PUSH_SECRET" \
             --arg log_proxy_client_key "$LOG_PROXY_CLIENT_KEY" \
             --arg bunny_api_key "$BUNNY_API_KEY" \
             --arg bunny_cdn_token_key "$BUNNY_CDN_TOKEN_KEY" \
             --arg bunny_pull_zone_id "$BUNNY_PULL_ZONE_ID" \
             --arg resource_storage_access_key "$BUNNY_STORAGE_ACCESS_KEY" \
-            '{AXIOM_TOKEN: $axiom_token, CLERK_SECRET_KEY: $clerk_secret_key, CLERK_WEBHOOK_SIGNING_SECRET: $clerk_webhook_signing_secret, LINEAR_WEBHOOK_SIGNING_SECRET: $linear_webhook_signing_secret, ERASURE_HMAC_SECRET: $erasure_hmac_secret, LOG_PROXY_CLIENT_KEY: $log_proxy_client_key, BUNNY_API_KEY: $bunny_api_key, BUNNY_CDN_TOKEN_KEY: $bunny_cdn_token_key, BUNNY_PULL_ZONE_ID: $bunny_pull_zone_id, BUNNY_STORAGE_ACCESS_KEY: $resource_storage_access_key}' > "$secrets_file"
+            '{AXIOM_TOKEN: $axiom_token, CLERK_SECRET_KEY: $clerk_secret_key, CLERK_WEBHOOK_SIGNING_SECRET: $clerk_webhook_signing_secret, LINEAR_WEBHOOK_SIGNING_SECRET: $linear_webhook_signing_secret, ERASURE_HMAC_SECRET: $erasure_hmac_secret, NOTIFICATION_PUSH_SECRET: $notification_push_secret, LOG_PROXY_CLIENT_KEY: $log_proxy_client_key, BUNNY_API_KEY: $bunny_api_key, BUNNY_CDN_TOKEN_KEY: $bunny_cdn_token_key, BUNNY_PULL_ZONE_ID: $bunny_pull_zone_id, BUNNY_STORAGE_ACCESS_KEY: $resource_storage_access_key}' > "$secrets_file"
           pnpm exec wrangler versions upload \
             --env preview \
             --preview-alias "$PREVIEW_ALIAS" \
@@ -574,12 +576,13 @@ jobs:
             --arg linear_webhook_signing_secret "$LINEAR_WEBHOOK_SIGNING_SECRET" \
             --arg database_url "$DATABASE_URL" \
             --arg erasure_hmac_secret "$ERASURE_HMAC_SECRET" \
+            --arg notification_push_secret "$NOTIFICATION_PUSH_SECRET" \
             --arg log_proxy_client_key "$LOG_PROXY_CLIENT_KEY" \
             --arg bunny_api_key "$BUNNY_API_KEY" \
             --arg bunny_cdn_token_key "$BUNNY_CDN_TOKEN_KEY" \
             --arg bunny_pull_zone_id "$BUNNY_PULL_ZONE_ID" \
             --arg resource_storage_access_key "$BUNNY_STORAGE_ACCESS_KEY" \
-            '{AXIOM_TOKEN: $axiom_token, CLERK_SECRET_KEY: $clerk_secret_key, CLERK_WEBHOOK_SIGNING_SECRET: $clerk_webhook_signing_secret, LINEAR_WEBHOOK_SIGNING_SECRET: $linear_webhook_signing_secret, DATABASE_URL: $database_url, ERASURE_HMAC_SECRET: $erasure_hmac_secret, LOG_PROXY_CLIENT_KEY: $log_proxy_client_key, BUNNY_API_KEY: $bunny_api_key, BUNNY_CDN_TOKEN_KEY: $bunny_cdn_token_key, BUNNY_PULL_ZONE_ID: $bunny_pull_zone_id, BUNNY_STORAGE_ACCESS_KEY: $resource_storage_access_key}' | \
+            '{AXIOM_TOKEN: $axiom_token, CLERK_SECRET_KEY: $clerk_secret_key, CLERK_WEBHOOK_SIGNING_SECRET: $clerk_webhook_signing_secret, LINEAR_WEBHOOK_SIGNING_SECRET: $linear_webhook_signing_secret, DATABASE_URL: $database_url, ERASURE_HMAC_SECRET: $erasure_hmac_secret, NOTIFICATION_PUSH_SECRET: $notification_push_secret, LOG_PROXY_CLIENT_KEY: $log_proxy_client_key, BUNNY_API_KEY: $bunny_api_key, BUNNY_CDN_TOKEN_KEY: $bunny_cdn_token_key, BUNNY_PULL_ZONE_ID: $bunny_pull_zone_id, BUNNY_STORAGE_ACCESS_KEY: $resource_storage_access_key}' | \
             pnpm exec wrangler versions upload \
             --env preview \
             --preview-alias "$PREVIEW_ALIAS" \
@@ -919,6 +922,22 @@ jobs:
           DEPLOYMENT_ID: ${{ needs.preview.outputs.deployment_id }}
         run: bash .github/scripts/vercel-branch-database-url.sh deployment-url
 
+      # The web preview's push secret must open the API preview's push route.
+      - name: Check the web push secret against the API preview
+        if: needs.preview.outputs.api_url != ''
+        shell: bash
+        env:
+          API_PREVIEW_URL: ${{ needs.preview.outputs.api_url }}
+        run: |
+          set -euo pipefail
+          curl --fail --retry 3 --retry-all-errors --retry-delay 2 \
+            --silent --show-error \
+            --header "authorization: Bearer ${NOTIFICATION_PUSH_SECRET}" \
+            --header "content-type: application/json" \
+            --data '{"type":"users","clerkIds":["push_secret_check"]}' \
+            "${API_PREVIEW_URL}/api/v0/notifications/push" | \
+            jq -e '.delivered == 0' >/dev/null
+
       - name: Install Playwright Chromium
         run: pnpm --filter @app/web exec playwright install --with-deps chromium
 
@@ -1093,7 +1112,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          for name in AXIOM_DATASET AXIOM_MANAGEMENT_TOKEN AXIOM_TOKEN CLERK_SECRET_KEY CLERK_WEBHOOK_SIGNING_SECRET LINEAR_WEBHOOK_SIGNING_SECRET CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN LOG_PROXY_CLIENT_KEY ERASURE_HMAC_SECRET BUNNY_API_KEY BUNNY_CDN_BASE_URL BUNNY_CDN_TOKEN_KEY BUNNY_PULL_ZONE_ID BUNNY_STORAGE_ACCESS_KEY BUNNY_STORAGE_ENDPOINT BUNNY_STORAGE_ZONE_NAME; do
+          for name in AXIOM_DATASET AXIOM_MANAGEMENT_TOKEN AXIOM_TOKEN CLERK_SECRET_KEY CLERK_WEBHOOK_SIGNING_SECRET LINEAR_WEBHOOK_SIGNING_SECRET CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN LOG_PROXY_CLIENT_KEY ERASURE_HMAC_SECRET NOTIFICATION_PUSH_SECRET BUNNY_API_KEY BUNNY_CDN_BASE_URL BUNNY_CDN_TOKEN_KEY BUNNY_PULL_ZONE_ID BUNNY_STORAGE_ACCESS_KEY BUNNY_STORAGE_ENDPOINT BUNNY_STORAGE_ZONE_NAME; do
             if [[ -z "${!name:-}" ]]; then
               echo "$name is required." >&2
               exit 1
@@ -1150,12 +1169,13 @@ jobs:
             --arg linear_webhook_signing_secret "$LINEAR_WEBHOOK_SIGNING_SECRET" \
             --arg database_url "$DATABASE_URL" \
             --arg erasure_hmac_secret "$ERASURE_HMAC_SECRET" \
+            --arg notification_push_secret "$NOTIFICATION_PUSH_SECRET" \
             --arg log_proxy_client_key "$LOG_PROXY_CLIENT_KEY" \
             --arg bunny_api_key "$BUNNY_API_KEY" \
             --arg bunny_cdn_token_key "$BUNNY_CDN_TOKEN_KEY" \
             --arg bunny_pull_zone_id "$BUNNY_PULL_ZONE_ID" \
             --arg resource_storage_access_key "$BUNNY_STORAGE_ACCESS_KEY" \
-            '{AXIOM_TOKEN: $axiom_token, CLERK_SECRET_KEY: $clerk_secret_key, CLERK_WEBHOOK_SIGNING_SECRET: $clerk_webhook_signing_secret, LINEAR_WEBHOOK_SIGNING_SECRET: $linear_webhook_signing_secret, DATABASE_URL: $database_url, ERASURE_HMAC_SECRET: $erasure_hmac_secret, LOG_PROXY_CLIENT_KEY: $log_proxy_client_key, BUNNY_API_KEY: $bunny_api_key, BUNNY_CDN_TOKEN_KEY: $bunny_cdn_token_key, BUNNY_PULL_ZONE_ID: $bunny_pull_zone_id, BUNNY_STORAGE_ACCESS_KEY: $resource_storage_access_key}' | \
+            '{AXIOM_TOKEN: $axiom_token, CLERK_SECRET_KEY: $clerk_secret_key, CLERK_WEBHOOK_SIGNING_SECRET: $clerk_webhook_signing_secret, LINEAR_WEBHOOK_SIGNING_SECRET: $linear_webhook_signing_secret, DATABASE_URL: $database_url, ERASURE_HMAC_SECRET: $erasure_hmac_secret, NOTIFICATION_PUSH_SECRET: $notification_push_secret, LOG_PROXY_CLIENT_KEY: $log_proxy_client_key, BUNNY_API_KEY: $bunny_api_key, BUNNY_CDN_TOKEN_KEY: $bunny_cdn_token_key, BUNNY_PULL_ZONE_ID: $bunny_pull_zone_id, BUNNY_STORAGE_ACCESS_KEY: $resource_storage_access_key}' | \
             pnpm exec wrangler secret bulk --env development
 
           curl --fail --retry 5 --retry-all-errors --retry-delay 2 \
@@ -1289,7 +1309,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          for name in AXIOM_DATASET AXIOM_MANAGEMENT_TOKEN AXIOM_TOKEN CLERK_SECRET_KEY CLERK_WEBHOOK_SIGNING_SECRET LINEAR_WEBHOOK_SIGNING_SECRET CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN LOG_PROXY_CLIENT_KEY ERASURE_HMAC_SECRET BUNNY_API_KEY BUNNY_CDN_BASE_URL BUNNY_CDN_TOKEN_KEY BUNNY_PULL_ZONE_ID BUNNY_STORAGE_ACCESS_KEY BUNNY_STORAGE_ENDPOINT BUNNY_STORAGE_ZONE_NAME; do
+          for name in AXIOM_DATASET AXIOM_MANAGEMENT_TOKEN AXIOM_TOKEN CLERK_SECRET_KEY CLERK_WEBHOOK_SIGNING_SECRET LINEAR_WEBHOOK_SIGNING_SECRET CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN LOG_PROXY_CLIENT_KEY ERASURE_HMAC_SECRET NOTIFICATION_PUSH_SECRET BUNNY_API_KEY BUNNY_CDN_BASE_URL BUNNY_CDN_TOKEN_KEY BUNNY_PULL_ZONE_ID BUNNY_STORAGE_ACCESS_KEY BUNNY_STORAGE_ENDPOINT BUNNY_STORAGE_ZONE_NAME; do
             if [[ -z "${!name:-}" ]]; then
               echo "$name is required." >&2
               exit 1
@@ -1369,12 +1389,13 @@ jobs:
             --arg linear_webhook_signing_secret "$LINEAR_WEBHOOK_SIGNING_SECRET" \
             --arg database_url "$DATABASE_URL" \
             --arg erasure_hmac_secret "$ERASURE_HMAC_SECRET" \
+            --arg notification_push_secret "$NOTIFICATION_PUSH_SECRET" \
             --arg log_proxy_client_key "$LOG_PROXY_CLIENT_KEY" \
             --arg bunny_api_key "$BUNNY_API_KEY" \
             --arg bunny_cdn_token_key "$BUNNY_CDN_TOKEN_KEY" \
             --arg bunny_pull_zone_id "$BUNNY_PULL_ZONE_ID" \
             --arg resource_storage_access_key "$BUNNY_STORAGE_ACCESS_KEY" \
-            '{AXIOM_TOKEN: $axiom_token, CLERK_SECRET_KEY: $clerk_secret_key, CLERK_WEBHOOK_SIGNING_SECRET: $clerk_webhook_signing_secret, LINEAR_WEBHOOK_SIGNING_SECRET: $linear_webhook_signing_secret, DATABASE_URL: $database_url, ERASURE_HMAC_SECRET: $erasure_hmac_secret, LOG_PROXY_CLIENT_KEY: $log_proxy_client_key, BUNNY_API_KEY: $bunny_api_key, BUNNY_CDN_TOKEN_KEY: $bunny_cdn_token_key, BUNNY_PULL_ZONE_ID: $bunny_pull_zone_id, BUNNY_STORAGE_ACCESS_KEY: $resource_storage_access_key}' | \
+            '{AXIOM_TOKEN: $axiom_token, CLERK_SECRET_KEY: $clerk_secret_key, CLERK_WEBHOOK_SIGNING_SECRET: $clerk_webhook_signing_secret, LINEAR_WEBHOOK_SIGNING_SECRET: $linear_webhook_signing_secret, DATABASE_URL: $database_url, ERASURE_HMAC_SECRET: $erasure_hmac_secret, NOTIFICATION_PUSH_SECRET: $notification_push_secret, LOG_PROXY_CLIENT_KEY: $log_proxy_client_key, BUNNY_API_KEY: $bunny_api_key, BUNNY_CDN_TOKEN_KEY: $bunny_cdn_token_key, BUNNY_PULL_ZONE_ID: $bunny_pull_zone_id, BUNNY_STORAGE_ACCESS_KEY: $resource_storage_access_key}' | \
             pnpm exec wrangler secret bulk --env=""
 
           if [[ -n "${LOGGER_NOTIFICATION_TOKEN:-}" && -n "${LOGGER_NOTIFICATION_URL:-}" ]]; then

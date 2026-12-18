@@ -106,6 +106,16 @@ Keep it stable until every receipt created with it has expired. Vercel must
 receive the matching web value during deployment because a deployed build does
 not read `/apps/web` directly.
 
+### Notification push secret
+
+`NOTIFICATION_PUSH_SECRET` must have the same value in `/apps/api` and
+`/apps/web` within one environment. The web server sends it to the API's
+`/api/v0/notifications/push` route after it stores notifications, so open tabs
+refetch. Use at least 32 characters and a different value in each environment.
+When either side lacks it, sends still work and tabs pick up notifications on
+their next load. The preview E2E job checks that the web value opens the API
+preview's push route.
+
 ### Local database
 
 Local web, API, scraper, and database commands ignore the injected
