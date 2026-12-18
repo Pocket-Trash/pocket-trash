@@ -615,6 +615,20 @@ export const collectionItemDeletionSchema = z.object({
   reason: z.string().trim().max(1000, requiredMessage).optional(),
 });
 
+/** Makes a collection private or public. */
+export const collectionVisibilitySchema = z.object({
+  collectionId: idSchema,
+  isPrivate: z.boolean(),
+  reason: z.string().max(1000).optional(),
+});
+
+/** Makes a collection item private or public. */
+export const collectionItemVisibilitySchema = z.object({
+  collectionItemId: idSchema,
+  isPrivate: z.boolean(),
+  reason: z.string().max(1000).optional(),
+});
+
 /** Selects a collection cover image, or clears it with `null`. */
 export const collectionCoverSchema = z.object({
   collectionId: idSchema,

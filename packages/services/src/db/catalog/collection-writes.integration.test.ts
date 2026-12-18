@@ -642,4 +642,155 @@ describe("collection writes", () => {
       });
     });
   });
+
+  describe("name-only edits", () => {
+    /** Owner details set on every item before it is renamed. */
+    const details = {
+      description: "Kept description",
+      metadata: {
+        notes: [
+          {
+            content: "Smooth and quiet",
+            isPublic: false,
+            name: "Feel",
+            position: 0,
+          },
+        ],
+        pricePaid: {
+          amountMinor: 4500,
+          currencyCode: "CAD" as const,
+          isPublic: false,
+        },
+        statuses: {
+          private: ["want_to_sell" as const],
+          public: ["favorite" as const],
+        },
+      },
+      serialNumber: "SN-1",
+    };
+
+    /**
+     * Renames an item and returns it before and after, without its name.
+     *
+     * @param collectionItemId - Item to rename.
+     * @returns The item before and after the rename.
+     * @rejects When the item is missing.
+     */
+    const rename = async (collectionItemId: number) => {
+      /**
+       * Reads the item without its name.
+       *
+       * @returns The comparable item.
+       * @rejects When the item is missing.
+       */
+      const read = async () => {
+        const item = await service.getOwnedItem(actor, collectionItemId);
+        if (!item) throw new Error("Item missing.");
+        const { displayName, ...rest } = item;
+        return { displayName, rest };
+      };
+      const before = await read();
+      await service.updateItem({
+        actor,
+        collectionItemId,
+        displayName: "Renamed",
+      });
+      return { after: await read(), before };
+    };
+
+    it.each([
+      [
+        "spinner with a button",
+        async () => {
+          const { spinnerItemId } = await addSpinner(
+            "public-spinner",
+            "public-button",
+          );
+          await service.updateItem({
+            actor,
+            bearing: "Ceramic",
+            collectionItemId: spinnerItemId,
+            displayName: "Spinner",
+            ...details,
+          });
+          return spinnerItemId;
+        },
+      ],
+      [
+        "button",
+        async () =>
+          await service.addSpinnerButton({
+            actor,
+            collectionId,
+            customFinish: null,
+            finishOptionId: null,
+            materialAssignmentId: material("public-button"),
+            productId: id("public-button"),
+            displayName: "Button",
+            ...details,
+          }),
+      ],
+      [
+        "slider",
+        async () =>
+          await service.addSliderProduct({
+            actor,
+            collectionId,
+            customFinish: null,
+            finishOptionId: null,
+            materialAssignmentId: material("public-slider"),
+            productId: id("public-slider"),
+            productTypeSlug: "slider",
+            displayName: "Slider",
+            ...details,
+          }),
+      ],
+      [
+        "pen with a refill",
+        async () => {
+          const penId = await addPen("public-pen", "public-refill");
+          await service.updateItem({
+            actor,
+            collectionItemId: penId,
+            displayName: "Pen",
+            ...details,
+          });
+          return penId;
+        },
+      ],
+    ])("keeps every other field on a %s", async (_name, create) => {
+      const { after, before } = await rename(await create());
+      expect(after.displayName).toBe("Renamed");
+      expect(after.rest).toEqual(before.rest);
+      expect(before.rest).toMatchObject({
+        description: "Kept description",
+        serialNumber: "SN-1",
+      });
+    });
+
+    it("treats an unchanged privacy on an installed button as no change", async () => {
+      const { buttonItemId } = await addSpinner(
+        "public-spinner",
+        "public-button",
+      );
+      if (!buttonItemId) throw new Error("Button missing.");
+      const saved = await service.getOwnedItem(actor, buttonItemId);
+      await expect(
+        service.updateItem({
+          actor,
+          collectionItemId: buttonItemId,
+          displayName: "Installed",
+          isPrivate: saved?.savedIsPrivate ?? false,
+        }),
+      ).resolves.toBeUndefined();
+      await expect(
+        service.updateItem({
+          actor,
+          collectionItemId: buttonItemId,
+          displayName: "Installed",
+          isPrivate: !(saved?.savedIsPrivate ?? false),
+        }),
+      ).rejects.toThrow();
+    });
+  });
 });

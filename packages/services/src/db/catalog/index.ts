@@ -6566,7 +6566,8 @@ export function createCollectionsService(
         "not_found",
         "Collection item does not exist.",
       );
-    if (item.installedParentId != null) {
+    // An installed part inherits privacy, so only a change is an error.
+    if (item.installedParentId != null && item.isPrivate !== input.isPrivate) {
       throw new CollectionItemPrivacyInheritedError(item.installedParentId);
     }
     const actorIsModerating = item.ownerId !== actorUser.id;
