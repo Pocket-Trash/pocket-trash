@@ -67,6 +67,23 @@ describe("notifications store", () => {
     await vi.waitFor(() => expect(store.unreadCount.get()).toBe(2));
   });
 
+  it("still sends a mark-read queued before the first account connects", async () => {
+    page.visibilityState = "visible";
+    vi.stubGlobal("document", page);
+    const store = createNotificationsStore();
+    store.watchViewed([1]);
+    store.connect("user_a");
+    await vi.waitFor(() =>
+      expect(getUnreadNotificationCount).toHaveBeenCalled(),
+    );
+    expect(markNotificationsRead).toHaveBeenCalledOnce();
+    expect(
+      vi.mocked(markNotificationsRead).mock.invocationCallOrder[0],
+    ).toBeLessThan(
+      vi.mocked(getUnreadNotificationCount).mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
   it("drops answers that started before an account switch", async () => {
     vi.mocked(getUnreadNotificationCount)
       .mockImplementationOnce(
