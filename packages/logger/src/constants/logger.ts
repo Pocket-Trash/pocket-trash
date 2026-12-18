@@ -155,6 +155,7 @@ export const loggerMessages = {
       updatePending: "database.feedback.updatePending",
     },
     notifications: {
+      claimToastsForClerkId: "database.notifications.claimToastsForClerkId",
       countUnreadForClerkId: "database.notifications.countUnreadForClerkId",
       listForClerkId: "database.notifications.listForClerkId",
       markReadForClerkId: "database.notifications.markReadForClerkId",
@@ -281,6 +282,7 @@ export const loggerMessages = {
     localeSyncFailed: "web.locale.sync.failed",
     notificationsCountFailed: "web.notifications.count.failed",
     notificationsMarkReadFailed: "web.notifications.markRead.failed",
+    notificationsToastClaimFailed: "web.notifications.toastClaim.failed",
     routeError: "web.route.error",
     userSettingsFetchFailed: "web.userSettings.fetch.failed",
     userSettingsSaveFailed: "web.userSettings.save.failed",
