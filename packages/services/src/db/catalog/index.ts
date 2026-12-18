@@ -58,6 +58,7 @@ import type {
   WeightMeasurement,
   WeightUnit,
 } from "../../measurements.js";
+import { SEARCH_QUERY_MIN_LENGTH } from "../../search-limits.js";
 import {
   assertMaterialScope,
   attachImages as attachStoredImages,
@@ -4153,11 +4154,11 @@ export function createCatalogService(
         pageSize: productSearchPageSize,
         total: 0,
       };
-      if (text.length < 2) return empty;
+      if (text.length < SEARCH_QUERY_MIN_LENGTH) return empty;
       const typeFilter = productTypeSlug
         ? sql`product_types.slug = ${productTypeSlug}`
         : sql`true`;
-      // The index holds only public products, so the viewer's own products are matched on the same fields here.
+      // The index holds only public products, so the viewer's own unlisted products are matched on the same fields here.
       const result = await db.execute(sql`
         with query as (select ${searchQueryExpression(text)} as value),
         matches as (
@@ -4181,6 +4182,7 @@ export function createCatalogService(
               setweight(to_tsvector('simple', normalize_search_text(concat_ws(' ', makers.name, own_type.name))), 'B') as value
           ) own_vector
           where own.owner_clerk_id = ${viewer.clerkId}
+            and not (own.approval_status = 'approved' and not own.is_private)
             and own_vector.value @@ query.value
         ),
         ranked as (

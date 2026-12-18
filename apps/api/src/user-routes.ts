@@ -10,6 +10,10 @@ import {
   type UserCollectionItem,
   type UserCollectionSummary,
 } from "@package/services";
+import {
+  SEARCH_QUERY_MAX_LENGTH,
+  SEARCH_QUERY_MIN_LENGTH,
+} from "@package/services/search-limits";
 import type { Context, MiddlewareHandler } from "hono";
 import { routePath } from "hono/route";
 import type { ApiEnv, UserLimit, UserLimiter } from "./app.js";
@@ -1007,8 +1011,8 @@ export function registerUserRoutes(
           query: z
             .string()
             .trim()
-            .min(2)
-            .max(200)
+            .min(SEARCH_QUERY_MIN_LENGTH)
+            .max(SEARCH_QUERY_MAX_LENGTH)
             .openapi({ param: { in: "query", name: "query" } }),
           typeSlug: z
             .string()

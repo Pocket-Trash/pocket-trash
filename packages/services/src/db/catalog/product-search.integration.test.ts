@@ -46,6 +46,8 @@ describe("product search", () => {
       ) AS v(type, name, slug, status, private, owner)
       JOIN product_types pt ON pt.slug = v.type
       CROSS JOIN makers m;
+      INSERT INTO product_alias (product_id, label, normalized_value)
+      SELECT id, 'Comet', 'comet' FROM product WHERE slug = 'orbit-secret';
       INSERT INTO product (product_type_id, maker_id, name, slug, approval_status, is_private)
       SELECT pt.id, m.id, 'Paged ' || n, 'paged-' || n, 'approved', false
       FROM generate_series(1, 25) n
@@ -89,8 +91,14 @@ describe("product search", () => {
     });
     const names = result.items.map((product) => product.name);
     expect(names).toContain("Orbit Hidden");
+    expect(names).toContain("Orbit Draft");
     expect(names).not.toContain("Orbit Secret");
-    expect(names).not.toContain("36");
+    await expect(
+      services.catalog.searchProducts({
+        query: "autmog 36",
+        viewer: { clerkId: "search-stranger", role: "user" },
+      }),
+    ).resolves.toMatchObject({ items: [], total: 0 });
   });
 
   it("filters by product type", async () => {
@@ -103,6 +111,17 @@ describe("product search", () => {
       "Orbit Button",
     ]);
     expect(result.total).toBe(1);
+  });
+
+  it("finds the viewer's private product by alias within a type", async () => {
+    const result = await services.catalog.searchProducts({
+      productTypeSlug: "spinner",
+      query: "comet",
+      viewer,
+    });
+    expect(result.items.map((product) => product.name)).toEqual([
+      "Orbit Secret",
+    ]);
   });
 
   it("pages without repeats", async () => {
