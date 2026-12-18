@@ -99,6 +99,7 @@ function AdminSidebar({
   const canManageFlags = hasPermission(actor, "feature_flags.manage");
   const canReadAudit = hasPermission(actor, "audit.read");
   const canManageUsers = hasPermission(actor, "users.manage");
+  const canSendNotifications = hasPermission(actor, "notifications.send");
   const { locale } = useLocale();
   /**
    * Formats a sidebar translation for the active locale.
@@ -154,7 +155,7 @@ function AdminSidebar({
           },
         ]
       : []),
-    ...(canManageFeedback || canManageResources
+    ...(canManageFeedback || canManageResources || canSendNotifications
       ? [
           {
             icon: faBell,
@@ -174,6 +175,14 @@ function AdminSidebar({
                     {
                       label: t("web.resources.notification.title"),
                       to: "/admin/notifications/resources" as const,
+                    },
+                  ]
+                : []),
+              ...(canSendNotifications
+                ? [
+                    {
+                      label: t("web.admin.hub.sendNotification"),
+                      to: "/admin/notifications/send" as const,
                     },
                   ]
                 : []),

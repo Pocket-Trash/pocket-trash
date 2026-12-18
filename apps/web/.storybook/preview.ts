@@ -10,6 +10,7 @@ sb.mock(import("../src/lib/resources.ts"));
 sb.mock(import("../src/lib/feedback.ts"), { spy: true });
 sb.mock(import("../src/lib/feature-flags.ts"), { spy: true });
 sb.mock(import("../src/lib/user-bans.ts"), { spy: true });
+sb.mock(import("../src/lib/admin-notifications.ts"), { spy: true });
 sb.mock(import("../src/lib/account-erasure.ts"), { spy: true });
 sb.mock(import("../src/lib/catalog-api.ts"), { spy: true });
 sb.mock(import("../src/lib/search.ts"), { spy: true });

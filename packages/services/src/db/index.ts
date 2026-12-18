@@ -5,6 +5,7 @@ import { accountErasureAuditEvents } from "./audit/erasure.js";
 import { featureFlagAuditEvents } from "./audit/feature-flags.js";
 import { feedbackAuditEvents } from "./audit/feedback.js";
 import { type AuditService, createAuditService } from "./audit/index.js";
+import { notificationAuditEvents } from "./audit/notifications.js";
 import { productAuditEvents } from "./audit/products.js";
 import { resourceAuditEvents } from "./audit/resources.js";
 import { userBanAuditEvents } from "./audit/users.js";
@@ -71,6 +72,7 @@ export function createDbServices(db: Database, logger: Logger): DbServices {
       ...collectionAuditEvents,
       ...featureFlagAuditEvents,
       ...feedbackAuditEvents,
+      ...notificationAuditEvents,
       ...productAuditEvents,
       ...resourceAuditEvents,
       ...userBanAuditEvents,
@@ -85,7 +87,7 @@ export function createDbServices(db: Database, logger: Logger): DbServices {
     collections: createCollectionsService(db, users, audit, logger),
     erasure: createErasureService(db, logger, undefined, audit),
     feedback: createFeedbackService(db, logger, audit),
-    notifications: createNotificationsService(db, logger),
+    notifications: createNotificationsService(db, logger, audit),
     search: createSearchService(db),
     trends: createTrendsService(db),
     userSettings: createUserSettingsService(db, users, logger),
@@ -243,6 +245,8 @@ export type {
   NotificationsService,
   NotificationToastClaim,
   SendNotificationInput,
+  StaffNotificationAudience,
+  StaffNotificationInput,
 } from "./notifications/index.js";
 export { notificationPageSize } from "./notifications/index.js";
 export type {

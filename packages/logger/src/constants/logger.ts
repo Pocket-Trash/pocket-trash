@@ -160,6 +160,7 @@ export const loggerMessages = {
       listForClerkId: "database.notifications.listForClerkId",
       markReadForClerkId: "database.notifications.markReadForClerkId",
       send: "database.notifications.send",
+      sendAsStaff: "database.notifications.sendAsStaff",
     },
     userSettings: {
       getByClerkId: "database.userSettings.getByClerkId",

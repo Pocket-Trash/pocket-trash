@@ -156,6 +156,8 @@ export type {
   SliderMagnetPreset,
   SliderTrendMetricId,
   SpinnerTrendMetricId,
+  StaffNotificationAudience,
+  StaffNotificationInput,
   SubmitFeedbackInput,
   TrendsProductTypeConfiguration,
   TrendsService,

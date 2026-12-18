@@ -11,6 +11,7 @@ export const permissions = [
   "resources.purge",
   "accounts.erase",
   "audit.delete",
+  "notifications.send",
 ] as const;
 
 /** Permission granted to an authenticated service actor. */
@@ -38,6 +39,7 @@ const permissionsByRole = {
     "users.manage",
     "audit.read",
     "audit.export",
+    "notifications.send",
   ],
   system_admin: permissions,
 } as const satisfies Record<Role, readonly Permission[]>;

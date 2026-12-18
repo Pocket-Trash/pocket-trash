@@ -494,6 +494,12 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   requestAdminErasure: { exempt: "admin" },
   getAdminErasureStatus: { exempt: "admin" },
   retryAdminErasure: { exempt: "admin" },
+  // lib/admin-notifications.ts
+  canSendNotifications: {
+    exempt: "web-only",
+    why: "Permission check that shows or hides the admin send page.",
+  },
+  sendStaffNotification: { exempt: "admin" },
   // lib/audit.ts
   canReadAudit: {
     exempt: "web-only",

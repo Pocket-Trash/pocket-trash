@@ -3,14 +3,18 @@ import { PGlite } from "@electric-sql/pglite";
 import type { Database } from "@package/database";
 import { schema } from "@package/database";
 import { createNoopLogger } from "@package/logger";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { normalizeActor } from "../../authorization.js";
 import { createDbServices } from "../index.js";
 import { notificationPageSize } from "./index.js";
 
 /** Disposable database for the current test. */
 let client: PGlite;
+/** Drizzle client over {@link client}, for fixtures and audit reads. */
+let db: ReturnType<typeof drizzle>;
 /** Notification service bound to {@link client}. */
 let service: ReturnType<typeof createDbServices>["notifications"];
 
@@ -21,10 +25,14 @@ beforeEach(async () => {
       new URL("../../../../database/drizzle", import.meta.url),
     ),
   });
-  const db = drizzle({ client, relations: schema.relations });
+  db = drizzle({ client, relations: schema.relations });
   await db
     .insert(schema.user)
-    .values([{ clerkId: "user_a" }, { clerkId: "user_b" }]);
+    .values([
+      { clerkId: "user_a" },
+      { clerkId: "user_b" },
+      { clerkId: "admin_1", username: "admin" },
+    ]);
   service = createDbServices(
     db as unknown as Database,
     createNoopLogger({ app: "test", environment: "test" }),
@@ -167,6 +175,87 @@ describe("user notifications", () => {
       items: [],
       page: 1,
       pageCount: 1,
+    });
+  });
+
+  describe("staff sends", () => {
+    const admin = normalizeActor("admin_1", { role: "admin" });
+    const editor = normalizeActor("editor_1", { role: "editor" });
+    const text = { message: "Planned **maintenance**", title: "Heads up" };
+
+    it("sends to chosen users once and audits only metadata", async () => {
+      const input = {
+        ...text,
+        actor: admin,
+        audience: { clerkIds: ["user_a", "missing"], type: "users" as const },
+        sendId: "11111111-1111-4111-8111-111111111111",
+      };
+
+      expect(await service.sendAsStaff(input)).toEqual({ recipientCount: 1 });
+      expect(await service.sendAsStaff(input)).toEqual({ recipientCount: 1 });
+      expect(await service.countUnreadForClerkId("user_a")).toBe(1);
+      expect(await service.countUnreadForClerkId("user_b")).toBe(0);
+
+      const events = await db
+        .select()
+        .from(schema.auditEvent)
+        .where(eq(schema.auditEvent.action, "notifications.send.completed"));
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        afterState: null,
+        beforeState: null,
+        metadata: {
+          audience: "users",
+          recipientCount: 1,
+          sendId: input.sendId,
+        },
+        permission: "notifications.send",
+        targetId: input.sendId,
+      });
+      expect(JSON.stringify(events[0])).not.toMatch(/user_a|maintenance/u);
+    });
+
+    it("sends to everyone except banned users", async () => {
+      const [banned] = await db
+        .select({ id: schema.user.id })
+        .from(schema.user)
+        .where(eq(schema.user.clerkId, "user_b"));
+      await db
+        .insert(schema.userBan)
+        .values({ reason: "Spam", status: "banned", userId: banned?.id ?? 0 });
+
+      expect(
+        await service.sendAsStaff({
+          ...text,
+          actor: admin,
+          audience: { type: "everyone" },
+          sendId: "22222222-2222-4222-8222-222222222222",
+        }),
+      ).toEqual({ recipientCount: 2 });
+      expect(await service.countUnreadForClerkId("user_a")).toBe(1);
+      expect(await service.countUnreadForClerkId("admin_1")).toBe(1);
+      expect(await service.countUnreadForClerkId("user_b")).toBe(0);
+    });
+
+    it("refuses editors and invalid sends before writing", async () => {
+      await expect(
+        service.sendAsStaff({
+          ...text,
+          actor: editor,
+          audience: { type: "everyone" },
+          sendId: "33333333-3333-4333-8333-333333333333",
+        }),
+      ).rejects.toThrow();
+      await expect(
+        service.sendAsStaff({
+          ...text,
+          actor: admin,
+          audience: { clerkIds: [], type: "users" },
+          sendId: "44444444-4444-4444-8444-444444444444",
+        }),
+      ).rejects.toThrow();
+      expect(await service.countUnreadForClerkId("user_a")).toBe(0);
+      expect(await db.select().from(schema.auditEvent)).toHaveLength(0);
     });
   });
 });
