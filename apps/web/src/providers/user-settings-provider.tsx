@@ -28,8 +28,7 @@ export function NotificationsProvider() {
   const { isLoaded, isSignedIn, userId } = useAuth();
   const store = useContext(NotificationsContext);
   useEffect(() => {
-    if (!isLoaded || !store) return;
-    return store.connect(isSignedIn && userId ? userId : null);
+    if (isLoaded) store?.connect(isSignedIn && userId ? userId : null);
   }, [isLoaded, isSignedIn, userId, store]);
   return null;
 }

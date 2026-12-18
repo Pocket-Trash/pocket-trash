@@ -1,3 +1,4 @@
+import { notificationPageSize } from "@package/services";
 import { describe, expect, it } from "vitest";
 import { parseNotificationIds, parseNotificationsPage } from "./notifications";
 
@@ -13,5 +14,13 @@ describe("notification request validation", () => {
     expect(parseNotificationIds({ ids: [1, 2] })).toEqual({ ids: [1, 2] });
     for (const ids of [[], [0], [1.5], ["1"], Array(21).fill(1), "1"])
       expect(() => parseNotificationIds({ ids })).toThrow();
+  });
+
+  it("accepts exactly one full page of IDs", () => {
+    const page = Array.from({ length: notificationPageSize }, (_, i) => i + 1);
+    expect(parseNotificationIds({ ids: page })).toEqual({ ids: page });
+    expect(() =>
+      parseNotificationIds({ ids: [...page, notificationPageSize + 1] }),
+    ).toThrow();
   });
 });

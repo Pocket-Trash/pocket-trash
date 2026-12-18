@@ -1,5 +1,5 @@
 import { formatTranslation } from "@pocket-trash/localizations";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { loadNotificationsPage } from "@/lib/notifications";
 import { NotificationsPage } from "@/pages/notifications-page";
 
@@ -35,9 +35,18 @@ export const Route = createFileRoute("/user/notifications")({
    *
    * @param input - Route loader context.
    * @returns The notifications page with the account that authorized it.
+   * @throws Redirect to the last page when the requested page is past the end.
    * @rejects When the user is signed out or the lookup fails.
    */
-  loader: async ({ deps }) => await loadNotificationsPage({ data: deps }),
+  loader: async ({ deps }) => {
+    const snapshot = await loadNotificationsPage({ data: deps });
+    if (deps.page > snapshot.pageCount)
+      throw redirect({
+        search: snapshot.pageCount > 1 ? { page: snapshot.pageCount } : {},
+        to: "/user/notifications",
+      });
+    return snapshot;
+  },
   component: NotificationsRoute,
   /**
    * Builds document metadata for the notifications route.

@@ -15,28 +15,49 @@ import {
 export function createNotificationsStore() {
   /** Unread count, or `null` while unknown or signed out. */
   const unreadCount = atom<number | null>(null);
-  let epoch = 0;
+  let account: string | null | undefined;
+  let generation = 0;
+  let queue = Promise.resolve();
 
   /**
-   * Loads the count for a newly connected account and drops results for older ones.
+   * Runs count-bearing requests one at a time, so an older read never lands after a newer
+   * mark-read, and drops answers that started before an account switch.
+   *
+   * @param load - Request that returns the account's unread count, or `null` when anonymous.
+   * @param failure - Log message used when the request fails.
+   * @returns Nothing; the result lands in {@link unreadCount}.
+   */
+  function enqueue(load: () => Promise<number | null>, failure: string) {
+    const started = generation;
+    queue = queue.then(async () => {
+      if (started !== generation) return;
+      try {
+        const count = await load();
+        if (started === generation && count !== null) unreadCount.set(count);
+      } catch (error: unknown) {
+        logger.warn(failure, { error });
+      }
+    });
+  }
+
+  /**
+   * Follows the signed-in account and loads its count when it changes.
    *
    * @param accountId - Signed-in Clerk ID, or `null` when signed out.
-   * @returns Cleanup that ignores the in-flight load.
    */
   function connect(accountId: string | null) {
-    const generation = ++epoch;
-    unreadCount.set(null);
+    if (accountId === account) return;
+    // The first account keeps requests a server-rendered page already started for it.
+    if (account !== undefined) {
+      generation++;
+      unreadCount.set(null);
+    }
+    account = accountId;
     if (accountId)
-      void getUnreadNotificationCount()
-        .then((count) => {
-          if (generation === epoch) unreadCount.set(count);
-        })
-        .catch((error: unknown) =>
-          logger.warn(loggerMessages.web.notificationsCountFailed, { error }),
-        );
-    return () => {
-      epoch++;
-    };
+      enqueue(
+        getUnreadNotificationCount,
+        loggerMessages.web.notificationsCountFailed,
+      );
   }
 
   /**
@@ -48,20 +69,14 @@ export function createNotificationsStore() {
    */
   function watchViewed(ids: readonly number[]) {
     if (!ids.length) return () => {};
-    const generation = epoch;
     /** Sends the mark-read request once the document is visible. */
     const mark = () => {
       if (document.visibilityState !== "visible") return;
       document.removeEventListener("visibilitychange", mark);
-      void markNotificationsRead({ data: { ids: [...ids] } })
-        .then((count) => {
-          if (generation === epoch && count !== null) unreadCount.set(count);
-        })
-        .catch((error: unknown) =>
-          logger.warn(loggerMessages.web.notificationsMarkReadFailed, {
-            error,
-          }),
-        );
+      enqueue(
+        () => markNotificationsRead({ data: { ids: [...ids] } }),
+        loggerMessages.web.notificationsMarkReadFailed,
+      );
     };
     document.addEventListener("visibilitychange", mark);
     mark();

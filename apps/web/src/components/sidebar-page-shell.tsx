@@ -47,6 +47,7 @@ type SidebarPath =
   | "/user/account"
   | "/user/collections"
   | "/user/collections/add"
+  | "/user/notifications"
   | "/user/resources"
   | "/user/resources/trash"
   | "/user/settings"

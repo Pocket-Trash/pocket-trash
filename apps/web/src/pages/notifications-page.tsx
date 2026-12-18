@@ -2,13 +2,20 @@ import { useAuth } from "@clerk/tanstack-react-start";
 import { formatTranslation } from "@pocket-trash/localizations";
 import { Link } from "@tanstack/react-router";
 import { useCallback, useContext, useSyncExternalStore } from "react";
-import { AppShell } from "@/components/app-shell";
 import { MarkdownContent } from "@/components/markdown-content";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { UserPageShell } from "@/components/user-page-shell";
 import type { NotificationsSnapshot } from "@/lib/notifications";
 import { NotificationsContext } from "@/lib/notifications-store";
 import { useLocale } from "@/providers/locale-provider";
+
+/**
+ * Subscribes to a value that never changes after hydration.
+ *
+ * @returns Cleanup that does nothing.
+ */
+const subscribeNever = () => () => {};
 
 /**
  * Renders the notifications page only for the account that loaded it.
@@ -60,14 +67,25 @@ export function NotificationsPageContent({
     key: Parameters<typeof formatTranslation>[0],
     values: Record<string, string | number> = {},
   ) => formatTranslation(key, values, locale);
+  // The server renders in UTC; switching to local time after hydration avoids a text mismatch.
+  const hydrated = useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
   const dates = new Intl.DateTimeFormat(locale, {
     dateStyle: "medium",
     timeStyle: "short",
+    timeZone: hydrated ? undefined : "UTC",
   });
 
   return (
-    <AppShell title={t("web.notifications.title")}>
-      <main className="mx-auto grid w-full gap-4 p-3 md:p-[18px_22px_22px] lg:max-w-[75%]">
+    <UserPageShell
+      contentClassName="p-0"
+      section="notifications"
+      title={t("web.notifications.title")}
+    >
+      <main className="mx-auto grid w-full max-w-4xl gap-4 px-4 py-8 md:px-6">
         <p className="m-0 text-sm text-muted-foreground">
           {t("web.notifications.description")}
         </p>
@@ -125,7 +143,7 @@ export function NotificationsPageContent({
           </nav>
         ) : null}
       </main>
-    </AppShell>
+    </UserPageShell>
   );
 }
 

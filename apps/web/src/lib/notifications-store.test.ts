@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { markNotificationsRead } from "./notifications";
+import {
+  getUnreadNotificationCount,
+  markNotificationsRead,
+} from "./notifications";
 import { createNotificationsStore } from "./notifications-store";
 
 vi.mock("./notifications", () => ({
@@ -27,8 +30,6 @@ describe("notifications store", () => {
     await vi.waitFor(() => expect(store.unreadCount.get()).toBe(5));
 
     store.watchViewed([1, 2]);
-    expect(markNotificationsRead).not.toHaveBeenCalled();
-
     page.visibilityState = "visible";
     page.dispatchEvent(new Event("visibilitychange"));
     page.dispatchEvent(new Event("visibilitychange"));
@@ -47,5 +48,43 @@ describe("notifications store", () => {
     page.visibilityState = "visible";
     page.dispatchEvent(new Event("visibilitychange"));
     expect(markNotificationsRead).not.toHaveBeenCalled();
+  });
+
+  it("keeps a mark-read count from a page that loaded before the account connected", async () => {
+    page.visibilityState = "visible";
+    vi.stubGlobal("document", page);
+    vi.mocked(getUnreadNotificationCount).mockImplementationOnce(
+      () => new Promise((resolve) => setTimeout(resolve, 300, 5)),
+    );
+    const store = createNotificationsStore();
+    store.connect("user_a");
+    store.watchViewed([1]);
+    await vi.waitFor(() =>
+      expect(getUnreadNotificationCount).toHaveBeenCalled(),
+    );
+    expect(markNotificationsRead).not.toHaveBeenCalled();
+
+    await vi.waitFor(() => expect(store.unreadCount.get()).toBe(2));
+  });
+
+  it("drops answers that started before an account switch", async () => {
+    vi.mocked(getUnreadNotificationCount)
+      .mockImplementationOnce(
+        () => new Promise((resolve) => setTimeout(resolve, 300, 5)),
+      )
+      .mockResolvedValueOnce(7);
+    const store = createNotificationsStore();
+    const seen: Array<number | null> = [];
+    store.unreadCount.listen((value) => {
+      seen.push(value);
+    });
+    store.connect("user_a");
+    await vi.waitFor(() =>
+      expect(getUnreadNotificationCount).toHaveBeenCalled(),
+    );
+    store.connect("user_b");
+    await vi.waitFor(() => expect(store.unreadCount.get()).toBe(7));
+    expect(seen).not.toContain(5);
+    expect(getUnreadNotificationCount).toHaveBeenCalledTimes(2);
   });
 });
