@@ -1,6 +1,24 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import {
+  collectionAddObjectSchema,
+  collectionCoverSchema,
+  collectionDeletionSchema,
+  collectionEditObjectSchema,
+  collectionItemDeletionSchema,
+  collectionWriteSchema,
+} from "@package/services/collection-input";
 import ts from "typescript";
+import { z } from "zod";
+import {
+  CollectionCoverBody,
+  CollectionCreateBody,
+  CollectionDeleteBody,
+  CollectionItemCreateBody,
+  CollectionItemDeleteBody,
+  CollectionItemPatchBody,
+  CollectionPatchBody,
+} from "./user-write-routes.js";
 
 /** Repository path of this list, named in every failure message. */
 export const webCoverageListPath = "apps/api/src/web-coverage.ts";
@@ -60,7 +78,6 @@ export type WebCoverageEntry = {
 
 /** Planned API work, keyed by group, with the Linear issue that tracks it. */
 export const plannedGroups = {
-  collections: "ENG-741", // Until ENG-739 to ENG-741 ship.
   products: "ENG-731",
   trends: "ENG-732",
   resources: "ENG-733",
@@ -69,6 +86,148 @@ export const plannedGroups = {
   publicBrowsing: "ENG-736",
   notifications: "ENG-769",
 } as const satisfies Record<string, string>;
+
+/** An API write body and the shared schema the web app validates the same input with (rule 7). */
+export type BodyContract = {
+  /** API request body schema. */
+  api: z.ZodType;
+  /** Shared input schema from `@package/services`. */
+  shared: z.ZodType;
+  /** Shared fields the API takes from somewhere other than the body. */
+  elsewhere?: Readonly<Record<string, "path">>;
+};
+
+/** API write bodies by operation ID, with the shared schema each must match. */
+export const bodyContracts: Readonly<Record<string, BodyContract>> = {
+  createCollection: {
+    api: CollectionCreateBody,
+    shared: collectionWriteSchema,
+  },
+  updateCollection: { api: CollectionPatchBody, shared: collectionWriteSchema },
+  deleteCollection: {
+    api: CollectionDeleteBody,
+    elsewhere: { collectionId: "path" },
+    shared: collectionDeletionSchema,
+  },
+  setCollectionCover: {
+    api: CollectionCoverBody,
+    elsewhere: { collectionId: "path" },
+    shared: collectionCoverSchema,
+  },
+  createCollectionItem: {
+    api: CollectionItemCreateBody,
+    shared: collectionAddObjectSchema,
+  },
+  updateCollectionItem: {
+    api: CollectionItemPatchBody,
+    elsewhere: { collectionItemId: "path" },
+    shared: collectionEditObjectSchema,
+  },
+  deleteCollectionItem: {
+    api: CollectionItemDeleteBody,
+    elsewhere: { collectionItemId: "path" },
+    shared: collectionItemDeletionSchema,
+  },
+};
+
+/**
+ * Lists every property path a schema accepts as input, such as `metadata.notes[].name`.
+ *
+ * @param schema - Zod schema.
+ * @returns Sorted property paths.
+ */
+export function inputFieldPaths(schema: z.ZodType): string[] {
+  const root = z.toJSONSchema(schema, {
+    io: "input",
+    unrepresentable: "any",
+  }) as JsonSchema;
+  const paths = new Set<string>();
+  /**
+   * Collects the paths under one JSON schema node.
+   *
+   * @param node - JSON schema node.
+   * @param prefix - Path to the node.
+   * @param seen - References already followed on this branch.
+   */
+  const walk = (
+    node: JsonSchema | undefined,
+    prefix: string,
+    seen: string[],
+  ) => {
+    if (!node) return;
+    if (node.$ref) {
+      if (seen.includes(node.$ref)) return;
+      const name = node.$ref.split("/").at(-1) ?? "";
+      walk(root.$defs?.[name], prefix, [...seen, node.$ref]);
+    }
+    for (const [key, child] of Object.entries(node.properties ?? {})) {
+      const path = prefix ? `${prefix}.${key}` : key;
+      paths.add(path);
+      walk(child, path, seen);
+    }
+    for (const child of [
+      ...(node.anyOf ?? []),
+      ...(node.oneOf ?? []),
+      ...(node.allOf ?? []),
+    ])
+      walk(child, prefix, seen);
+    if (node.items) walk(node.items, `${prefix}[]`, seen);
+  };
+  walk(root, "", []);
+  return [...paths].sort();
+}
+
+/** The parts of a JSON schema node that hold property paths. */
+type JsonSchema = {
+  /** Reference to a shared definition. */
+  $ref?: string;
+  /** Shared definitions. */
+  $defs?: Record<string, JsonSchema>;
+  /** Object properties. */
+  properties?: Record<string, JsonSchema>;
+  /** Union members. */
+  anyOf?: JsonSchema[];
+  /** Exclusive union members. */
+  oneOf?: JsonSchema[];
+  /** Intersection members. */
+  allOf?: JsonSchema[];
+  /** Array element schema. */
+  items?: JsonSchema;
+};
+
+/**
+ * Checks that each API write body accepts the same fields as its shared schema (rule 7).
+ *
+ * @param contracts - Body contracts by operation ID.
+ * @returns Sorted failures; an empty array means every body matches.
+ */
+export function findBodyContractErrors(
+  contracts: Readonly<Record<string, BodyContract>> = bodyContracts,
+): string[] {
+  const errors: string[] = [];
+  for (const [operationId, contract] of Object.entries(contracts)) {
+    const elsewhere = Object.keys(contract.elsewhere ?? {});
+    const api = new Set(inputFieldPaths(contract.api));
+    const shared = inputFieldPaths(contract.shared).filter(
+      (path) =>
+        !elsewhere.some(
+          (field) => path === field || path.startsWith(`${field}.`),
+        ),
+    );
+    for (const path of shared)
+      if (!api.has(path))
+        errors.push(
+          `API operation ${operationId} does not accept ${path}, which the shared schema accepts. Add it to the API body, or list it under elsewhere in ${webCoverageListPath}.`,
+        );
+    const sharedPaths = new Set(shared);
+    for (const path of api)
+      if (!sharedPaths.has(path))
+        errors.push(
+          `API operation ${operationId} accepts ${path}, which the shared schema does not. Add it to the shared schema in @package/services so the web app uses the same rules.`,
+        );
+  }
+  return errors.sort();
+}
 
 /**
  * Reads every non-test JavaScript and TypeScript file under a directory.
@@ -562,14 +721,14 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   },
   getCatalogOptions: {
     api: ["getCatalogOptions", "searchProducts"],
-    planned: "collections",
+    planned: "products",
   },
   listSliderMagnetPresets: { exempt: "admin" },
   createSliderMagnetPreset: { exempt: "admin" },
   updateSliderMagnetPreset: { exempt: "admin" },
   deleteSliderMagnetPreset: { exempt: "admin" },
-  listCatalogTerminologyAliases: { planned: "collections" },
-  listCatalogProductTypes: { planned: "collections" },
+  listCatalogTerminologyAliases: { planned: "products" },
+  listCatalogProductTypes: { api: ["getCatalogOptions"] },
   listPublicProductTypeTrends: { planned: "trends" },
   getPublicCollectionItemTrends: { planned: "trends" },
   getPublicCollectionStatusTrends: { planned: "trends" },
@@ -616,7 +775,7 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   createCatalogColor: { exempt: "admin" },
   saveCatalogProduct: { planned: "products" },
   authorCatalogPensData: { exempt: "admin" },
-  addCollectionProduct: { planned: "collections" },
+  addCollectionProduct: { api: ["createCollectionItem"] },
   getPublicCollectionOwners: { planned: "publicBrowsing" },
   getPublicCollectionOwner: { planned: "publicBrowsing" },
   getPublishedUserTrends: { planned: "trends" },
@@ -626,21 +785,25 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   getUserCollections: { api: ["listCollections"] },
   getCollectionAddContext: {
     api: ["listCollections", "listCollectionItems"],
-    planned: "collections",
   },
   getUserCollectionById: { api: ["getCollection", "listCollectionItems"] },
   getCollectionDeletionContext: { api: ["getCollectionDeletionContext"] },
-  deleteUserCollection: { planned: "collections" },
-  deleteCollectionItem: { planned: "collections" },
+  deleteUserCollection: { api: ["deleteCollection"] },
+  deleteCollectionItem: { api: ["deleteCollectionItem"] },
   getPublicCollection: { planned: "publicBrowsing" },
-  selectCollectionCover: { planned: "collections" },
-  saveCollection: { planned: "collections" },
+  selectCollectionCover: { api: ["setCollectionCover"] },
+  saveCollection: { api: ["createCollection", "updateCollection"] },
   getUserCollectionSummary: { api: ["getCollection"] },
   getCollectionEditData: {
-    api: ["getCollectionItem", "listCollectionItems"],
-    planned: "collections",
+    api: [
+      "getCollectionItem",
+      "listCollectionItems",
+      "listCollections",
+      "getProduct",
+      "searchProducts",
+    ],
   },
-  updateCollectionItem: { planned: "collections" },
+  updateCollectionItem: { api: ["updateCollectionItem"] },
   softDeleteCatalogImage: { api: ["deleteStorageFile"], planned: "products" },
   restoreCatalogImage: { planned: "products" },
   listCatalogImageTrash: { planned: "products" },
@@ -648,8 +811,8 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   decideCatalogProductApproval: { exempt: "admin" },
   deleteCatalogProduct: { planned: "products" },
   decideCollectionItemApproval: { exempt: "admin" },
-  setCollectionVisibility: { planned: "collections" },
-  setCollectionItemVisibility: { planned: "collections" },
+  setCollectionVisibility: { api: ["updateCollection"] },
+  setCollectionItemVisibility: { api: ["updateCollectionItem"] },
   // lib/feature-flags.ts
   canManageFeatureFlags: {
     exempt: "web-only",
