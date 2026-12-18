@@ -1,7 +1,7 @@
 import { createClerkClient, verifyToken } from "@clerk/backend";
 import { isLogLevel, loggerMessages } from "@package/logger";
 import { type Actor, normalizeActor } from "@package/services/authorization";
-import { type ApiBindings, createApp } from "./app.js";
+import { type ApiBindings, createApp, liveProtocol } from "./app.js";
 import { drainAuditQueue } from "./audit.js";
 import { findClerkOrphans } from "./clerk-orphans.js";
 import { createClerkWebhookHandler } from "./clerk-webhooks.js";
@@ -53,6 +53,47 @@ export const app = createApp({
                 ? "preview"
                 : "development",
         ),
+    };
+  },
+  /**
+   * Creates live-notification socket authentication.
+   *
+   * @param bindings - Worker environment bindings.
+   * @returns The live runtime.
+   */
+  getLiveRuntime(bindings) {
+    return {
+      /**
+       * Verifies the socket's Clerk token, origin, and account.
+       *
+       * @param request - Upgrade request.
+       * @param token - Clerk session token from the protocol header.
+       * @returns The Clerk ID, or `null` when the socket may not connect.
+       */
+      authenticate: async (request, token) =>
+        (
+          await authenticateClerkToken(
+            token,
+            request.headers.get("origin"),
+            bindings,
+            createApiServices(bindings).services.db.erasure.assertAccountActive,
+          )
+        )?.clerkId ?? null,
+      /**
+       * Opens the socket only to close it with 4401, so the browser stops reconnecting.
+       *
+       * @returns The closing socket response.
+       */
+      reject: () => {
+        const pair = new WebSocketPair();
+        pair[1].accept();
+        pair[1].close(4401, "Sign-in required.");
+        return new Response(null, {
+          headers: { "sec-websocket-protocol": liveProtocol },
+          status: 101,
+          webSocket: pair[0],
+        });
+      },
     };
   },
   /**
@@ -393,9 +434,34 @@ async function authenticateClerkRequest(
   env: ApiBindings,
   assertAccountActive: AssertAccountActive,
 ): Promise<Actor | null> {
-  const authorization = request.headers.get("authorization");
-  const origin = request.headers.get("origin");
-  const token = authorization?.match(/^Bearer (.+)$/u)?.[1];
+  const token = request.headers
+    .get("authorization")
+    ?.match(/^Bearer (.+)$/u)?.[1];
+  return token
+    ? await authenticateClerkToken(
+        token,
+        request.headers.get("origin"),
+        env,
+        assertAccountActive,
+      )
+    : null;
+}
+
+/**
+ * Verifies a Clerk session token from an allowed web origin.
+ *
+ * @param token - Clerk session token.
+ * @param origin - Request origin.
+ * @param env - Worker environment bindings.
+ * @param assertAccountActive - Verifies that the authenticated account may act.
+ * @returns Normalized actor, or `null` when the token, origin, or account is not valid.
+ */
+async function authenticateClerkToken(
+  token: string,
+  origin: string | null,
+  env: ApiBindings,
+  assertAccountActive: AssertAccountActive,
+): Promise<Actor | null> {
   if (
     !token ||
     !origin ||

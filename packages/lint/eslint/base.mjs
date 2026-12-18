@@ -19,7 +19,7 @@ export default defineConfig([
       "**/test-results/**",
       "**/storybook-static/**",
       "**/routeTree.gen.ts",
-      "apps/api/.wrangler/**",
+      "**/.wrangler/**",
       "apps/api/src/worker-configuration.d.ts",
       "apps/web/src/vite-env.d.ts",
       "packages/database/drizzle/**",

@@ -7,6 +7,8 @@
     "build": "tsc -p tsconfig.json",
     "build:ci": "tsc -p tsconfig.json",
     "cf-typegen": "wrangler types src/worker-configuration.d.ts --include-runtime false",
+    "test": "vitest run",
+    "test:ci": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
