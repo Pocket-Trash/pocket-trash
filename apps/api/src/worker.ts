@@ -8,6 +8,7 @@ import { isLogLevel, type Logger, loggerMessages } from "@package/logger";
 import {
   AccountErasureInProgressError,
   hashLogIdentifier,
+  signResourceUrl,
 } from "@package/services";
 import { type Actor, normalizeActor } from "@package/services/authorization";
 import { type ApiBindings, createApp, type UserLimit } from "./app.js";
@@ -167,6 +168,58 @@ export const app = createApp({
       isAllowedOrigin: (origin: string) =>
         isAllowedWebOrigin(origin, bindings.APP_ENV),
       service: services.storage,
+    };
+  },
+  /**
+   * Creates authentication and read services for the user routes.
+   *
+   * @param bindings - Worker environment bindings.
+   * @returns Configured user-route runtime.
+   */
+  getUserRuntime(bindings) {
+    const { logger, services } = createApiServices(bindings);
+    const cdnBaseUrl = bindings.BUNNY_CDN_BASE_URL;
+    const tokenKey = bindings.BUNNY_CDN_TOKEN_KEY;
+    return {
+      logger,
+      /**
+       * Authenticates a request, applies its per-user limit, and verifies that its account is active.
+       *
+       * @param request - Incoming request.
+       * @param limit - Per-user limit.
+       * @returns Authenticated actor, `null` for rejected credentials, origins, or accounts, or `"rate_limited"`.
+       * @rejects When the database or Clerk key loading fails.
+       */
+      authenticate: (request: Request, limit?: UserLimit) =>
+        authenticateClerkRequest(
+          request,
+          bindings,
+          services.db.erasure.assertAccountActive,
+          logger,
+          limit,
+        ),
+      /**
+       * Ends this request's database pool.
+       *
+       * @returns Completion after the pool closes.
+       */
+      close: () => services.close(),
+      services: {
+        catalog: services.db.catalog,
+        collections: services.db.collections,
+        ...(cdnBaseUrl && tokenKey
+          ? {
+              /**
+               * Signs an image object path for CDN delivery.
+               *
+               * @param objectPath - Stored image object path.
+               * @returns Signed URL.
+               */
+              signImageUrl: (objectPath: string) =>
+                signResourceUrl({ cdnBaseUrl, objectPath, tokenKey }),
+            }
+          : {}),
+      },
     };
   },
 });
