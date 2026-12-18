@@ -163,4 +163,38 @@ describe("notifications store", () => {
     expect(claimNotificationToasts).toHaveBeenCalledOnce();
     expect(getUnreadNotificationCount).toHaveBeenCalledOnce();
   });
+
+  it("drops a claim still in flight when the account changes", async () => {
+    page.visibilityState = "visible";
+    vi.mocked(claimNotificationToasts).mockImplementationOnce(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(resolve, 300, {
+            count: 1,
+            latest: { id: 1, title: "Account A" },
+          }),
+        ),
+    );
+    const onToast = vi.fn();
+    const store = createNotificationsStore({ onToast });
+    store.connect("user_a");
+    await vi.waitFor(() =>
+      expect(claimNotificationToasts).toHaveBeenCalledOnce(),
+    );
+    store.connect(null);
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(onToast.mock.calls).toEqual([[null]]);
+  });
+
+  it("dismisses the toast once a page marks notifications read", async () => {
+    page.visibilityState = "visible";
+    const claim = { count: 1, latest: { id: 1, title: "On screen" } };
+    vi.mocked(claimNotificationToasts).mockResolvedValueOnce(claim);
+    const onToast = vi.fn();
+    const store = createNotificationsStore({ onToast });
+    store.connect("user_a");
+    store.watchViewed([1]);
+    await vi.waitFor(() => expect(store.unreadCount.get()).toBe(2));
+    expect(onToast.mock.calls).toEqual([[claim], [null]]);
+  });
 });

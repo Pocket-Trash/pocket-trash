@@ -146,8 +146,8 @@ export function createNotificationsStore({
   }
 
   /**
-   * Marks a page's unread notifications read the first time the tab is visible.
-   * A hidden tab marks nothing until it becomes visible.
+   * Marks a page's unread notifications read the first time the tab is visible, then
+   * dismisses any new-notification toast. A hidden tab marks nothing until it becomes visible.
    *
    * @param ids - Unread notification IDs shown on the page.
    * @returns Cleanup that stops waiting for visibility.
@@ -156,7 +156,15 @@ export function createNotificationsStore({
     if (!ids.length) return () => {};
     return whenVisible(() =>
       enqueue({
-        apply: setCount,
+        /**
+         * Updates the count and dismisses the toast, since the user is now reading notifications.
+         *
+         * @param count - Remaining unread count, or `null` when anonymous.
+         */
+        apply: (count) => {
+          setCount(count);
+          onToast?.(null);
+        },
         failure: loggerMessages.web.notificationsMarkReadFailed,
         /**
          * Marks this page's unread notifications read.
