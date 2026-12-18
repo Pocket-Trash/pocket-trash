@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   collectionDeletionSchema,
+  collectionEditSchema,
   collectionItemApprovalSchema,
   collectionItemDeletionSchema,
   collectionProductTypeIsSupported,
@@ -12,6 +13,7 @@ import {
   productFormSchema,
   redactPublicCatalogProduct,
   redactPublicCollectionOwner,
+  toCollectionItemUpdate,
 } from "./catalog-api";
 
 describe("fountain-pen and nib catalog contracts", () => {
@@ -979,5 +981,40 @@ describe("product alias names", () => {
       "x".repeat(80),
     ]);
     expect(productAliasesSchema.parse([])).toEqual([]);
+  });
+});
+
+describe("collection item updates", () => {
+  it("keeps an omitted finish omitted and passes null through", () => {
+    /**
+     * Parses and maps one spinner edit with the given finish fields.
+     *
+     * @param finishes - Finish fields for the item and its installed button.
+     * @returns The service input.
+     */
+    const update = (finishes: object) =>
+      toCollectionItemUpdate(
+        collectionEditSchema.parse({
+          bearing: "",
+          collectionItemId: 42,
+          description: "",
+          displayName: "Spinner",
+          installedButton: { collectionItemId: 20, ...finishes },
+          ...finishes,
+        }),
+      );
+
+    const kept = update({});
+    expect(kept.customFinish).toBeUndefined();
+    expect(kept.finishOptionId).toBeUndefined();
+    expect(kept.installedButton?.customFinish).toBeUndefined();
+    expect(kept.installedButton?.finishOptionId).toBeUndefined();
+
+    const cleared = update({ customFinish: null, finishOptionId: null });
+    expect(cleared).toMatchObject({
+      customFinish: null,
+      finishOptionId: null,
+      installedButton: { customFinish: null, finishOptionId: null },
+    });
   });
 });

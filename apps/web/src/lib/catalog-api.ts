@@ -10,6 +10,7 @@ import type {
   CatalogProductTypeSummary,
   CatalogService,
   CatalogTerminologyAlias,
+  CollectionsService,
   PensAdminWriteInput,
   ProductWriteInput,
   PublicActivityTrends,
@@ -1322,7 +1323,7 @@ const collectionAddSchema = z
 /**
  * Schema for editing a collection item and its optional installed components.
  */
-const collectionEditSchema = z
+export const collectionEditSchema = z
   .object({
     fountainPen: fountainPenItemSchema.optional(),
     nib: nibItemSchema.optional(),
@@ -3244,6 +3245,28 @@ export const getCollectionEditData = createServerFn({ method: "GET" })
   });
 
 /**
+ * Maps a parsed collection edit to the service input. An omitted finish stays
+ * omitted, so the service keeps the saved one; `null` still clears it.
+ *
+ * @param data - Parsed collection edit.
+ * @returns Service input without the actor.
+ */
+export function toCollectionItemUpdate(
+  data: z.infer<typeof collectionEditSchema>,
+): Omit<Parameters<CollectionsService["updateItem"]>[0], "actor"> {
+  return {
+    ...data,
+    customFinish: data.customFinish && toFinishWriteOption(data.customFinish),
+    installedButton: data.installedButton && {
+      ...data.installedButton,
+      customFinish:
+        data.installedButton.customFinish &&
+        toFinishWriteOption(data.installedButton.customFinish),
+    },
+  };
+}
+
+/**
  * Validates and updates a collection item.
  *
  * @returns A success marker or a validation-aware mutation failure.
@@ -3260,26 +3283,7 @@ export const updateCollectionItem = createServerFn({ method: "POST" })
     try {
       await s.db.collections.updateItem({
         actor,
-        ...parsed.data,
-        installedPenPartCollectionItemIds:
-          parsed.data.installedPenPartCollectionItemIds,
-        customizationConfirmedPartCollectionItemIds:
-          parsed.data.customizationConfirmedPartCollectionItemIds,
-        installedPenActuations: parsed.data.installedPenActuations,
-        customFinish: parsed.data.customFinish
-          ? toFinishWriteOption(parsed.data.customFinish)
-          : null,
-        installedButton: parsed.data.installedButton
-          ? {
-              ...parsed.data.installedButton,
-              customFinish: parsed.data.installedButton.customFinish
-                ? toFinishWriteOption(parsed.data.installedButton.customFinish)
-                : null,
-            }
-          : parsed.data.installedButton,
-        installedRefillOfferingId: parsed.data.installedRefillOfferingId,
-        installedRefillProductId: parsed.data.installedRefillProductId,
-        serialNumber: parsed.data.serialNumber,
+        ...toCollectionItemUpdate(parsed.data),
       });
       return { ok: true as const };
     } catch (error) {
