@@ -49,6 +49,7 @@ const item = {
   collectionName: "Desk",
   compatibleButtonId: null,
   compatibleButtonName: null,
+  currentlyOwned: false,
   description: null,
   descriptionOverride: null,
   displayName: "Daily spinner",
@@ -244,6 +245,7 @@ describe("user routes", () => {
     expect(body).not.toContain("user_");
     expect(body).not.toContain("objectPath");
     expect(JSON.parse(body)).toMatchObject({
+      current: false,
       finishOptionId: 11,
       images: [{ id: 1, url: "https://cdn.example/1.webp" }],
       ownershipPeriods: [{ effectiveStartDate: null, id: 4 }],

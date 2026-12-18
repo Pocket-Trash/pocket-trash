@@ -164,6 +164,10 @@ const CollectionItemSchema = z
     collectionId: z.number().int(),
     collectionItemId: z.number().int(),
     collectionName: z.string(),
+    current: z.boolean().openapi({
+      description:
+        "Whether the user still owns the item. `false` for sold, gifted, lost, and other departed items.",
+    }),
     customizedPenPartCollectionItemIds: z.array(z.number().int()),
     description: z.string().nullable(),
     descriptionOverride: z.string().nullable().openapi({
@@ -506,6 +510,7 @@ async function toCollectionItem(
     collectionId: item.collectionId,
     collectionItemId: item.collectionItemId,
     collectionName: item.collectionName,
+    current: item.currentlyOwned ?? true,
     customizedPenPartCollectionItemIds:
       item.customizedPenPartCollectionItemIds ?? [],
     description: item.description,
@@ -731,7 +736,10 @@ export function registerUserRoutes(
         }),
       },
       responses: {
-        ...ok(z.array(CollectionItemSchema), "The user's current items."),
+        ...ok(
+          z.array(CollectionItemSchema),
+          "The user's items; departed items only with `includeDeparted=true`.",
+        ),
         ...notFoundResponse,
         ...commonResponses,
       },

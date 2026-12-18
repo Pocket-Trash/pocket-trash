@@ -2195,6 +2195,8 @@ export type UserCollectionItem = {
   penPartRoles?: PenPartRole[];
   /** Already-redacted metadata for the current viewer. */
   metadata?: CollectionItemMetadata;
+  /** Whether the owner still has the item; owner reads always set it. */
+  currentlyOwned?: boolean;
   /** Durable administrative review state, independent of privacy. */
   approvalStatus: CatalogApprovalStatus;
   /**
