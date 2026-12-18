@@ -54,8 +54,12 @@ export type SendNotificationState = {
   recipients: AdminUserIdentity[];
   /** Text waiting for the send-to-everyone confirmation. */
   confirming: NotificationText | null;
-  /** Send ID for the current message; kept on failure so a retry adds nothing. */
+  /** Send ID for the current message; kept for an unchanged retry so it adds nothing. */
   sendId: string;
+  /** Audience and text of the last send that did not succeed, to spot a changed retry. */
+  attempt: string | null;
+  /** Draft number; a new draft remounts the message editor empty. */
+  draft: number;
   /** Feedback from the last send. */
   status: {
     /** Whether the feedback reports a failure. */
@@ -168,8 +172,10 @@ export function initialSendNotificationState(
   sendId: string,
 ): SendNotificationState {
   return {
+    attempt: null,
     audience: "users",
     confirming: null,
+    draft: 0,
     recipients: [],
     pending: null,
     request: undefined,
@@ -254,9 +260,11 @@ export function AdminSendNotificationContent({
           ...(value.title.trim()
             ? {}
             : { title: t("web.admin.notifications.send.titleRequired") }),
-          ...(value.message.trim()
-            ? {}
-            : { message: t("web.admin.notifications.send.messageRequired") }),
+          ...(!value.message.trim()
+            ? { message: t("web.admin.notifications.send.messageRequired") }
+            : value.message.trim().length > messageMaxLength
+              ? { message: t("web.catalog.error.descriptionLength") }
+              : {}),
         };
         return Object.keys(fields).length ? { fields } : undefined;
       },
@@ -279,6 +287,8 @@ export function AdminSendNotificationContent({
     message: state.fieldMeta.message?.errors[0] as string | undefined,
     title: state.fieldMeta.title?.errors[0] as string | undefined,
   }));
+  // Returns focus to Send after the everyone confirmation closes.
+  const refocusSubmit = useRef(false);
   const task = useRef<{
     /** Send whose server call must not replay. */
     effect: SendNotificationEffect;
@@ -352,21 +362,35 @@ export function AdminSendNotificationContent({
        * @param text - Validated text.
        * @returns State with the send running.
        */
-      const send = (text: NotificationText): SendNotificationState => ({
-        ...state,
-        confirming: null,
-        pending: "send",
-        request: exec({
-          ...text,
-          audience: state.audience,
-          clerkIds: state.recipients.map((user) => user.clerkId),
+      const send = (text: NotificationText): SendNotificationState => {
+        const clerkIds =
+          state.audience === "users"
+            ? state.recipients.map((user) => user.clerkId)
+            : [];
+        const attempt = JSON.stringify([state.audience, clerkIds, text]);
+        // A retry keeps its send ID; a changed message after a failure is a new send.
+        const id =
+          state.attempt === null || state.attempt === attempt
+            ? state.sendId
+            : sendId();
+        return {
+          ...state,
+          attempt,
+          confirming: null,
+          pending: "send",
+          request: exec({
+            ...text,
+            audience: state.audience,
+            clerkIds,
+            revision,
+            sendId: id,
+            type: "send",
+          }),
           revision,
-          sendId: state.sendId,
-          type: "send",
-        }),
-        revision,
-        status: null,
-      });
+          sendId: id,
+          status: null,
+        };
+      };
       switch (event.type) {
         case "audienceChanged":
           return state.pending === "send"
@@ -445,6 +469,7 @@ export function AdminSendNotificationContent({
           return {
             ...initialSendNotificationState(sendId()),
             audience: state.audience,
+            draft: state.draft + 1,
             revision: state.revision,
             status: {
               error: false,
@@ -461,6 +486,8 @@ export function AdminSendNotificationContent({
   );
   const sending = state.pending === "send";
   const searching = state.pending === "search";
+  // Text and audience stay fixed while the everyone confirmation is open.
+  const locked = sending || Boolean(state.confirming);
   const chosen = new Set(state.recipients.map((user) => user.clerkId));
 
   return (
@@ -489,10 +516,10 @@ export function AdminSendNotificationContent({
             type="single"
             value={state.audience}
           >
-            <ToggleGroupItem disabled={sending} value="users">
+            <ToggleGroupItem disabled={locked} value="users">
               {t("web.admin.notifications.send.audienceUsers")}
             </ToggleGroupItem>
-            <ToggleGroupItem disabled={sending} value="everyone">
+            <ToggleGroupItem disabled={locked} value="everyone">
               {t("web.admin.notifications.send.audienceEveryone")}
             </ToggleGroupItem>
           </ToggleGroup>
@@ -524,7 +551,7 @@ export function AdminSendNotificationContent({
                   value={query}
                 />
                 <Button
-                  disabled={sending || searching}
+                  disabled={locked || searching}
                   type="submit"
                   variant="outline"
                 >
@@ -547,7 +574,7 @@ export function AdminSendNotificationContent({
                     <li key={user.clerkId}>
                       <Button
                         className="h-auto min-h-11 w-full justify-start px-3 py-2"
-                        disabled={sending}
+                        disabled={locked}
                         onClick={() =>
                           dispatch({ type: "recipientAdded", user })
                         }
@@ -578,7 +605,7 @@ export function AdminSendNotificationContent({
                         "web.admin.notifications.send.removeRecipient",
                         { name: user.name },
                       )}
-                      disabled={sending}
+                      disabled={locked}
                       onClick={() =>
                         dispatch({
                           clerkId: user.clerkId,
@@ -620,7 +647,7 @@ export function AdminSendNotificationContent({
                 errors.title ? "notification-title-error" : undefined
               }
               aria-invalid={Boolean(errors.title)}
-              disabled={sending}
+              disabled={locked}
               id="notification-title"
               maxLength={titleMaxLength}
               onChange={(event) =>
@@ -639,10 +666,10 @@ export function AdminSendNotificationContent({
           </div>
           <MarkdownEditor
             counter={{ limit: messageMaxLength, type: "characters" }}
-            disabled={sending}
+            disabled={locked}
             error={errors.message ?? null}
             id="notification-message"
-            key={state.sendId}
+            key={state.draft}
             label={t("web.admin.notifications.send.messageLabel")}
             onChange={(value) => form.setFieldValue("message", value)}
           />
@@ -674,7 +701,11 @@ export function AdminSendNotificationContent({
                   {t("web.admin.notifications.send.confirmEveryone.confirm")}
                 </Button>
                 <Button
-                  onClick={() => dispatch({ type: "everyoneCanceled" })}
+                  onClick={() => {
+                    refocusSubmit.current = true;
+                    dispatch({ type: "everyoneCanceled" });
+                  }}
+                  ref={(node: HTMLButtonElement | null) => node?.focus()}
                   type="button"
                   variant="outline"
                 >
@@ -684,7 +715,14 @@ export function AdminSendNotificationContent({
             </section>
           ) : (
             <div>
-              <Button disabled={sending} type="submit">
+              <Button
+                disabled={sending}
+                ref={(node: HTMLButtonElement | null) => {
+                  if (node && refocusSubmit.current) node.focus();
+                  refocusSubmit.current = false;
+                }}
+                type="submit"
+              >
                 <FontAwesomeIcon aria-hidden="true" icon={faMessagePlus} />
                 {sending
                   ? t("web.admin.notifications.send.sending")

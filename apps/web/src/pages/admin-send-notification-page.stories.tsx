@@ -1,7 +1,10 @@
 import { formatTranslation } from "@pocket-trash/localizations";
 import type { Meta, StoryObj } from "@storybook/tanstack-react";
 import { expect, mocked, waitFor } from "storybook/test";
-import { sendStaffNotification } from "@/lib/admin-notifications";
+import {
+  type StaffNotificationRequest,
+  sendStaffNotification,
+} from "@/lib/admin-notifications";
 import { type AdminUserIdentity, searchAdminUsers } from "@/lib/user-bans";
 import { mockStoryRole, StoryProviders } from "../../.storybook/story-fixtures";
 import { AdminSendNotificationContent } from "./admin-send-notification-page";
@@ -137,6 +140,16 @@ export const EveryoneConfirmation: Story = {
       canvas.getByRole("alertdialog", { name: copy("confirmEveryone.title") }),
     ).toBeVisible();
     await expect(sendStaffNotification).not.toHaveBeenCalled();
+    await expect(canvas.getByLabelText(copy("titleLabel"))).toBeDisabled();
+    const cancel = canvas.getByRole("button", {
+      name: formatTranslation("action.cancel", {}, "en-US"),
+    });
+    await expect(cancel).toHaveFocus();
+    await userEvent.click(cancel);
+    await expect(
+      canvas.getByRole("button", { name: copy("submit") }),
+    ).toHaveFocus();
+    await userEvent.click(canvas.getByRole("button", { name: copy("submit") }));
     await userEvent.click(
       canvas.getByRole("button", { name: copy("confirmEveryone.confirm") }),
     );
@@ -153,8 +166,16 @@ export const EveryoneConfirmation: Story = {
   },
 };
 
-/** A failed send keeps the text and send ID, so a retry cannot duplicate. */
+/** A failed send keeps the draft; an unchanged retry reuses its send ID, a changed one does not. */
 export const SendError: Story = {
+  args: {
+    /**
+     * Creates a fresh send ID per message.
+     *
+     * @returns A UUID.
+     */
+    sendId: () => crypto.randomUUID(),
+  },
   /** Rejects the send. */
   beforeEach: () => {
     mocked(sendStaffNotification).mockRejectedValue(new Error(copy("failure")));
@@ -183,6 +204,31 @@ export const SendError: Story = {
     await expect(canvas.getByLabelText(copy("titleLabel"))).toHaveValue(
       "Update",
     );
+    /**
+     * Sends the current text to everyone through the confirmation.
+     *
+     * @returns Completion after the next send call.
+     */
+    const resend = async () => {
+      const calls = mocked(sendStaffNotification).mock.calls.length;
+      await userEvent.click(
+        canvas.getByRole("button", { name: copy("submit") }),
+      );
+      await userEvent.click(
+        canvas.getByRole("button", { name: copy("confirmEveryone.confirm") }),
+      );
+      await waitFor(() =>
+        expect(sendStaffNotification).toHaveBeenCalledTimes(calls + 1),
+      );
+    };
+    await resend();
+    await userEvent.type(canvas.getByLabelText(copy("titleLabel")), "d");
+    await resend();
+    const ids = mocked(sendStaffNotification).mock.calls.map(
+      ([input]) => (input?.data as StaffNotificationRequest).sendId,
+    );
+    await expect(ids[1]).toBe(ids[0]);
+    await expect(ids[2]).not.toBe(ids[1]);
   },
 };
 
@@ -207,6 +253,16 @@ export const Required: Story = {
     await userEvent.click(canvas.getByRole("button", { name: copy("submit") }));
     await expect(
       await canvas.findByText(copy("recipientRequired")),
+    ).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole("textbox", { name: copy("messageLabel") }),
+    );
+    await userEvent.paste("x".repeat(5001));
+    await userEvent.click(canvas.getByRole("button", { name: copy("submit") }));
+    await expect(
+      await canvas.findByText(
+        formatTranslation("web.catalog.error.descriptionLength", {}, "en-US"),
+      ),
     ).toBeVisible();
     await expect(sendStaffNotification).not.toHaveBeenCalled();
   },
