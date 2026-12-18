@@ -551,6 +551,19 @@ describe("collection writes", () => {
       );
     });
 
+    it("rejects an installed refill that is not a refill", async () => {
+      const error = await add({
+        ...product("public-pen", "pen"),
+        confirmed: true,
+        installedRefillProductId: id("public-spinner"),
+      }).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(CollectionRuleError);
+      expect(error).toMatchObject({
+        kind: "invalid",
+        message: "Installed refill is invalid.",
+      });
+    });
+
     it("rejects an ownership period that overlaps another", async () => {
       const result = await add({
         ...product("public-pen", "pen"),

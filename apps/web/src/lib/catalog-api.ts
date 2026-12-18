@@ -903,9 +903,6 @@ type CatalogLookupMutationResult<
     };
 
 /**
- * Schema for adding a configured product and optional button to a collection.
- */
-/**
  * Unparsed input accepted by the product form schema.
  */
 export type ProductFormInput = z.input<typeof productFormSchema>;

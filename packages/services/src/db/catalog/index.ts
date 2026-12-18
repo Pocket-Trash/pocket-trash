@@ -78,6 +78,7 @@ import {
   writeProductAudit,
 } from "../audit/products.js";
 import type { UsersService } from "../users/index.js";
+import { CollectionRuleError } from "./collection-rule-error.js";
 import {
   collectionDeletionState,
   collectionItemDeletionState,
@@ -99,27 +100,6 @@ import {
 export const collectionOwnershipEntryReasons = schema.ownershipEntryReasons;
 /** Exit reason codes accepted by collection lifecycle writes. */
 export const collectionOwnershipExitReasons = schema.ownershipExitReasons;
-
-/** How a collection rule failed, for mapping to an HTTP status. */
-export type CollectionRuleErrorKind = "not_found" | "invalid" | "conflict";
-
-/** Error raised when a user's collection write breaks a collection rule. */
-export class CollectionRuleError extends Error {
-  /** Whether the target is missing, the input is invalid, or it conflicts with saved data. */
-  readonly kind: CollectionRuleErrorKind;
-
-  /**
-   * Creates a collection rule error.
-   *
-   * @param kind - How the rule failed.
-   * @param message - Message the web app maps to a localized error.
-   */
-  constructor(kind: CollectionRuleErrorKind, message: string) {
-    super(message);
-    this.name = "CollectionRuleError";
-    this.kind = kind;
-  }
-}
 
 /**
  * Error raised for collection button already installed.
@@ -269,8 +249,9 @@ function mapCollectionConstraint(error: unknown): never {
   if (constraint === "user_collection_owner_name_unique")
     throw new CollectionRuleError("conflict", "Collection name is in use.");
   if (
-    constraint.startsWith("collection_detail_pen") &&
-    constraint.includes("refill")
+    constraint === "collection_detail_pen_gLja9tHDjTkh_fkey" ||
+    (constraint.startsWith("collection_detail_pen") &&
+      constraint.includes("refill"))
   )
     throw new CollectionRuleError("invalid", "Installed refill is invalid.");
   throw error;
@@ -2538,6 +2519,11 @@ export type CollectionItemStatusTrendItem = {
   /** Deduplicated applicable status buckets, including unstatused. */
   statuses: CollectionItemStatusSearch[];
 };
+
+export {
+  CollectionRuleError,
+  type CollectionRuleErrorKind,
+} from "./collection-rule-error.js";
 
 /** Result of adding a product: the new item, or the counts that need confirmation. */
 export type CollectionAddResult =
@@ -10716,10 +10702,7 @@ async function applyCollectionItemNotes(
     }
   } catch {
     // Query errors may contain Markdown parameters; keep private bodies out of operation logs.
-    throw new CollectionRuleError(
-      "invalid",
-      "web.collectionItemMetadata.saveError",
-    );
+    throw new Error("web.collectionItemMetadata.saveError");
   }
 }
 
@@ -14581,13 +14564,19 @@ async function assertAssemblyComponentsMayBePublic(
     ) {
       const componentType = component.productTypeSlug;
       if (componentType === "nib")
-        throw new Error("web.fountainPen.unavailableNib");
+        throw new CollectionRuleError(
+          "invalid",
+          "web.fountainPen.unavailableNib",
+        );
       if (
         componentType !== "spinner-button" &&
         componentType !== "slider-plate" &&
         componentType !== "slider-insert"
       ) {
-        throw new Error("Installed assembly component does not exist.");
+        throw new CollectionRuleError(
+          "not_found",
+          "Installed assembly component does not exist.",
+        );
       }
       throw new CollectionAssemblyPrivacyBlockedError({
         blockerName: component.displayName,
@@ -14597,7 +14586,10 @@ async function assertAssemblyComponentsMayBePublic(
     }
   }
   if (components.length !== new Set(input.componentIds).size) {
-    throw new Error("Installed assembly component does not exist.");
+    throw new CollectionRuleError(
+      "not_found",
+      "Installed assembly component does not exist.",
+    );
   }
 }
 
@@ -14622,7 +14614,8 @@ async function assertFountainPenNibsMayBePublic(
       ),
     )
     .limit(1);
-  if (blocked) throw new Error("web.fountainPen.unavailableNib");
+  if (blocked)
+    throw new CollectionRuleError("invalid", "web.fountainPen.unavailableNib");
 }
 
 /**
