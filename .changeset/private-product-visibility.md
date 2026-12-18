@@ -2,4 +2,4 @@
 "@package/services": patch
 ---
 
-Stop users from adding other users' private products to collections, and leave uploader IDs out of item images.
+Stop users from adding other users' private products to collections, and keep Clerk IDs out of collection item images.

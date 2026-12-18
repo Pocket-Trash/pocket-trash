@@ -6569,6 +6569,11 @@ export function createCollectionsService(
                 targetId: resolvedCollection.id,
               });
             }
+            // Check visibility first, so a hidden product looks the same as a missing one.
+            await assertVisibleProducts(tx, input.actor, [
+              input.productId,
+              input.installedRefillProductId,
+            ]);
             const [product] = await tx
               .select({ slug: schema.productType.slug })
               .from(schema.product)
@@ -6595,10 +6600,6 @@ export function createCollectionsService(
               throw new Error("Only fountain pens may declare nib setup.");
             if (input.nib !== undefined && input.productTypeSlug !== "nib")
               throw new Error("Only nibs may declare nib specifications.");
-            await assertVisibleProducts(tx, input.actor, [
-              input.productId,
-              input.installedRefillProductId,
-            ]);
             const materialSelection =
               input.materialAssignmentIds !== undefined
                 ? await resolveIndependentProductMaterials(
@@ -12814,7 +12815,20 @@ function toCatalogImage(row: {
    */
   url: string;
 }): CatalogImage {
-  return row;
+  // Copy named fields so extra selected columns, such as owner Clerk IDs, never pass through.
+  return {
+    contentType: row.contentType,
+    createdAt: row.createdAt,
+    deletedAt: row.deletedAt,
+    deletedByClerkId: row.deletedByClerkId,
+    deletedByRole: row.deletedByRole,
+    fileName: row.fileName,
+    id: row.id,
+    objectPath: row.objectPath,
+    position: row.position,
+    size: row.size,
+    url: row.url,
+  };
 }
 
 /**

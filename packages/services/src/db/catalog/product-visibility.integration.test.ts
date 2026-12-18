@@ -26,6 +26,7 @@ const productFixtures = {
   "public-spinner": { type: "spinner" },
   "private-spinner": { type: "spinner", private: true },
   "own-pending-spinner": { type: "spinner", own: true, pending: true },
+  "other-pending-spinner": { type: "spinner", pending: true },
   "public-button": { type: "spinner-button" },
   "private-button": { type: "spinner-button", private: true },
   "private-slider": { type: "slider", private: true },
@@ -49,9 +50,11 @@ describe("product visibility on collection writes", () => {
     createNoopLogger({ app: "test", environment: "test" }),
   ).collections;
   const actor = { clerkId: "user_viewer", role: "user" as const };
+  const editor = { clerkId: "user_editor", role: "editor" as const };
   const ids = new Map<ProductSlug, number>();
   const materialIds = new Map<ProductSlug, number>();
   let collectionId = 0;
+  let editorCollectionId = 0;
 
   /**
    * Returns a fixture's product ID.
@@ -84,16 +87,21 @@ describe("product visibility on collection writes", () => {
    *
    * @param spinner - Spinner fixture.
    * @param button - Optional button fixture.
+   * @param as - Acting user and their collection; the viewer by default.
    * @returns The created item IDs.
    */
-  const addSpinner = async (spinner: ProductSlug, button?: ProductSlug) =>
+  const addSpinner = async (
+    spinner: ProductSlug,
+    button?: ProductSlug,
+    as = { actor: actor as typeof actor | typeof editor, collectionId: 0 },
+  ) =>
     await service.addSpinner({
-      actor,
+      actor: as.actor,
       buttonCustomFinish: null,
       buttonFinishOptionId: null,
       buttonMaterialAssignmentId: button ? material(button) : null,
       buttonProductId: button ? id(button) : null,
-      collectionId,
+      collectionId: as.collectionId || collectionId,
       displayName: spinner,
       spinnerCustomFinish: null,
       spinnerFinishOptionId: null,
@@ -130,11 +138,12 @@ describe("product visibility on collection writes", () => {
         new URL("../../../../database/drizzle", import.meta.url),
       ),
     });
-    const [viewer, other] = await db
+    const [viewer, other, editorUser] = await db
       .insert(schema.user)
       .values([
         { clerkId: actor.clerkId, username: "Viewer" },
         { clerkId: "user_other", username: "Other" },
+        { clerkId: editor.clerkId, username: "Editor" },
       ])
       .returning();
     const [maker] = await db
@@ -145,7 +154,7 @@ describe("product visibility on collection writes", () => {
       .insert(schema.material)
       .values({ name: "Titanium", slug: "titanium" })
       .returning();
-    if (!viewer || !other || !maker || !titanium)
+    if (!viewer || !other || !editorUser || !maker || !titanium)
       throw new Error("Fixtures missing.");
     const types = await db
       .select({ id: schema.productType.id, slug: schema.productType.slug })
@@ -236,12 +245,17 @@ describe("product visibility on collection writes", () => {
       )?.slug as ProductSlug;
       materialIds.set(slug, assignment.id);
     }
-    const [collection] = await db
+    const [collection, editorCollection] = await db
       .insert(schema.userCollection)
-      .values({ name: "Mine", normalizedName: "mine", ownerId: viewer.id })
+      .values([
+        { name: "Mine", normalizedName: "mine", ownerId: viewer.id },
+        { name: "Staff", normalizedName: "staff", ownerId: editorUser.id },
+      ])
       .returning();
-    if (!collection) throw new Error("Collection missing.");
+    if (!collection || !editorCollection)
+      throw new Error("Collection missing.");
     collectionId = collection.id;
+    editorCollectionId = editorCollection.id;
   });
 
   afterAll(async () => {
@@ -250,6 +264,9 @@ describe("product visibility on collection writes", () => {
 
   it("rejects another user's private spinner, button, slider, pen, and refill", async () => {
     await expect(addSpinner("private-spinner")).rejects.toThrow(
+      "Product does not exist.",
+    );
+    await expect(addSpinner("other-pending-spinner")).rejects.toThrow(
       "Product does not exist.",
     );
     await expect(
@@ -292,6 +309,15 @@ describe("product visibility on collection writes", () => {
     });
   });
 
+  it("lets catalog staff add another user's private product", async () => {
+    await expect(
+      addSpinner("private-spinner", undefined, {
+        actor: editor,
+        collectionId: editorCollectionId,
+      }),
+    ).resolves.toMatchObject({ spinnerItemId: expect.any(Number) });
+  });
+
   it("rejects switching a pen to a private refill but saves an unchanged one", async () => {
     const penItemId = await addPen("public-pen", "public-refill");
     await expect(
@@ -328,8 +354,19 @@ describe("product visibility on collection writes", () => {
     });
   });
 
-  it("leaves uploader IDs, file hashes, and storage providers out of item images", async () => {
+  it("leaves Clerk IDs, file hashes, and storage providers out of item and product images", async () => {
     const { spinnerItemId } = await addSpinner("public-spinner");
+    await db.insert(schema.productImage).values({
+      contentType: "image/webp",
+      fileName: "product.webp",
+      objectPath: "products/public-spinner/product.webp",
+      position: 0,
+      productId: id("public-spinner"),
+      sha256: "b".repeat(64),
+      size: 10,
+      uploadedByClerkId: "user_other",
+      url: "https://cdn.example/product.webp",
+    });
     await db.insert(schema.collectionItemImage).values({
       collectionItemId: spinnerItemId,
       contentType: "image/webp",
@@ -346,5 +383,8 @@ describe("product visibility on collection writes", () => {
     expect(item?.images[0]).not.toHaveProperty("uploadedByClerkId");
     expect(item?.images[0]).not.toHaveProperty("sha256");
     expect(item?.images[0]).not.toHaveProperty("storageProvider");
+    expect(item?.productImages).toHaveLength(1);
+    expect(item?.productImages[0]).not.toHaveProperty("ownerClerkId");
+    expect(item?.productImages[0]).not.toHaveProperty("uploadedByClerkId");
   });
 });
