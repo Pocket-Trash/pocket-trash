@@ -1,7 +1,13 @@
+import { createHash } from "node:crypto";
 import { createClerkClient, verifyToken } from "@clerk/backend";
-import { isLogLevel, loggerMessages } from "@package/logger";
+import {
+  TokenVerificationError,
+  TokenVerificationErrorReason,
+} from "@clerk/backend/errors";
+import { isLogLevel, type Logger, loggerMessages } from "@package/logger";
+import { AccountErasureInProgressError } from "@package/services";
 import { type Actor, normalizeActor } from "@package/services/authorization";
-import { type ApiBindings, createApp } from "./app.js";
+import { type ApiBindings, createApp, type UserLimit } from "./app.js";
 import { drainAuditQueue } from "./audit.js";
 import { findClerkOrphans } from "./clerk-orphans.js";
 import { createClerkWebhookHandler } from "./clerk-webhooks.js";
@@ -42,17 +48,22 @@ export const app = createApp({
        * @param target - Routed target kind.
        * @returns The webhook response.
        */
-      handle: (request, target) =>
-        handle(
-          request,
-          target === "local"
-            ? "local"
-            : bindings.APP_ENV === "production"
-              ? "production"
-              : bindings.APP_ENV === "preview"
-                ? "preview"
-                : "development",
-        ),
+      handle: async (request, target) => {
+        try {
+          return await handle(
+            request,
+            target === "local"
+              ? "local"
+              : bindings.APP_ENV === "production"
+                ? "production"
+                : bindings.APP_ENV === "preview"
+                  ? "preview"
+                  : "development",
+          );
+        } finally {
+          await services.close();
+        }
+      },
     };
   },
   /**
@@ -93,17 +104,22 @@ export const app = createApp({
        * @param target - Routed target kind.
        * @returns The webhook response.
        */
-      handle: (request, target) =>
-        handle(
-          request,
-          target === "local"
-            ? "local"
-            : bindings.APP_ENV === "production"
-              ? "production"
-              : bindings.APP_ENV === "preview"
-                ? "preview"
-                : "development",
-        ),
+      handle: async (request, target) => {
+        try {
+          return await handle(
+            request,
+            target === "local"
+              ? "local"
+              : bindings.APP_ENV === "production"
+                ? "production"
+                : bindings.APP_ENV === "preview"
+                  ? "preview"
+                  : "development",
+          );
+        } finally {
+          await services.close();
+        }
+      },
     };
   },
   /**
@@ -118,17 +134,27 @@ export const app = createApp({
     return {
       logger,
       /**
-       * Authenticates an upload request and verifies that its account is active.
+       * Authenticates an upload request, applies its per-user limit, and verifies that its account is active.
        *
        * @param request - Incoming upload request.
-       * @returns Authenticated actor, or `null` for invalid credentials, origins, or accounts.
+       * @param limit - Optional per-user limit.
+       * @returns Authenticated actor, `null` for rejected credentials, origins, or accounts, or `"rate_limited"`.
+       * @rejects When the database or Clerk key loading fails.
        */
-      authenticate: (request: Request) =>
+      authenticate: (request: Request, limit?: UserLimit) =>
         authenticateClerkRequest(
           request,
           bindings,
           services.db.erasure.assertAccountActive,
+          logger,
+          limit,
         ),
+      /**
+       * Ends this request's database pool.
+       *
+       * @returns Completion after the pool closes.
+       */
+      close: () => services.close(),
       /**
        * Applies the current deployment's upload origin policy.
        *
@@ -345,6 +371,7 @@ export async function handleWorkerScheduled(
         );
       } finally {
         await runtime?.logger.flush();
+        await runtime?.services.close();
       }
     })(),
   );
@@ -380,19 +407,35 @@ export function isAllowedWebOrigin(
   return ["pocket-trash.app", "www.pocket-trash.app"].includes(url.hostname);
 }
 
+/** Clerk failures caused by loading keys or configuration, not by the token. */
+const clerkInfrastructureFailures = new Set<string>([
+  TokenVerificationErrorReason.InvalidSecretKey,
+  TokenVerificationErrorReason.JWKFailedToResolve,
+  TokenVerificationErrorReason.LocalJWKMissing,
+  TokenVerificationErrorReason.RemoteJWKFailedToLoad,
+  TokenVerificationErrorReason.RemoteJWKInvalid,
+]);
+
 /**
- * Authenticates a Clerk bearer token from an allowed web origin.
+ * Authenticates a Clerk bearer token from an allowed web origin, then applies
+ * the per-user limit before the account check, so the limit also protects the
+ * database and rejected tokens are never counted.
  *
  * @param request - Incoming upload request.
  * @param env - Worker environment bindings.
  * @param assertAccountActive - Verifies that the authenticated account may act.
- * @returns Normalized actor, or `null` when authentication or account validation fails.
+ * @param logger - Request logger for limit events.
+ * @param limit - Optional per-user limit.
+ * @returns Normalized actor, `null` for a rejected token or origin or an erasing account, or `"rate_limited"`.
+ * @rejects When Clerk key loading or the account check fails, so an outage returns 500 rather than 401.
  */
-async function authenticateClerkRequest(
+export async function authenticateClerkRequest(
   request: Request,
   env: ApiBindings,
   assertAccountActive: AssertAccountActive,
-): Promise<Actor | null> {
+  logger: Logger,
+  limit?: UserLimit,
+): Promise<Actor | "rate_limited" | null> {
   const authorization = request.headers.get("authorization");
   const origin = request.headers.get("origin");
   const token = authorization?.match(/^Bearer (.+)$/u)?.[1];
@@ -405,15 +448,65 @@ async function authenticateClerkRequest(
     return null;
   }
 
+  let payload: Awaited<ReturnType<typeof verifyToken>>;
   try {
-    const payload = await verifyToken(token, {
+    payload = await verifyToken(token, {
       authorizedParties: [origin],
       secretKey: env.CLERK_SECRET_KEY,
     });
+  } catch (error) {
+    if (
+      error instanceof TokenVerificationError &&
+      !clerkInfrastructureFailures.has(error.reason)
+    )
+      return null;
+    throw error;
+  }
+  if (
+    limit &&
+    !(await isWithinUserLimit(env[limit.limiter], payload.sub, limit, logger))
+  )
+    return "rate_limited";
+  try {
     await assertAccountActive(payload.sub);
-    return normalizeActor(payload.sub, payload);
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof AccountErasureInProgressError) return null;
+    throw error;
+  }
+  return normalizeActor(payload.sub, payload);
+}
+
+/**
+ * Counts one request against a per-user limit. A missing or failing limiter
+ * allows the request and logs an error: the limit guards against abuse and must
+ * not take uploads down.
+ *
+ * @param limiter - Rate limit binding, when configured.
+ * @param clerkId - Clerk user ID used as the limit key; logs get only its hash.
+ * @param limit - Limit name and route pattern for logs.
+ * @param logger - Request logger.
+ * @returns Whether the request may continue.
+ */
+export async function isWithinUserLimit(
+  limiter: RateLimit | undefined,
+  clerkId: string,
+  limit: UserLimit,
+  logger: Logger,
+): Promise<boolean> {
+  const attributes = {
+    clerkIdHash: `sha256:${createHash("sha256").update(clerkId).digest("hex")}`,
+    limiter: limit.limiter,
+    route: limit.route,
+  };
+  try {
+    if (!limiter) throw new Error("Rate limit binding is missing.");
+    const { success } = await limiter.limit({ key: clerkId });
+    if (!success)
+      logger.warn(loggerMessages.api.rateLimitReached, { attributes });
+    return success;
+  } catch (error) {
+    logger.error(loggerMessages.api.rateLimitFailed, { attributes, error });
+    return true;
   }
 }
 

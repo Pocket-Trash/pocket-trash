@@ -15,6 +15,7 @@ import {
   logsPath,
   openApiJsonPath,
   realtimeHealthPath,
+  type UploadRuntime,
   uploadSessionsPath,
 } from "./app.js";
 
@@ -445,6 +446,87 @@ describe("api", () => {
       error: "uploads_incomplete",
     });
   });
+  it("limits upload starts and deletions per user and keeps CORS on storage errors", async () => {
+    const service = createUploadServiceMock();
+    service.completeUpload.mockRejectedValue(
+      new UploadSessionError("uploads_incomplete", 409),
+    );
+    const authenticate = vi.fn<UploadRuntime["authenticate"]>(
+      async () => "rate_limited",
+    );
+    const close = vi.fn(async () => {});
+    const app = createApp({
+      uploadRuntime: {
+        authenticate,
+        close,
+        /**
+         * Allows the web origin used by the CORS assertions.
+         *
+         * @returns Always `true`.
+         */
+        isAllowedOrigin: () => true,
+        service,
+      },
+    });
+    const origin = { origin: "https://pocket-trash.app" };
+    const session = "00000000-0000-4000-8000-000000000001";
+
+    const limited = await app.request(uploadSessionsPath, {
+      method: "POST",
+      headers: origin,
+    });
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe("60");
+    expect(limited.headers.get("access-control-allow-origin")).toBe(
+      "https://pocket-trash.app",
+    );
+    await expect(limited.json()).resolves.toEqual({ error: "rate_limited" });
+    expect(authenticate).toHaveBeenLastCalledWith(expect.any(Request), {
+      limiter: "USER_WRITE_LIMITER",
+      route: uploadSessionsPath,
+    });
+
+    await app.request("/api/v0/storage/file/resource_image/42", {
+      method: "DELETE",
+      headers: origin,
+    });
+    expect(authenticate).toHaveBeenLastCalledWith(expect.any(Request), {
+      limiter: "USER_WRITE_LIMITER",
+      route: "/api/v0/storage/file/:fileType/:fileId",
+    });
+
+    authenticate.mockResolvedValue({ clerkId: "user_123", role: "user" });
+    const failed = await app.request(
+      `${uploadSessionsPath}/${session}/complete`,
+      { method: "POST", headers: origin },
+    );
+    expect(authenticate).toHaveBeenLastCalledWith(
+      expect.any(Request),
+      undefined,
+    );
+    expect(failed.status).toBe(409);
+    expect(failed.headers.get("access-control-allow-origin")).toBe(
+      "https://pocket-trash.app",
+    );
+    expect(close).toHaveBeenCalledTimes(3);
+
+    const document = await (await app.request(openApiJsonPath)).json();
+    expect(document).toHaveProperty(
+      ["paths", uploadSessionsPath, "post", "responses", "429"],
+      expect.anything(),
+    );
+    expect(document).toHaveProperty(
+      [
+        "paths",
+        "/api/v0/storage/file/{fileType}/{fileId}",
+        "delete",
+        "responses",
+        "429",
+      ],
+      expect.anything(),
+    );
+  });
+
   it("validates generic deletion targets before calling services", async () => {
     const service = createUploadServiceMock();
     const app = createApp({
