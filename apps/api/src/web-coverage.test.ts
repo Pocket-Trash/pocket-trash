@@ -3,7 +3,9 @@ import { z } from "@hono/zod-openapi";
 import { describe, expect, it } from "vitest";
 import { openApiJsonPath } from "./app.js";
 import {
+  findBodyContractErrors,
   findWebCoverageErrors,
+  inputFieldPaths,
   readWebSources,
   scanWebSources,
   type WebCoverageEntry,
@@ -316,6 +318,42 @@ export const hidden = base.handler(async () => 1);`,
     expect(errors.join("\n")).toMatch(
       /apps\/web\/src\/lib\/fixture\.ts(?::\d+)?: (?:use createServerFn only|import @tanstack\/react-start by name)/u,
     );
+  });
+
+  it("rule 7: every API write body accepts the shared schema's fields", () => {
+    expect(findBodyContractErrors()).toEqual([]);
+  });
+
+  it("rule 7: reads nested, nullable, array, and default fields", () => {
+    expect(
+      inputFieldPaths(
+        z.object({
+          a: z.string().default(""),
+          b: z.object({ c: z.number() }).nullable().optional(),
+          d: z.array(z.object({ e: z.boolean() })),
+        }),
+      ),
+    ).toEqual(["a", "b", "b.c", "d", "d[].e"]);
+  });
+
+  it("rule 7: reports fields missing from either side, except named path fields", () => {
+    const shared = z.object({
+      id: z.number(),
+      name: z.string(),
+      note: z.string(),
+    });
+    expect(
+      findBodyContractErrors({
+        editThing: {
+          api: z.object({ extra: z.string(), name: z.string() }),
+          elsewhere: { id: "path" },
+          shared,
+        },
+      }),
+    ).toEqual([
+      expect.stringContaining("editThing accepts extra"),
+      expect.stringContaining("editThing does not accept note"),
+    ]);
   });
 
   it("rule 8: rejects a schema built inside a POST function with an api entry", () => {

@@ -14,11 +14,11 @@ import {
   SEARCH_QUERY_MAX_LENGTH,
   SEARCH_QUERY_MIN_LENGTH,
 } from "@package/services/search-limits";
-import type { Context, MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler, TypedResponse } from "hono";
 import { routePath } from "hono/route";
 import type { ApiEnv, UserLimit, UserLimiter } from "./app.js";
 
-/** Service operations the user routes read from. */
+/** Service operations the user routes read and write through. */
 export type UserServices = {
   /** Catalog lookups and product detail. */
   catalog: Pick<
@@ -35,10 +35,17 @@ export type UserServices = {
     | "listProductTypes"
     | "listSliderMagnetPresets"
     | "searchProducts"
+    | "selectCollectionCover"
   >;
-  /** Owner-scoped collection reads. */
+  /** Owner-scoped collection reads and writes. */
   collections: Pick<
     CollectionsService,
+    | "addProduct"
+    | "createCollection"
+    | "deleteCollection"
+    | "deleteItem"
+    | "updateCollection"
+    | "updateItem"
     | "getDeletionContext"
     | "getOwnedCollection"
     | "getOwnedItem"
@@ -87,13 +94,16 @@ export type UserRuntime = {
  * @param context - Request context.
  * @returns The user runtime.
  */
-type ResolveUserRuntime = (context: Context<ApiEnv>) => Promise<UserRuntime>;
+export type ResolveUserRuntime = (
+  context: Context<ApiEnv>,
+) => Promise<UserRuntime>;
 
 /** Shared response for an error code. */
-const ErrorSchema = z
+export const ErrorSchema = z
   .object({
     error: z.string(),
     fieldErrors: z.record(z.string(), z.array(z.string())).optional(),
+    message: z.string().optional(),
   })
   .openapi("UserApiError");
 
@@ -128,7 +138,7 @@ const MoneySchema = z.object({
 });
 
 /** A collection the user owns. */
-const CollectionSchema = z
+export const CollectionSchema = z
   .object({
     coverImage: ImageSchema.nullable(),
     createdAt: z.iso.datetime(),
@@ -160,7 +170,7 @@ const OwnershipPeriodSchema = z.object({
 });
 
 /** An item the user owns. */
-const CollectionItemSchema = z
+export const CollectionItemSchema = z
   .object({
     approvalStatus: z.string(),
     bearing: z.string().nullable(),
@@ -323,7 +333,7 @@ const CatalogOptionsSchema = z
  * @param name - Path parameter name.
  * @returns The parameter schema.
  */
-const idParam = (name: string) =>
+export const idParam = (name: string) =>
   z.coerce
     .number()
     .int()
@@ -331,7 +341,7 @@ const idParam = (name: string) =>
     .openapi({ param: { in: "path", name } });
 
 /** Responses every user route can return. */
-const commonResponses = {
+export const commonResponses = {
   400: {
     content: { "application/json": { schema: ErrorSchema } },
     description: "The path or query is not valid.",
@@ -358,7 +368,7 @@ const commonResponses = {
 };
 
 /** 404 for a missing record or one that belongs to someone else. */
-const notFoundResponse = {
+export const notFoundResponse = {
   404: {
     content: { "application/json": { schema: ErrorSchema } },
     description: "The record is missing or belongs to someone else.",
@@ -372,7 +382,7 @@ const notFoundResponse = {
  * @param description - Response description.
  * @returns OpenAPI 200 response.
  */
-const ok = (schema: z.ZodType, description: string) => ({
+export const ok = (schema: z.ZodType, description: string) => ({
   200: { content: { "application/json": { schema } }, description },
 });
 
@@ -383,7 +393,7 @@ const ok = (schema: z.ZodType, description: string) => ({
  * @param limiter - Per-user limit the route counts against.
  * @returns Route middleware.
  */
-function userMiddleware(
+export function userMiddleware(
   resolveRuntime: ResolveUserRuntime,
   limiter: UserLimiter,
 ): MiddlewareHandler<ApiEnv> {
@@ -421,7 +431,7 @@ function userMiddleware(
  * @param context - Request context.
  * @returns A 400 response for a failed validation, otherwise nothing.
  */
-function validationHook(
+export function validationHook(
   result: {
     /** Whether validation passed. */
     success: boolean;
@@ -429,7 +439,19 @@ function validationHook(
     error?: z.ZodError;
   },
   context: Context<ApiEnv>,
-) {
+):
+  | (Response &
+      TypedResponse<
+        {
+          /** Error code. */
+          error: string;
+          /** Messages by field path. */
+          fieldErrors: Record<string, string[]>;
+        },
+        400,
+        "json"
+      >)
+  | undefined {
   if (result.success || !result.error) return;
   const fieldErrors: Record<string, string[]> = {};
   for (const issue of result.error.issues) {
@@ -539,7 +561,7 @@ async function toProduct(
  * @param services - User services that may sign URLs.
  * @returns The collection response.
  */
-async function toCollection(
+export async function toCollection(
   collection: UserCollectionSummary,
   services: UserServices,
 ): Promise<z.infer<typeof CollectionSchema>> {
@@ -567,7 +589,7 @@ async function toCollection(
  * @param services - User services that may sign URLs.
  * @returns The item response.
  */
-async function toCollectionItem(
+export async function toCollectionItem(
   item: UserCollectionItem,
   services: UserServices,
 ): Promise<z.infer<typeof CollectionItemSchema>> {

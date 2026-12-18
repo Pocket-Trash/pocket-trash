@@ -1394,7 +1394,7 @@ export type CatalogService = {
      */
     hex: string;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     name: string;
     /**
@@ -1415,7 +1415,7 @@ export type CatalogService = {
      */
     actor: Actor;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     name: string;
     /**
@@ -1438,7 +1438,7 @@ export type CatalogService = {
     /** Optional Markdown profile description. */
     description?: string | null;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     name: string;
     /**
@@ -1461,7 +1461,7 @@ export type CatalogService = {
     /** Optional Markdown description. */
     description?: string | null;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     name: string;
   }): Promise<AdminMaterial>;
@@ -2717,7 +2717,7 @@ export type CollectionsService = {
      */
     collectionId?: number | null;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     displayName: string;
     /**
@@ -2779,7 +2779,7 @@ export type CollectionsService = {
      */
     collectionId?: number | null;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
     displayName: string;
     /**
@@ -3187,9 +3187,9 @@ export type CollectionsService = {
      */
     finishOptionId?: number | null;
     /**
-     * Display name.
+     * Display name; omit it to keep the saved one.
      */
-    displayName: string;
+    displayName?: string;
     /**
      * Optional description.
      */
@@ -3249,12 +3249,12 @@ export type CollectionsService = {
   /**
    * Updates collection.
    *
-   * @param input - Collection identifier, replacement values, and authenticated actor.
+   * @param input - Collection identifier, values to change, and authenticated actor. An omitted value keeps the saved one.
    * @returns Updated collection.
    * @rejects When validation, authorization, persistence, auditing, or operation logging fails.
    */
   updateCollection(
-    input: CollectionWriteInput & {
+    input: Partial<CollectionWriteInput> & {
       /**
        * Authenticated actor.
        */
@@ -6566,7 +6566,8 @@ export function createCollectionsService(
         "not_found",
         "Collection item does not exist.",
       );
-    if (item.installedParentId != null) {
+    // An installed part inherits privacy, so only a change is an error.
+    if (item.installedParentId != null && item.isPrivate !== input.isPrivate) {
       throw new CollectionItemPrivacyInheritedError(item.installedParentId);
     }
     const actorIsModerating = item.ownerId !== actorUser.id;
@@ -8580,16 +8581,19 @@ export function createCollectionsService(
               })
               .from(schema.userCollection)
               .where(eq(schema.userCollection.id, input.collectionId))
-              .limit(1);
+              .limit(1)
+              .for("update");
             if (!row || (row.ownerId !== actorUser.id && !canManage)) {
               throw new CollectionRuleError(
                 "not_found",
                 "Collection does not exist.",
               );
             }
+            // Read under the row lock, so a concurrent edit is not written back.
+            const isPrivate = input.isPrivate ?? row.isPrivate;
             const actorIsModerating = row.ownerId !== actorUser.id;
             if (
-              !input.isPrivate &&
+              !isPrivate &&
               row.privatedByClerkId &&
               row.privatedByClerkId !== input.actor.clerkId &&
               !actorIsModerating
@@ -8599,13 +8603,22 @@ export function createCollectionsService(
                 "Collection is private by an administrator.",
               );
             }
-            if (row.isPrivate && !input.isPrivate) {
+            if (row.isPrivate && !isPrivate) {
               await assertCollectionAssembliesMayBePublic(
                 tx,
                 input.collectionId,
               );
             }
-            const values = validatedCollectionValues(input);
+            const values = validatedCollectionValues({
+              description:
+                input.description === undefined
+                  ? row.description
+                  : input.description,
+              isPrivate,
+              name: input.name ?? row.name,
+              summary:
+                input.summary === undefined ? row.summary : input.summary,
+            });
             const before = {
               description: row.description,
               id: input.collectionId,
@@ -8617,12 +8630,12 @@ export function createCollectionsService(
               .update(schema.userCollection)
               .set({
                 ...values,
-                ...(input.isPrivate === row.isPrivate
+                ...(isPrivate === row.isPrivate
                   ? { updatedAt: new Date() }
                   : privacyUpdate({
                       actorClerkId: input.actor.clerkId,
                       actorIsModerating,
-                      isPrivate: input.isPrivate,
+                      isPrivate: isPrivate,
                       reason: input.reason,
                     })),
               })
@@ -8631,7 +8644,7 @@ export function createCollectionsService(
             const after = {
               description: values.description,
               id: input.collectionId,
-              isPrivate: input.isPrivate,
+              isPrivate: isPrivate,
               name: values.name,
               summary: values.summary,
             };
@@ -8645,7 +8658,7 @@ export function createCollectionsService(
               reason: input.reason,
               targetId: input.collectionId,
             });
-            if (input.isPrivate !== row.isPrivate) {
+            if (isPrivate !== row.isPrivate) {
               await writeCollectionAudit(audit, tx, {
                 actor: input.actor,
                 actorUser,
@@ -9155,22 +9168,26 @@ export function createCollectionsService(
               materialAssignmentIds: input.materialAssignmentIds,
               productId,
             });
-            await tx
-              .update(schema.collectionItem)
-              .set({
-                ...(input.description !== undefined
-                  ? {
-                      description: normalizeOptionalDescription(
-                        input.description,
-                      ),
-                    }
-                  : {}),
-                displayName: input.displayName.trim(),
-                ...(input.serialNumber !== undefined
-                  ? { serialNumber: normalizeOptionalText(input.serialNumber) }
-                  : {}),
-              })
-              .where(eq(schema.collectionItem.id, input.collectionItemId));
+            const itemFields = {
+              ...(input.description !== undefined
+                ? {
+                    description: normalizeOptionalDescription(
+                      input.description,
+                    ),
+                  }
+                : {}),
+              ...(input.displayName !== undefined
+                ? { displayName: input.displayName.trim() }
+                : {}),
+              ...(input.serialNumber !== undefined
+                ? { serialNumber: normalizeOptionalText(input.serialNumber) }
+                : {}),
+            };
+            if (Object.keys(itemFields).length > 0)
+              await tx
+                .update(schema.collectionItem)
+                .set(itemFields)
+                .where(eq(schema.collectionItem.id, input.collectionItemId));
 
             if (
               input.installedPenPartCollectionItemIds !== undefined ||
@@ -9610,7 +9627,7 @@ export function createCollectionsService(
                 input.description === undefined
                   ? item.description
                   : normalizeOptionalDescription(input.description),
-              displayName: input.displayName.trim(),
+              displayName: input.displayName?.trim() ?? item.displayName,
               installedButtonId:
                 input.installedButton === undefined
                   ? item.installedButtonId

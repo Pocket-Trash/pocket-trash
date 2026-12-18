@@ -623,6 +623,27 @@ describe("collection writes", () => {
       expect(error).toMatchObject({ kind: "conflict" });
     });
 
+    it("keeps omitted collection fields on an edit", async () => {
+      const created = await service.createCollection({
+        actor: adder,
+        description: "Saved description",
+        isPrivate: true,
+        name: "Keep",
+        summary: "Saved summary",
+      });
+      const updated = await service.updateCollection({
+        actor: adder,
+        collectionId: created.id,
+        name: "Kept",
+      });
+      expect(updated).toMatchObject({
+        description: "Saved description",
+        isPrivate: true,
+        name: "Kept",
+        summary: "Saved summary",
+      });
+    });
+
     it("asks for a collection when the user has two", async () => {
       await service.createCollection({
         actor: adder,
@@ -640,6 +661,212 @@ describe("collection writes", () => {
         kind: "invalid",
         message: "Choose a collection.",
       });
+    });
+  });
+
+  describe("name-only edits", () => {
+    /** Owner details set on every item before it is renamed. */
+    const details = {
+      description: "Kept description",
+      metadata: {
+        notes: [
+          {
+            content: "Smooth and quiet",
+            isPublic: false,
+            name: "Feel",
+            position: 0,
+          },
+        ],
+        pricePaid: {
+          amountMinor: 4500,
+          currencyCode: "CAD" as const,
+          isPublic: false,
+        },
+        statuses: {
+          private: ["want_to_sell" as const],
+          public: ["favorite" as const],
+        },
+      },
+      serialNumber: "SN-1",
+    };
+
+    /**
+     * Renames an item and returns it before and after, without its name.
+     *
+     * @param collectionItemId - Item to rename.
+     * @returns The item before and after the rename.
+     * @rejects When the item is missing.
+     */
+    const rename = async (collectionItemId: number) => {
+      /**
+       * Reads the item without its name.
+       *
+       * @returns The comparable item.
+       * @rejects When the item is missing.
+       */
+      const read = async () => {
+        const item = await service.getOwnedItem(actor, collectionItemId);
+        if (!item) throw new Error("Item missing.");
+        const { displayName, ...rest } = item;
+        return { displayName, rest };
+      };
+      const before = await read();
+      await service.updateItem({
+        actor,
+        collectionItemId,
+        displayName: "Renamed",
+      });
+      return { after: await read(), before };
+    };
+
+    it.each([
+      [
+        "spinner with a button",
+        async () => {
+          const { spinnerItemId } = await addSpinner(
+            "public-spinner",
+            "public-button",
+          );
+          await service.updateItem({
+            actor,
+            bearing: "Ceramic",
+            collectionItemId: spinnerItemId,
+            displayName: "Spinner",
+            ...details,
+          });
+          return spinnerItemId;
+        },
+      ],
+      [
+        "button",
+        async () =>
+          await service.addSpinnerButton({
+            actor,
+            collectionId,
+            customFinish: null,
+            finishOptionId: null,
+            materialAssignmentId: material("public-button"),
+            productId: id("public-button"),
+            displayName: "Button",
+            ...details,
+          }),
+      ],
+      [
+        "slider",
+        async () =>
+          await service.addSliderProduct({
+            actor,
+            collectionId,
+            customFinish: null,
+            finishOptionId: null,
+            materialAssignmentId: material("public-slider"),
+            productId: id("public-slider"),
+            productTypeSlug: "slider",
+            displayName: "Slider",
+            ...details,
+          }),
+      ],
+      [
+        "pen with a refill",
+        async () => {
+          const penId = await addPen("public-pen", "public-refill");
+          await service.updateItem({
+            actor,
+            collectionItemId: penId,
+            displayName: "Pen",
+            ...details,
+          });
+          return penId;
+        },
+      ],
+    ])("keeps every other field on a %s", async (_name, create) => {
+      const { after, before } = await rename(await create());
+      expect(after.displayName).toBe("Renamed");
+      expect(after.rest).toEqual(before.rest);
+      expect(before.rest).toMatchObject({
+        description: "Kept description",
+        serialNumber: "SN-1",
+      });
+    });
+
+    it("keeps an inherited name when an edit leaves the name out", async () => {
+      const { buttonItemId } = await addSpinner(
+        "public-spinner",
+        "public-button",
+      );
+      if (!buttonItemId) throw new Error("Button missing.");
+      await service.updateItem({
+        actor,
+        collectionItemId: buttonItemId,
+        description: "Edited",
+      });
+      const [row] = await db
+        .select({ displayName: schema.collectionItem.displayName })
+        .from(schema.collectionItem)
+        .where(eq(schema.collectionItem.id, buttonItemId));
+      expect(row?.displayName).toBeNull();
+    });
+
+    it("undoes a sale from metadata alone", async () => {
+      const itemId = await service.addSpinnerButton({
+        actor,
+        collectionId,
+        customFinish: null,
+        displayName: "Sold button",
+        finishOptionId: null,
+        materialAssignmentId: material("public-button"),
+        productId: id("public-button"),
+      });
+      const statuses = { private: [], public: [] };
+      await service.updateItem({
+        actor,
+        collectionItemId: itemId,
+        metadata: {
+          priceSold: { amountMinor: 900, currencyCode: "CAD" },
+          saleDate: new Date().toISOString().slice(0, 10),
+          statuses: { private: ["sold"], public: [] },
+        },
+      });
+      expect(
+        (await service.getOwnedItem(actor, itemId))?.ownershipPeriods?.at(-1)
+          ?.exitReason,
+      ).toBe("sale");
+      await service.updateItem({
+        actor,
+        collectionItemId: itemId,
+        metadata: { statuses },
+      });
+      const reopened = await service.getOwnedItem(actor, itemId);
+      expect(reopened?.ownershipPeriods?.at(-1)).toMatchObject({
+        effectiveEndDate: null,
+        exitReason: null,
+      });
+      expect(reopened?.metadata?.statuses).toEqual(statuses);
+    });
+
+    it("treats an unchanged privacy on an installed button as no change", async () => {
+      const { buttonItemId } = await addSpinner(
+        "public-spinner",
+        "public-button",
+      );
+      if (!buttonItemId) throw new Error("Button missing.");
+      const saved = await service.getOwnedItem(actor, buttonItemId);
+      await expect(
+        service.updateItem({
+          actor,
+          collectionItemId: buttonItemId,
+          displayName: "Installed",
+          isPrivate: saved?.savedIsPrivate ?? false,
+        }),
+      ).resolves.toBeUndefined();
+      await expect(
+        service.updateItem({
+          actor,
+          collectionItemId: buttonItemId,
+          displayName: "Installed",
+          isPrivate: !(saved?.savedIsPrivate ?? false),
+        }),
+      ).rejects.toThrow();
     });
   });
 });

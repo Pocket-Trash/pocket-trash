@@ -1,0 +1,74 @@
+# User API
+
+Signed-in users can read and change their own collections and items through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` list every route, field, and response. This page covers the rules the schemas cannot show.
+
+## Sign-in
+
+Send the Clerk session token as `Authorization: Bearer <token>`, with the web app's origin in `Origin`. The token must be issued for that origin. An account being erased gets `401`.
+
+The collection, item, catalog, and product routes send no CORS headers yet, so a browser page on another origin, including the web app, cannot call them across origins.
+
+The collection, item, catalog, and product routes act as a regular user, even for staff accounts: another user's collection or item returns `404`. The storage routes keep the account's real role.
+
+## Rate limits
+
+| Routes | Limit |
+| --- | --- |
+| `GET` routes | 300 requests per user per 60 seconds |
+| Writes, upload sessions, and file deletion | 120 requests per user per 60 seconds |
+
+Over the limit, the API returns `429` with `Retry-After: 60`. Counts are kept separately in each Cloudflare location, so treat the limits as approximate.
+
+## Errors
+
+Every error body is `{ "error": "<code>" }`. Validation errors add `fieldErrors`, keyed by the full field path, such as `metadata.priceSold`. The messages are the web app's `web.*` localization keys.
+
+| Status | When |
+| --- | --- |
+| 400 | The path, query, or body is not valid |
+| 401 | Missing or invalid token, a disallowed origin, or an account being erased |
+| 404 | The record in the path is missing or belongs to someone else |
+| 409 | The product is already owned and not confirmed, or a collection name is taken |
+| 413 | The JSON body is over 256 KB |
+| 422 | A collection rule rejects the write, or an ID in the body is not usable; `message` says which |
+| 429 | The rate limit was reached |
+| 500 | Anything else |
+
+## Adding an item with a photo
+
+1. `GET /products?query=autmog 36` finds the product with its material and finish IDs, including your own pending and private products.
+2. `POST /collection-items` returns `collectionItemId`.
+3. `POST /storage/upload-sessions` with target `collection_item` and that ID.
+4. `PUT` the file bytes to the session.
+5. `POST /storage/upload-sessions/{id}/complete`.
+
+Fields that can be `null` default to `null` when you leave them out, so a slider needs no button fields. Send `newCollection` instead of `collectionId` to create the collection in the same request.
+
+## Confirmations
+
+- Adding a product you already own returns `409` with `duplicateCounts`, the number you own of each product. Send the same body with `confirmed: true` to add it anyway. This also stops most double adds when a client retries.
+- Deletes need `confirmed: true` in the body.
+- Deleting a collection also needs `destinationCollectionId`: an ID moves the items to another of your collections, and `null` deletes them. `null` also deletes sold and gifted items, which `itemCount` leaves out. `GET /collections/{collectionId}/deletion-context` returns the real number.
+
+## Edits
+
+Edits use `PATCH`. A field you leave out stays as it is, and `null` clears it. `metadata` and `ownership` replace the saved values when you send them, except that `metadata` without `notes` keeps the saved notes.
+
+- Read the item first and send back only what changes. Send `finishOptionId`, not the item's own finish row ID.
+- `isPrivate` makes a collection or item private or public. An installed part, such as a button in a spinner, keeps its parent's privacy: sending its `savedIsPrivate` back is not a change, and a different value is rejected.
+- A product type that needs a material rejects `materialAssignmentId: null`. A fountain pen accepts it only with a non-empty `materialAssignmentIds`. An installed button rejects `installedButton.materialAssignmentId: null`.
+- Changing `installedRefillProductId` clears `installedRefillOfferingId` unless you send both.
+
+### Prices and sold items
+
+The API returns `400` instead of changing sale data without warning:
+
+- With `metadata`, send both `pricePaid` and `priceSold`. `null` clears a price.
+- On a sold item, `metadata` that drops the `sold` status must also say what happens to the sale:
+  - To undo the sale, send `ownership` for the latest period with `effectiveEndDate: null` and `exitReason: null`. The API reopens that period and ignores other `ownership` changes in the same request.
+  - To record a different ending, send `ownership` with another `exitReason`, or with `periodId: null` to start a new ownership period.
+- With `metadata`, `ownership.periodId` must be the latest period. Prices are saved to the period you send, while reads show the latest one.
+
+## Reading items
+
+`GET /collection-items` leaves out sold, gifted, and lost items unless you pass `includeDeparted=true`; each item's `current` says whether you still own it. Deleting a departed item returns `404`.
