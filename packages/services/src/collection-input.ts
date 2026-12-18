@@ -72,6 +72,18 @@ export const collectionProductTypeSchema = z.enum([
   "spinner",
   "spinner-button",
 ]);
+/**
+ * Checks whether a collection product type uses the Pen add path.
+ *
+ * @param value - Collection product type to check.
+ * @returns Whether the type is a Pen or Pen part.
+ */
+export function isPenCollectionProductType(
+  value: CollectionProductType,
+): value is z.infer<typeof penCollectionProductTypeSchema> {
+  return penCollectionProductTypeSchema.safeParse(value).success;
+}
+
 /** Product types supported by collection-item creation and editing. */
 export type CollectionProductType = z.infer<typeof collectionProductTypeSchema>;
 
@@ -461,6 +473,9 @@ export function refineCollectionAdd(
 /** Validated create-item fields, including optional owner metadata. */
 export const collectionAddSchema =
   collectionAddObjectSchema.superRefine(refineCollectionAdd);
+
+/** Parsed create-item input. */
+export type CollectionAddInput = z.output<typeof collectionAddSchema>;
 
 /** Edit-item fields before cross-field rules; extend this, then apply {@link refineCollectionEdit}. */
 export const collectionEditObjectSchema = z.object({

@@ -7,7 +7,8 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createDbServices } from "../index.js";
+import { collectionAddSchema } from "../../collection-input.js";
+import { CollectionRuleError, createDbServices } from "../index.js";
 
 /** How one fixture product is set up. */
 type ProductFixture = {
@@ -29,6 +30,7 @@ const productFixtures = {
   "other-pending-spinner": { type: "spinner", pending: true },
   "public-button": { type: "spinner-button" },
   "private-button": { type: "spinner-button", private: true },
+  "public-slider": { type: "slider" },
   "private-slider": { type: "slider", private: true },
   "public-pen": { type: "pen" },
   "private-pen": { type: "pen", private: true },
@@ -446,5 +448,185 @@ describe("collection writes", () => {
       },
     });
     expect(await finishes()).toEqual({ button: false, spinner: false });
+  });
+
+  describe("addProduct", () => {
+    const adder = { clerkId: "user_adder", role: "user" as const };
+    let adderCollectionId = 0;
+
+    /**
+     * Adds a product through the shared create-item schema.
+     *
+     * @param input - Request fields that differ from a blank add.
+     * @returns The add result.
+     */
+    const add = async (input: Record<string, unknown>) =>
+      await service.addProduct({
+        actor: adder,
+        ...collectionAddSchema.parse({
+          bearing: "",
+          buttonCustomFinish: null,
+          buttonFinishOptionId: null,
+          buttonMaterialAssignmentId: null,
+          buttonProductId: null,
+          collectionId: adderCollectionId,
+          confirmed: false,
+          customFinish: null,
+          description: "",
+          finishOptionId: null,
+          ...input,
+        }),
+      });
+
+    /**
+     * Builds the fields that add one fixture product.
+     *
+     * @param slug - Fixture slug.
+     * @param productTypeSlug - Product type path to take.
+     * @returns Product, material, and name fields.
+     */
+    const product = (slug: ProductSlug, productTypeSlug: string) => ({
+      displayName: slug,
+      materialAssignmentId: material(slug),
+      productId: id(slug),
+      productTypeSlug,
+    });
+
+    beforeAll(async () => {
+      const [user] = await db
+        .insert(schema.user)
+        .values({ clerkId: adder.clerkId, username: "Adder" })
+        .returning();
+      if (!user) throw new Error("User missing.");
+      const [collection] = await db
+        .insert(schema.userCollection)
+        .values({ name: "Adds", normalizedName: "adds", ownerId: user.id })
+        .returning();
+      if (!collection) throw new Error("Collection missing.");
+      adderCollectionId = collection.id;
+    });
+
+    it.each([
+      ["public-pen", "pen", {}],
+      ["public-button", "spinner-button", {}],
+      [
+        "public-spinner",
+        "spinner",
+        {
+          buttonMaterialAssignmentId: "public-button",
+          buttonProductId: "public-button",
+        },
+      ],
+      ["public-slider", "slider", {}],
+    ] as const)("adds a %s through the %s path", async (slug, type, button) => {
+      const result = await add({
+        ...product(slug, type),
+        confirmed: true,
+        ...("buttonProductId" in button
+          ? {
+              buttonMaterialAssignmentId: material(button.buttonProductId),
+              buttonProductId: id(button.buttonProductId),
+            }
+          : {}),
+      });
+      expect(result).toMatchObject({
+        collectionId: adderCollectionId,
+        status: "added",
+      });
+      if (result.status !== "added") return;
+      const item = await service.getOwnedItem(adder, result.collectionItemId);
+      expect(item?.productId).toBe(id(slug));
+      if ("buttonProductId" in button)
+        expect(item?.installedButtonId).toEqual(expect.any(Number));
+    });
+
+    it("asks before adding a product the user owns, then adds it when confirmed", async () => {
+      const request = product("public-slider", "slider");
+      await expect(add(request)).resolves.toEqual({
+        duplicateCounts: { [id("public-slider")]: 1 },
+        status: "duplicate",
+      });
+      await expect(add({ ...request, confirmed: true })).resolves.toMatchObject(
+        { status: "added" },
+      );
+    });
+
+    it("rejects an ownership period that overlaps another", async () => {
+      const result = await add({
+        ...product("public-pen", "pen"),
+        confirmed: true,
+        ownership: {
+          effectiveStartDate: "2020-01-01",
+          entryReason: "purchase",
+        },
+      });
+      if (result.status !== "added") throw new Error("Pen missing.");
+      const item = await service.getOwnedItem(adder, result.collectionItemId);
+      const periodId = item?.ownershipPeriods?.[0]?.id;
+      if (!periodId) throw new Error("Period missing.");
+      /**
+       * Saves one ownership period on the pen.
+       *
+       * @param ownership - Period fields to save.
+       * @returns Completion after the save.
+       */
+      const save = async (ownership: Record<string, unknown>) =>
+        await service.updateItem({
+          actor: adder,
+          collectionItemId: result.collectionItemId,
+          displayName: "public-pen",
+          ownership: {
+            effectiveEndDate: null,
+            effectiveStartDate: "2020-01-01",
+            entryReason: "purchase",
+            exitReason: null,
+            periodId: null,
+            ...ownership,
+          },
+        });
+      await save({
+        effectiveEndDate: "2021-01-01",
+        exitReason: "trade",
+        periodId,
+      });
+      await expect(save({ effectiveStartDate: "2020-06-01" })).rejects.toThrow(
+        new CollectionRuleError(
+          "conflict",
+          "Ownership periods cannot overlap.",
+        ),
+      );
+    });
+
+    it("rejects a second collection with the same name", async () => {
+      const error = await service
+        .createCollection({
+          actor: adder,
+          description: null,
+          isPrivate: false,
+          name: "Adds",
+        })
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(CollectionRuleError);
+      expect(error).toMatchObject({ kind: "conflict" });
+    });
+
+    it("asks for a collection when the user has two", async () => {
+      await service.createCollection({
+        actor: adder,
+        description: null,
+        isPrivate: false,
+        name: "Second",
+      });
+      const error = await add({
+        ...product("public-button", "spinner-button"),
+        collectionId: null,
+        confirmed: true,
+      }).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(CollectionRuleError);
+      expect(error).toMatchObject({
+        kind: "invalid",
+        message: "Choose a collection.",
+      });
+    });
   });
 });

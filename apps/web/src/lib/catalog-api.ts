@@ -56,10 +56,8 @@ import {
   idSchema,
   optionalBearingSchema,
   optionalDescriptionSchema,
-  penCollectionProductTypeSchema,
   sliderMagnetConfigurationSchema,
   toCollectionItemUpdate,
-  toFinishWriteOption,
 } from "@package/services/collection-input";
 import {
   type SliderMagnetConfiguration,
@@ -2108,143 +2106,20 @@ export const addCollectionProduct = createServerFn({ method: "POST" })
 
     const { s } = await import("@/lib/services");
     try {
-      const productIds = [
-        parsed.data.productId,
-        ...(parsed.data.buttonProductId ? [parsed.data.buttonProductId] : []),
-      ];
-      const duplicateCounts = await s.db.collections.countOwnedProducts({
-        actorClerkId: actor.clerkId,
-        productIds,
+      const result = await s.db.collections.addProduct({
+        ...parsed.data,
+        actor,
       });
-      if (!parsed.data.confirmed && Object.keys(duplicateCounts).length) {
+      if (result.status === "duplicate") {
         return {
-          duplicateCounts,
+          duplicateCounts: result.duplicateCounts,
           ok: false as const,
           requiresConfirmation: true,
         };
       }
-
-      let collectionItemId: number;
-      const penProductType = penCollectionProductTypeSchema.safeParse(
-        parsed.data.productTypeSlug,
-      );
-      const materialAssignmentId = parsed.data.materialAssignmentId;
-      if (penProductType.success) {
-        collectionItemId = await s.db.collections.addPenProduct({
-          actor,
-          fountainPen: parsed.data.fountainPen,
-          nib: parsed.data.nib,
-          materialAssignmentIds: parsed.data.materialAssignmentIds,
-          ...(parsed.data.isPrivate !== undefined
-            ? { isPrivate: parsed.data.isPrivate }
-            : {}),
-          collectionId: parsed.data.collectionId,
-          installedPenPartCollectionItemIds:
-            parsed.data.installedPenPartCollectionItemIds,
-          customizationConfirmedPartCollectionItemIds:
-            parsed.data.customizationConfirmedPartCollectionItemIds,
-          installedPenActuations: parsed.data.installedPenActuations,
-          customFinish: parsed.data.customFinish
-            ? toFinishWriteOption(parsed.data.customFinish)
-            : null,
-          description: parsed.data.description,
-          displayName: parsed.data.displayName,
-          finishOptionId: parsed.data.finishOptionId,
-          installedRefillOfferingId: parsed.data.installedRefillOfferingId,
-          installedRefillProductId: parsed.data.installedRefillProductId,
-          materialAssignmentId,
-          newCollection: parsed.data.newCollection,
-          ownership: parsed.data.ownership,
-          metadata: parsed.data.metadata,
-          productId: parsed.data.productId,
-          productTypeSlug: penProductType.data,
-          serialNumber: parsed.data.serialNumber,
-        });
-      } else {
-        if (materialAssignmentId === null) {
-          throw new Error("Collection product material is required.");
-        }
-        if (parsed.data.productTypeSlug === "spinner") {
-          collectionItemId = (
-            await s.db.collections.addSpinner({
-              actor,
-              ...(parsed.data.isPrivate !== undefined
-                ? { isPrivate: parsed.data.isPrivate }
-                : {}),
-              bearing: parsed.data.bearing,
-              buttonCustomFinish: parsed.data.buttonCustomFinish
-                ? toFinishWriteOption(parsed.data.buttonCustomFinish)
-                : null,
-              buttonFinishOptionId: parsed.data.buttonFinishOptionId,
-              buttonMaterialAssignmentId:
-                parsed.data.buttonMaterialAssignmentId,
-              buttonProductId: parsed.data.buttonProductId,
-              spinnerFinishOptionId: parsed.data.finishOptionId,
-              spinnerCustomFinish: parsed.data.customFinish
-                ? toFinishWriteOption(parsed.data.customFinish)
-                : null,
-              spinnerMaterialAssignmentId: materialAssignmentId,
-              spinnerProductId: parsed.data.productId,
-              collectionId: parsed.data.collectionId,
-              displayName: parsed.data.displayName,
-              description: parsed.data.description,
-              newCollection: parsed.data.newCollection,
-              ownership: parsed.data.ownership,
-              metadata: parsed.data.metadata,
-              serialNumber: parsed.data.serialNumber,
-            })
-          ).spinnerItemId;
-        } else if (parsed.data.productTypeSlug === "spinner-button") {
-          collectionItemId = await s.db.collections.addSpinnerButton({
-            actor,
-            ...(parsed.data.isPrivate !== undefined
-              ? { isPrivate: parsed.data.isPrivate }
-              : {}),
-            customFinish: parsed.data.customFinish
-              ? toFinishWriteOption(parsed.data.customFinish)
-              : null,
-            finishOptionId: parsed.data.finishOptionId,
-            materialAssignmentId,
-            collectionId: parsed.data.collectionId,
-            displayName: parsed.data.displayName,
-            description: parsed.data.description,
-            newCollection: parsed.data.newCollection,
-            ownership: parsed.data.ownership,
-            metadata: parsed.data.metadata,
-            productId: parsed.data.productId,
-            serialNumber: parsed.data.serialNumber,
-          });
-        } else {
-          const productTypeSlug = z
-            .enum(["slider", "slider-insert", "slider-plate"])
-            .parse(parsed.data.productTypeSlug);
-          collectionItemId = await s.db.collections.addSliderProduct({
-            actor,
-            ...(parsed.data.isPrivate !== undefined
-              ? { isPrivate: parsed.data.isPrivate }
-              : {}),
-            collectionId: parsed.data.collectionId,
-            customFinish: parsed.data.customFinish
-              ? toFinishWriteOption(parsed.data.customFinish)
-              : null,
-            description: parsed.data.description,
-            displayName: parsed.data.displayName,
-            finishOptionId: parsed.data.finishOptionId,
-            materialAssignmentId,
-            newCollection: parsed.data.newCollection,
-            ownership: parsed.data.ownership,
-            metadata: parsed.data.metadata,
-            productId: parsed.data.productId,
-            productTypeSlug,
-            serialNumber: parsed.data.serialNumber,
-          });
-        }
-      }
-      const item = await s.db.collections.getOwnedItem(actor, collectionItemId);
-      if (!item) throw new Error("Failed to load collection item.");
       return {
-        collectionId: item.collectionId,
-        collectionItemId,
+        collectionId: result.collectionId,
+        collectionItemId: result.collectionItemId,
         ok: true as const,
       };
     } catch (error) {

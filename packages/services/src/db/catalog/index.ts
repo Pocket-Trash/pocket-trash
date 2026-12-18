@@ -29,6 +29,11 @@ import {
   penPartRoles,
 } from "../../catalog-terminology.js";
 import {
+  type CollectionAddInput,
+  isPenCollectionProductType,
+  toFinishWriteOption,
+} from "../../collection-input.js";
+import {
   type SliderMagnetConfiguration,
   type SliderMagnetLayout,
   sliderClickCount,
@@ -95,30 +100,57 @@ export const collectionOwnershipEntryReasons = schema.ownershipEntryReasons;
 /** Exit reason codes accepted by collection lifecycle writes. */
 export const collectionOwnershipExitReasons = schema.ownershipExitReasons;
 
+/** How a collection rule failed, for mapping to an HTTP status. */
+export type CollectionRuleErrorKind = "not_found" | "invalid" | "conflict";
+
+/** Error raised when a user's collection write breaks a collection rule. */
+export class CollectionRuleError extends Error {
+  /** Whether the target is missing, the input is invalid, or it conflicts with saved data. */
+  readonly kind: CollectionRuleErrorKind;
+
+  /**
+   * Creates a collection rule error.
+   *
+   * @param kind - How the rule failed.
+   * @param message - Message the web app maps to a localized error.
+   */
+  constructor(kind: CollectionRuleErrorKind, message: string) {
+    super(message);
+    this.name = "CollectionRuleError";
+    this.kind = kind;
+  }
+}
+
 /**
  * Error raised for collection button already installed.
  */
-export class CollectionButtonAlreadyInstalledError extends Error {
+export class CollectionButtonAlreadyInstalledError extends CollectionRuleError {
   /**
    * Creates the error reported when a button is already assigned elsewhere.
    */
   constructor() {
-    super("Collection button is already installed on another spinner.");
+    super(
+      "conflict",
+      "Collection button is already installed on another spinner.",
+    );
     this.name = "CollectionButtonAlreadyInstalledError";
   }
 }
 
 /** Error raised when a slider component is already installed elsewhere. */
-export class CollectionSliderComponentAlreadyInstalledError extends Error {
+export class CollectionSliderComponentAlreadyInstalledError extends CollectionRuleError {
   /** Creates the error reported when a plate or insert is assigned elsewhere. */
   constructor() {
-    super("Collection component is already installed on another slider.");
+    super(
+      "conflict",
+      "Collection component is already installed on another slider.",
+    );
     this.name = "CollectionSliderComponentAlreadyInstalledError";
   }
 }
 
 /** Error raised when an installed component tries to control inherited privacy. */
-export class CollectionItemPrivacyInheritedError extends Error {
+export class CollectionItemPrivacyInheritedError extends CollectionRuleError {
   /** Parent assembly item that owns the effective privacy state. */
   readonly parentCollectionItemId: number;
 
@@ -128,14 +160,14 @@ export class CollectionItemPrivacyInheritedError extends Error {
    * @param parentCollectionItemId - Parent assembly controlling privacy.
    */
   constructor(parentCollectionItemId: number) {
-    super("Privacy is inherited from the installed parent.");
+    super("invalid", "Privacy is inherited from the installed parent.");
     this.name = "CollectionItemPrivacyInheritedError";
     this.parentCollectionItemId = parentCollectionItemId;
   }
 }
 
 /** Error raised when a component makes a public assembly unsafe to expose. */
-export class CollectionAssemblyPrivacyBlockedError extends Error {
+export class CollectionAssemblyPrivacyBlockedError extends CollectionRuleError {
   /** Safe component label suitable for localized error interpolation. */
   readonly blockerName: string;
 
@@ -159,6 +191,7 @@ export class CollectionAssemblyPrivacyBlockedError extends Error {
     operation: "install" | "publish";
   }) {
     super(
+      "conflict",
       `${input.componentType} “${input.blockerName}” blocks this ${input.operation} operation.`,
     );
     this.name = "CollectionAssemblyPrivacyBlockedError";
@@ -215,6 +248,33 @@ const catalogNameConflictMessages: Record<string, string> = {
   catalog_terminology_alias_preferred_unique:
     "A preferred alias already exists for this maker and concept.",
 };
+
+/**
+ * Maps a collection constraint violation a user can cause to a {@link CollectionRuleError}.
+ *
+ * @param error - Candidate database error.
+ * @returns Never returns.
+ * @throws The mapped rule error, or the original error when unmatched.
+ */
+function mapCollectionConstraint(error: unknown): never {
+  const cause =
+    error instanceof Error && error.cause !== undefined ? error.cause : error;
+  const constraint =
+    typeof cause === "object" &&
+    cause !== null &&
+    "constraint" in cause &&
+    typeof cause.constraint === "string"
+      ? cause.constraint
+      : "";
+  if (constraint === "user_collection_owner_name_unique")
+    throw new CollectionRuleError("conflict", "Collection name is in use.");
+  if (
+    constraint.startsWith("collection_detail_pen") &&
+    constraint.includes("refill")
+  )
+    throw new CollectionRuleError("invalid", "Installed refill is invalid.");
+  throw error;
+}
 
 /**
  * Maps catalog name conflict.
@@ -2479,6 +2539,23 @@ export type CollectionItemStatusTrendItem = {
   statuses: CollectionItemStatusSearch[];
 };
 
+/** Result of adding a product: the new item, or the counts that need confirmation. */
+export type CollectionAddResult =
+  | {
+      /** Collection that holds the new item. */
+      collectionId: number;
+      /** New collection item. */
+      collectionItemId: number;
+      /** The product was added. */
+      status: "added";
+    }
+  | {
+      /** Owned item counts keyed by product ID. */
+      duplicateCounts: Record<number, number>;
+      /** The user already owns the product; resend with `confirmed: true`. */
+      status: "duplicate";
+    };
+
 /** Database operations for user collections and their catalog items. */
 export type CollectionsService = {
   /**
@@ -2746,6 +2823,19 @@ export type CollectionsService = {
       actor: Actor;
     },
   ): Promise<UserCollectionSummary>;
+  /**
+   * Adds any supported product to a collection, asking for confirmation when the user already owns it.
+   *
+   * @param input - Parsed create-item input and the acting user.
+   * @returns The new item, or the owned counts when confirmation is needed.
+   * @rejects When validation, authorization, persistence, auditing, or logging fails.
+   */
+  addProduct(
+    input: CollectionAddInput & {
+      /** User adding the product. */
+      actor: Actor;
+    },
+  ): Promise<CollectionAddResult>;
   /**
    * Counts owned products.
    *
@@ -6316,7 +6406,10 @@ export function createCollectionsService(
       .for("update", { of: schema.collectionItem })
       .limit(1);
     if (!item || (item.ownerId !== actorUser.id && !canManage))
-      throw new Error("Collection item does not exist.");
+      throw new CollectionRuleError(
+        "not_found",
+        "Collection item does not exist.",
+      );
     if (item.installedParentId != null) {
       throw new CollectionItemPrivacyInheritedError(item.installedParentId);
     }
@@ -6327,7 +6420,10 @@ export function createCollectionsService(
       item.privatedByClerkId !== input.actor.clerkId &&
       !actorIsModerating
     ) {
-      throw new Error("Collection item is private by an administrator.");
+      throw new CollectionRuleError(
+        "conflict",
+        "Collection item is private by an administrator.",
+      );
     }
     if (item.isPrivate === input.isPrivate) return;
     const installedComponentIds = [
@@ -6411,7 +6507,7 @@ export function createCollectionsService(
     }
   }
 
-  return {
+  const service: CollectionsService = {
     /**
      * Applies one serialized collection-item approval transition with transactional auditing.
      *
@@ -6421,7 +6517,10 @@ export function createCollectionsService(
      */
     async decideItemApproval(input) {
       if (!hasPermission(input.actor, "collections.manage")) {
-        throw new Error("Collection item does not exist.");
+        throw new CollectionRuleError(
+          "not_found",
+          "Collection item does not exist.",
+        );
       }
       const reason = input.reason.trim();
       if (!reason || reason.length > 1000) {
@@ -6442,7 +6541,11 @@ export function createCollectionsService(
               .where(eq(schema.collectionItem.id, input.collectionItemId))
               .limit(1)
               .for("update");
-            if (!item) throw new Error("Collection item does not exist.");
+            if (!item)
+              throw new CollectionRuleError(
+                "not_found",
+                "Collection item does not exist.",
+              );
             const approvalStatus = nextApprovalStatus(
               item.approvalStatus,
               input.action,
@@ -6452,7 +6555,11 @@ export function createCollectionsService(
               .from(schema.user)
               .where(eq(schema.user.clerkId, input.actor.clerkId))
               .limit(1);
-            if (!actorUser) throw new Error("Collection item does not exist.");
+            if (!actorUser)
+              throw new CollectionRuleError(
+                "not_found",
+                "Collection item does not exist.",
+              );
             const occurredAt = new Date();
             await tx
               .update(schema.collectionItem)
@@ -6584,22 +6691,32 @@ export function createCollectionsService(
               .where(eq(schema.product.id, input.productId))
               .limit(1);
             if (product?.slug !== input.productTypeSlug) {
-              throw new Error("Collection product type does not match.");
+              throw new CollectionRuleError(
+                "invalid",
+                "Collection product type does not match.",
+              );
             }
             if (
               input.materialAssignmentIds !== undefined &&
               input.productTypeSlug !== "fountain-pen"
             )
-              throw new Error(
+              throw new CollectionRuleError(
+                "invalid",
                 "Only fountain pens support multiple material selections.",
               );
             if (
               input.fountainPen !== undefined &&
               input.productTypeSlug !== "fountain-pen"
             )
-              throw new Error("Only fountain pens may declare nib setup.");
+              throw new CollectionRuleError(
+                "invalid",
+                "Only fountain pens may declare nib setup.",
+              );
             if (input.nib !== undefined && input.productTypeSlug !== "nib")
-              throw new Error("Only nibs may declare nib specifications.");
+              throw new CollectionRuleError(
+                "invalid",
+                "Only nibs may declare nib specifications.",
+              );
             const materialSelection =
               input.materialAssignmentIds !== undefined
                 ? await resolveIndependentProductMaterials(
@@ -6648,7 +6765,11 @@ export function createCollectionsService(
                   .select({ isPrivate: schema.collectionItem.isPrivate })
                   .from(schema.collectionItem)
                   .where(eq(schema.collectionItem.id, nibId));
-                if (!saved) throw new Error("web.fountainPen.unavailableNib");
+                if (!saved)
+                  throw new CollectionRuleError(
+                    "invalid",
+                    "web.fountainPen.unavailableNib",
+                  );
                 await writeCollectionAudit(audit, tx, {
                   actor: input.actor,
                   actorUser: owner,
@@ -6670,12 +6791,15 @@ export function createCollectionsService(
             } else if (input.productTypeSlug === "nib") {
               await writeNibItem(tx, item.id, input.productId, input.nib, true);
             } else if (input.productTypeSlug === "pen") {
-              await tx.insert(schema.collectionDetailPen).values({
-                id: item.id,
-                installedRefillOfferingId: input.installedRefillOfferingId,
-                installedRefillProductId: input.installedRefillProductId,
-                productPenId: input.productId,
-              });
+              await tx
+                .insert(schema.collectionDetailPen)
+                .values({
+                  id: item.id,
+                  installedRefillOfferingId: input.installedRefillOfferingId,
+                  installedRefillProductId: input.installedRefillProductId,
+                  productPenId: input.productId,
+                })
+                .catch(mapCollectionConstraint);
             } else if (input.productTypeSlug === "pen-clip") {
               await tx.insert(schema.collectionDetailPenClip).values({
                 id: item.id,
@@ -6815,7 +6939,10 @@ export function createCollectionsService(
                 input.buttonFinishOptionId !== null ||
                 input.buttonCustomFinish !== null)
             ) {
-              throw new Error("Button product is required.");
+              throw new CollectionRuleError(
+                "invalid",
+                "Button product is required.",
+              );
             }
             if (input.buttonProductId !== null) {
               if (
@@ -6823,7 +6950,10 @@ export function createCollectionsService(
                 (input.buttonFinishOptionId !== null &&
                   input.buttonCustomFinish !== null)
               ) {
-                throw new Error("Button material is required.");
+                throw new CollectionRuleError(
+                  "invalid",
+                  "Button material is required.",
+                );
               }
               const buttonMaterial = await resolveProductMaterial(
                 tx,
@@ -7138,7 +7268,10 @@ export function createCollectionsService(
               .where(eq(schema.product.id, input.productId))
               .limit(1);
             if (product?.slug !== input.productTypeSlug) {
-              throw new Error("Collection product type does not match.");
+              throw new CollectionRuleError(
+                "invalid",
+                "Collection product type does not match.",
+              );
             }
             const [item] = await tx
               .insert(schema.collectionItem)
@@ -7234,6 +7367,113 @@ export function createCollectionsService(
       );
     },
     /**
+     * Adds any supported product to a collection, asking for confirmation when the user already owns it.
+     *
+     * @param input - Parsed create-item input and the acting user.
+     * @returns The new item, or the owned counts when confirmation is needed.
+     * @rejects When validation, authorization, persistence, auditing, or logging fails.
+     */
+    async addProduct({ actor, confirmed, ...input }) {
+      const duplicateCounts = await service.countOwnedProducts({
+        actorClerkId: actor.clerkId,
+        productIds: [
+          input.productId,
+          ...(input.buttonProductId ? [input.buttonProductId] : []),
+        ],
+      });
+      if (!confirmed && Object.keys(duplicateCounts).length) {
+        return { duplicateCounts, status: "duplicate" };
+      }
+
+      const shared = {
+        actor,
+        collectionId: input.collectionId,
+        description: input.description,
+        displayName: input.displayName,
+        ...(input.isPrivate !== undefined
+          ? { isPrivate: input.isPrivate }
+          : {}),
+        metadata: input.metadata,
+        newCollection: input.newCollection,
+        ownership: input.ownership,
+        serialNumber: input.serialNumber,
+      };
+      const customFinish =
+        input.customFinish && toFinishWriteOption(input.customFinish);
+      const slug = input.productTypeSlug;
+      let collectionItemId: number;
+      if (isPenCollectionProductType(slug)) {
+        collectionItemId = await service.addPenProduct({
+          ...shared,
+          customFinish,
+          customizationConfirmedPartCollectionItemIds:
+            input.customizationConfirmedPartCollectionItemIds,
+          finishOptionId: input.finishOptionId,
+          fountainPen: input.fountainPen,
+          installedPenActuations: input.installedPenActuations,
+          installedPenPartCollectionItemIds:
+            input.installedPenPartCollectionItemIds,
+          installedRefillOfferingId: input.installedRefillOfferingId,
+          installedRefillProductId: input.installedRefillProductId,
+          materialAssignmentId: input.materialAssignmentId,
+          materialAssignmentIds: input.materialAssignmentIds,
+          nib: input.nib,
+          productId: input.productId,
+          productTypeSlug: slug,
+        });
+      } else {
+        const materialAssignmentId = input.materialAssignmentId;
+        if (materialAssignmentId === null) {
+          throw new CollectionRuleError(
+            "invalid",
+            "Collection product material is required.",
+          );
+        }
+        if (slug === "spinner") {
+          collectionItemId = (
+            await service.addSpinner({
+              ...shared,
+              bearing: input.bearing,
+              buttonCustomFinish:
+                input.buttonCustomFinish &&
+                toFinishWriteOption(input.buttonCustomFinish),
+              buttonFinishOptionId: input.buttonFinishOptionId,
+              buttonMaterialAssignmentId: input.buttonMaterialAssignmentId,
+              buttonProductId: input.buttonProductId,
+              spinnerCustomFinish: customFinish,
+              spinnerFinishOptionId: input.finishOptionId,
+              spinnerMaterialAssignmentId: materialAssignmentId,
+              spinnerProductId: input.productId,
+            })
+          ).spinnerItemId;
+        } else if (slug === "spinner-button") {
+          collectionItemId = await service.addSpinnerButton({
+            ...shared,
+            customFinish,
+            finishOptionId: input.finishOptionId,
+            materialAssignmentId,
+            productId: input.productId,
+          });
+        } else {
+          collectionItemId = await service.addSliderProduct({
+            ...shared,
+            customFinish,
+            finishOptionId: input.finishOptionId,
+            materialAssignmentId,
+            productId: input.productId,
+            productTypeSlug: slug,
+          });
+        }
+      }
+      const item = await service.getOwnedItem(actor, collectionItemId);
+      if (!item) throw new Error("Failed to load collection item.");
+      return {
+        collectionId: item.collectionId,
+        collectionItemId,
+        status: "added",
+      };
+    },
+    /**
      * Counts owned products.
      *
      * @param input - Actor and product identifiers to count.
@@ -7280,7 +7520,10 @@ export function createCollectionsService(
      */
     async deleteCollection(input) {
       if (input.confirmed !== true)
-        throw new Error("Collection deletion confirmation is required.");
+        throw new CollectionRuleError(
+          "invalid",
+          "Collection deletion confirmation is required.",
+        );
       await logger.operation(
         loggerMessages.database.collections.delete,
         async () => {
@@ -7293,7 +7536,11 @@ export function createCollectionsService(
               .select({ id: schema.user.id, username: schema.user.username })
               .from(schema.user)
               .where(eq(schema.user.clerkId, input.actor.clerkId));
-            if (!actorUser) throw new Error("Collection does not exist.");
+            if (!actorUser)
+              throw new CollectionRuleError(
+                "not_found",
+                "Collection does not exist.",
+              );
             const collectionIds = [
               input.collectionId,
               ...(input.destinationCollectionId === null
@@ -7323,7 +7570,10 @@ export function createCollectionsService(
               (source.ownerId !== actorUser.id &&
                 !hasPermission(input.actor, "collections.manage"))
             ) {
-              throw new Error("Collection does not exist.");
+              throw new CollectionRuleError(
+                "not_found",
+                "Collection does not exist.",
+              );
             }
             const destination =
               input.destinationCollectionId === null
@@ -7336,7 +7586,10 @@ export function createCollectionsService(
               (input.destinationCollectionId !== null &&
                 (!destination || destination.ownerId !== source.ownerId))
             ) {
-              throw new Error("Destination collection does not exist.");
+              throw new CollectionRuleError(
+                "not_found",
+                "Destination collection does not exist.",
+              );
             }
 
             const reason = input.reason?.trim();
@@ -7476,7 +7729,10 @@ export function createCollectionsService(
      */
     async deleteItem(input) {
       if (input.confirmed !== true)
-        throw new Error("Collection item deletion confirmation is required.");
+        throw new CollectionRuleError(
+          "invalid",
+          "Collection item deletion confirmation is required.",
+        );
       await logger.operation(
         loggerMessages.database.collections.deleteItem,
         async () => {
@@ -7488,12 +7744,20 @@ export function createCollectionsService(
               .select({ id: schema.user.id, username: schema.user.username })
               .from(schema.user)
               .where(eq(schema.user.clerkId, input.actor.clerkId));
-            if (!actorUser) throw new Error("Collection item does not exist.");
+            if (!actorUser)
+              throw new CollectionRuleError(
+                "not_found",
+                "Collection item does not exist.",
+              );
             const [current] = await tx
               .select({ collectionId: schema.collectionItem.collectionId })
               .from(schema.collectionItem)
               .where(eq(schema.collectionItem.id, input.collectionItemId));
-            if (!current) throw new Error("Collection item does not exist.");
+            if (!current)
+              throw new CollectionRuleError(
+                "not_found",
+                "Collection item does not exist.",
+              );
             // Match whole-collection deletion's parent-before-item lock order.
             await lockTarget(tx, {
               type: "collection",
@@ -7524,7 +7788,10 @@ export function createCollectionsService(
               (item.ownerId !== actorUser.id &&
                 !hasPermission(input.actor, "collections.manage"))
             ) {
-              throw new Error("Collection item does not exist.");
+              throw new CollectionRuleError(
+                "not_found",
+                "Collection item does not exist.",
+              );
             }
             const reason = input.reason?.trim();
             if (reason && reason.length > 1000)
@@ -7612,7 +7879,11 @@ export function createCollectionsService(
                   .where(inArray(schema.collectionItem.id, installedChildren))
               : [];
             const [before] = await collectionItemDeletionState(tx, [item.id]);
-            if (!before) throw new Error("Collection item does not exist.");
+            if (!before)
+              throw new CollectionRuleError(
+                "not_found",
+                "Collection item does not exist.",
+              );
             const images = await tx
               .select({ objectPath: schema.collectionItemImage.objectPath })
               .from(schema.collectionItemImage)
@@ -8049,7 +8320,11 @@ export function createCollectionsService(
     async setCollectionVisibility(input) {
       const canManage = hasPermission(input.actor, "collections.manage");
       const actorUser = await users.getByClerkId(input.actor.clerkId);
-      if (!actorUser) throw new Error("Collection does not exist.");
+      if (!actorUser)
+        throw new CollectionRuleError(
+          "not_found",
+          "Collection does not exist.",
+        );
       await db.transaction(async (tx) => {
         const [collection] = await tx
           .select({
@@ -8067,7 +8342,10 @@ export function createCollectionsService(
           !collection ||
           (collection.ownerId !== actorUser.id && !canManage)
         ) {
-          throw new Error("Collection does not exist.");
+          throw new CollectionRuleError(
+            "not_found",
+            "Collection does not exist.",
+          );
         }
         const actorIsModerating = collection.ownerId !== actorUser.id;
         if (
@@ -8076,7 +8354,10 @@ export function createCollectionsService(
           collection.privatedByClerkId !== input.actor.clerkId &&
           !actorIsModerating
         ) {
-          throw new Error("Collection is private by an administrator.");
+          throw new CollectionRuleError(
+            "conflict",
+            "Collection is private by an administrator.",
+          );
         }
         if (collection.isPrivate && !input.isPrivate) {
           await assertCollectionAssembliesMayBePublic(tx, input.collectionId);
@@ -8124,7 +8405,11 @@ export function createCollectionsService(
         async () => {
           const canManage = hasPermission(input.actor, "collections.manage");
           const actorUser = await users.getByClerkId(input.actor.clerkId);
-          if (!actorUser) throw new Error("Collection does not exist.");
+          if (!actorUser)
+            throw new CollectionRuleError(
+              "not_found",
+              "Collection does not exist.",
+            );
           const current = await db.transaction(async (tx) => {
             const [row] = await tx
               .select({
@@ -8139,7 +8424,10 @@ export function createCollectionsService(
               .where(eq(schema.userCollection.id, input.collectionId))
               .limit(1);
             if (!row || (row.ownerId !== actorUser.id && !canManage)) {
-              throw new Error("Collection does not exist.");
+              throw new CollectionRuleError(
+                "not_found",
+                "Collection does not exist.",
+              );
             }
             const actorIsModerating = row.ownerId !== actorUser.id;
             if (
@@ -8148,7 +8436,10 @@ export function createCollectionsService(
               row.privatedByClerkId !== input.actor.clerkId &&
               !actorIsModerating
             ) {
-              throw new Error("Collection is private by an administrator.");
+              throw new CollectionRuleError(
+                "conflict",
+                "Collection is private by an administrator.",
+              );
             }
             if (row.isPrivate && !input.isPrivate) {
               await assertCollectionAssembliesMayBePublic(
@@ -8177,7 +8468,8 @@ export function createCollectionsService(
                       reason: input.reason,
                     })),
               })
-              .where(eq(schema.userCollection.id, input.collectionId));
+              .where(eq(schema.userCollection.id, input.collectionId))
+              .catch(mapCollectionConstraint);
             const after = {
               description: values.description,
               id: input.collectionId,
@@ -8234,7 +8526,11 @@ export function createCollectionsService(
      */
     async setItemVisibility(input) {
       const actorUser = await users.getByClerkId(input.actor.clerkId);
-      if (!actorUser) throw new Error("Collection item does not exist.");
+      if (!actorUser)
+        throw new CollectionRuleError(
+          "not_found",
+          "Collection item does not exist.",
+        );
       await db.transaction(async (tx) => {
         await applyItemVisibility(tx, input, actorUser);
       });
@@ -8251,7 +8547,11 @@ export function createCollectionsService(
         async () => {
           const canManage = hasPermission(input.actor, "collections.manage");
           const owner = await users.getByClerkId(input.actor.clerkId);
-          if (!owner) throw new Error("Collection item does not exist.");
+          if (!owner)
+            throw new CollectionRuleError(
+              "not_found",
+              "Collection item does not exist.",
+            );
           await db.transaction(async (tx) => {
             const [item] = await tx
               .select({
@@ -8413,7 +8713,10 @@ export function createCollectionsService(
               item?.penTopCapProductId ??
               null;
             if (!item || productId === null) {
-              throw new Error("Collection item does not exist.");
+              throw new CollectionRuleError(
+                "not_found",
+                "Collection item does not exist.",
+              );
             }
             if (
               (input.metadata !== undefined || input.ownership !== undefined) &&
@@ -8494,7 +8797,10 @@ export function createCollectionsService(
               )
               .limit(1);
             if (!targetCollection)
-              throw new Error("Collection does not exist.");
+              throw new CollectionRuleError(
+                "not_found",
+                "Collection does not exist.",
+              );
 
             if (item.collectionId !== targetCollectionId) {
               const linkedItemIds = new Set([input.collectionItemId]);
@@ -8658,7 +8964,8 @@ export function createCollectionsService(
                 ]);
               }
             } else if (input.fountainPen !== undefined)
-              throw new Error(
+              throw new CollectionRuleError(
+                "invalid",
                 "Only fountain pens may declare installed nib choices.",
               );
             if (item.nibProductId != null)
@@ -8670,12 +8977,16 @@ export function createCollectionsService(
                 false,
               );
             else if (input.nib !== undefined)
-              throw new Error("Only nibs may declare nib choices.");
+              throw new CollectionRuleError(
+                "invalid",
+                "Only nibs may declare nib choices.",
+              );
             if (
               input.materialAssignmentIds !== undefined &&
               item.fountainPenProductId == null
             )
-              throw new Error(
+              throw new CollectionRuleError(
+                "invalid",
                 "Only fountain pens support multiple material selections.",
               );
             const selectedMaterial = await updateCollectionItemSnapshot(tx, {
@@ -8742,7 +9053,10 @@ export function createCollectionsService(
               input.installedRefillOfferingId !== undefined
             ) {
               if (item.penProductId === null) {
-                throw new Error("Collection item is not a Pen.");
+                throw new CollectionRuleError(
+                  "invalid",
+                  "Collection item is not a Pen.",
+                );
               }
               // An unchanged refill stays editable after its product turns private.
               if (
@@ -8761,7 +9075,8 @@ export function createCollectionsService(
                 })
                 .where(
                   eq(schema.collectionDetailPen.id, input.collectionItemId),
-                );
+                )
+                .catch(mapCollectionConstraint);
             }
 
             if (item.spinnerProductId !== null && input.bearing !== undefined) {
@@ -8775,7 +9090,10 @@ export function createCollectionsService(
 
             if (input.installedButton !== undefined) {
               if (item.spinnerProductId === null) {
-                throw new Error("Collection item is not a spinner.");
+                throw new CollectionRuleError(
+                  "invalid",
+                  "Collection item is not a spinner.",
+                );
               }
               if (input.installedButton !== null) {
                 const [button] = await tx
@@ -8807,7 +9125,10 @@ export function createCollectionsService(
                   )
                   .limit(1);
                 if (!button) {
-                  throw new Error("Installed button does not exist.");
+                  throw new CollectionRuleError(
+                    "not_found",
+                    "Installed button does not exist.",
+                  );
                 }
                 if (
                   item.approvalStatus === "approved" &&
@@ -8875,14 +9196,20 @@ export function createCollectionsService(
               input.magnetConfiguration !== undefined
             ) {
               if (item.sliderProductId === null) {
-                throw new Error("Collection item is not a slider.");
+                throw new CollectionRuleError(
+                  "invalid",
+                  "Collection item is not a slider.",
+                );
               }
               if (
                 input.installedInsert !== undefined &&
                 input.installedInsert !== null &&
                 item.usesInserts !== true
               ) {
-                throw new Error("This slider does not use inserts.");
+                throw new CollectionRuleError(
+                  "invalid",
+                  "This slider does not use inserts.",
+                );
               }
               const installedPlateId =
                 input.installedPlate === undefined
@@ -8956,7 +9283,8 @@ export function createCollectionsService(
                     nextLayout,
                   ))
               ) {
-                throw new Error(
+                throw new CollectionRuleError(
+                  "invalid",
                   "Slider magnet configuration does not match its layout.",
                 );
               }
@@ -9220,6 +9548,7 @@ export function createCollectionsService(
       );
     },
   };
+  return service;
 }
 
 /**
@@ -9615,19 +9944,27 @@ function validatedCollectionValues(input: CollectionWriteInput) {
   const name = input.name.trim();
   const nameLength = [...name].length;
   if (nameLength < 2 || nameLength > 80) {
-    throw new Error("Collection name must be between 2 and 80 characters.");
+    throw new CollectionRuleError(
+      "invalid",
+      "Collection name must be between 2 and 80 characters.",
+    );
   }
   const normalizedName = normalizeCollectionName(name);
-  if (!normalizedName) throw new Error("Collection name is invalid.");
+  if (!normalizedName)
+    throw new CollectionRuleError("invalid", "Collection name is invalid.");
   const description = input.description?.trim() || null;
   if (description && [...description].length > 5000) {
-    throw new Error(
+    throw new CollectionRuleError(
+      "invalid",
       "Collection description must be 5,000 characters or fewer.",
     );
   }
   const summary = input.summary?.trim() || null;
   if (summary && [...summary].length > 200) {
-    throw new Error("Collection summary must be 200 characters or fewer.");
+    throw new CollectionRuleError(
+      "invalid",
+      "Collection summary must be 200 characters or fewer.",
+    );
   }
   return { description, name, normalizedName, summary };
 }
@@ -9653,7 +9990,8 @@ async function insertCollection(
       isPrivate: input.isPrivate,
       ownerId,
     })
-    .returning({ id: schema.userCollection.id });
+    .returning({ id: schema.userCollection.id })
+    .catch(mapCollectionConstraint);
   if (!collection) throw new Error("Failed to create collection.");
   return collection.id;
 }
@@ -9679,7 +10017,10 @@ function effectiveOwnershipDate(value: string | null, fallback: Date) {
     Number.isNaN(parsed.valueOf()) ||
     parsed.toISOString().slice(0, 10) !== value
   ) {
-    throw new Error("Ownership effective date is invalid.");
+    throw new CollectionRuleError(
+      "invalid",
+      "Ownership effective date is invalid.",
+    );
   }
   return { date: value, imputed: false };
 }
@@ -9726,7 +10067,11 @@ async function validateOwnershipPeriodRange(
       (period.effectiveEndDate === null ||
         range.start < period.effectiveEndDate),
   );
-  if (overlaps) throw new Error("Ownership periods cannot overlap.");
+  if (overlaps)
+    throw new CollectionRuleError(
+      "conflict",
+      "Ownership periods cannot overlap.",
+    );
 }
 
 /**
@@ -9786,7 +10131,10 @@ async function applyOwnershipWrite(
 ) {
   const recordedAt = new Date();
   if ((input.effectiveEndDate === null) !== (input.exitReason === null)) {
-    throw new Error("Ownership departure date and reason are both required.");
+    throw new CollectionRuleError(
+      "invalid",
+      "Ownership departure date and reason are both required.",
+    );
   }
   if (input.periodId === null) {
     const [open] = await tx
@@ -9802,9 +10150,16 @@ async function applyOwnershipWrite(
         ),
       )
       .limit(1);
-    if (open) throw new Error("Collection item is already owned.");
+    if (open)
+      throw new CollectionRuleError(
+        "conflict",
+        "Collection item is already owned.",
+      );
     if (input.effectiveEndDate !== null) {
-      throw new Error("A reacquisition period must be open.");
+      throw new CollectionRuleError(
+        "invalid",
+        "A reacquisition period must be open.",
+      );
     }
     const start = effectiveOwnershipDate(input.effectiveStartDate, recordedAt);
     await validateOwnershipPeriodRange(
@@ -9833,13 +10188,20 @@ async function applyOwnershipWrite(
       ),
     )
     .limit(1);
-  if (!period) throw new Error("Ownership period does not exist.");
+  if (!period)
+    throw new CollectionRuleError(
+      "not_found",
+      "Ownership period does not exist.",
+    );
   if (
     !allowReopen &&
     period.effectiveEndDate !== null &&
     input.effectiveEndDate === null
   ) {
-    throw new Error("Reacquisition requires a new ownership period.");
+    throw new CollectionRuleError(
+      "invalid",
+      "Reacquisition requires a new ownership period.",
+    );
   }
   const start = effectiveOwnershipDate(
     input.effectiveStartDate,
@@ -9850,7 +10212,10 @@ async function applyOwnershipWrite(
       ? null
       : effectiveOwnershipDate(input.effectiveEndDate, recordedAt).date;
   if (end !== null && end < start.date) {
-    throw new Error("Ownership departure cannot precede acquisition.");
+    throw new CollectionRuleError(
+      "invalid",
+      "Ownership departure cannot precede acquisition.",
+    );
   }
   await validateOwnershipPeriodRange(
     tx,
@@ -9990,7 +10355,7 @@ async function applyCollectionItemMetadata(
       (status) => !schema.collectionItemStatuses.includes(status),
     )
   ) {
-    throw new Error("Invalid collection item status.");
+    throw new CollectionRuleError("invalid", "Invalid collection item status.");
   }
   const [latest] = await tx
     .select()
@@ -10036,7 +10401,8 @@ async function applyCollectionItemMetadata(
     statuses.public.includes("sold") || statuses.private.includes("sold");
   if (sold && latest?.exitReason !== "sale") {
     if (!metadata?.saleDate || !latest || latest.effectiveEndDate !== null)
-      throw new Error(
+      throw new CollectionRuleError(
+        "invalid",
         "An explicit sale date and open ownership period are required.",
       );
     await applyOwnershipWrite(tx, collectionItemId, {
@@ -10132,14 +10498,26 @@ async function applyCollectionItemPrices(
   for (const money of [metadata.pricePaid, metadata.priceSold]) {
     if (money === undefined) continue;
     if (money.amountMinor == null || !money.currencyCode)
-      throw new Error("web.collectionItemMetadata.moneyPairError");
+      throw new CollectionRuleError(
+        "invalid",
+        "web.collectionItemMetadata.moneyPairError",
+      );
     if (!Number.isSafeInteger(money.amountMinor) || money.amountMinor < 0)
-      throw new Error("web.collectionItemMetadata.moneyAmountError");
+      throw new CollectionRuleError(
+        "invalid",
+        "web.collectionItemMetadata.moneyAmountError",
+      );
     if (!schema.currencyCodes.some((code) => code === money.currencyCode))
-      throw new Error("web.collectionItemMetadata.moneyCurrencyError");
+      throw new CollectionRuleError(
+        "invalid",
+        "web.collectionItemMetadata.moneyCurrencyError",
+      );
   }
   if (metadata.pricePaid && typeof metadata.pricePaid.isPublic !== "boolean")
-    throw new Error("web.collectionItemMetadata.moneyPairError");
+    throw new CollectionRuleError(
+      "invalid",
+      "web.collectionItemMetadata.moneyPairError",
+    );
   const [period] = await tx
     .select()
     .from(schema.collectionItemOwnershipPeriod)
@@ -10160,9 +10538,16 @@ async function applyCollectionItemPrices(
       desc(schema.collectionItemOwnershipPeriod.id),
     )
     .limit(1);
-  if (!period) throw new Error("Ownership period does not exist.");
+  if (!period)
+    throw new CollectionRuleError(
+      "not_found",
+      "Ownership period does not exist.",
+    );
   if (metadata.priceSold && period.exitReason !== "sale" && !wasSale)
-    throw new Error("web.collectionItemMetadata.soldPriceError");
+    throw new CollectionRuleError(
+      "invalid",
+      "web.collectionItemMetadata.soldPriceError",
+    );
   await tx
     .update(schema.collectionItemOwnershipPeriod)
     .set({
@@ -10209,29 +10594,53 @@ async function applyCollectionItemNotes(
   const names = new Set<string>();
   const notes = input.map((note) => {
     if (typeof note.name !== "string")
-      throw new Error("web.collectionItemMetadata.noteNameError");
+      throw new CollectionRuleError(
+        "invalid",
+        "web.collectionItemMetadata.noteNameError",
+      );
     if (typeof note.content !== "string")
-      throw new Error("web.collectionItemMetadata.noteContentError");
+      throw new CollectionRuleError(
+        "invalid",
+        "web.collectionItemMetadata.noteContentError",
+      );
     const name = note.name.trim();
     const content = note.content.trim();
     if ([...name].length < 1 || [...name].length > 100)
-      throw new Error("web.collectionItemMetadata.noteNameError");
+      throw new CollectionRuleError(
+        "invalid",
+        "web.collectionItemMetadata.noteNameError",
+      );
     if ([...content].length < 5 || [...content].length > 2000)
-      throw new Error("web.collectionItemMetadata.noteContentError");
+      throw new CollectionRuleError(
+        "invalid",
+        "web.collectionItemMetadata.noteContentError",
+      );
     if (!Number.isSafeInteger(note.position) || note.position < 0)
-      throw new Error("web.collectionItemMetadata.notePositionError");
+      throw new CollectionRuleError(
+        "invalid",
+        "web.collectionItemMetadata.notePositionError",
+      );
     if (
       typeof note.isPublic !== "boolean" ||
       (note.id !== undefined && typeof note.id !== "string")
     )
-      throw new Error("web.collectionItemMetadata.saveError");
+      throw new CollectionRuleError(
+        "invalid",
+        "web.collectionItemMetadata.saveError",
+      );
     const id = note.id === undefined ? crypto.randomUUID() : note.id.trim();
     if (!id || id.length > 100 || ids.has(id))
-      throw new Error("web.collectionItemMetadata.saveError");
+      throw new CollectionRuleError(
+        "invalid",
+        "web.collectionItemMetadata.saveError",
+      );
     ids.add(id);
     const normalizedName = normalizeCollectionName(name);
     if (names.has(normalizedName))
-      throw new Error("web.collectionItemMetadata.duplicateNoteNameError");
+      throw new CollectionRuleError(
+        "conflict",
+        "web.collectionItemMetadata.duplicateNoteNameError",
+      );
     names.add(normalizedName);
     return {
       id,
@@ -10307,7 +10716,10 @@ async function applyCollectionItemNotes(
     }
   } catch {
     // Query errors may contain Markdown parameters; keep private bodies out of operation logs.
-    throw new Error("web.collectionItemMetadata.saveError");
+    throw new CollectionRuleError(
+      "invalid",
+      "web.collectionItemMetadata.saveError",
+    );
   }
 }
 
@@ -10337,7 +10749,10 @@ async function resolveCollectionForWrite(
   },
 ) {
   if (input.collectionId !== null && input.newCollection !== null) {
-    throw new Error("Choose an existing or new collection, not both.");
+    throw new CollectionRuleError(
+      "invalid",
+      "Choose an existing or new collection, not both.",
+    );
   }
   if (input.newCollection !== null) {
     return {
@@ -10356,7 +10771,8 @@ async function resolveCollectionForWrite(
         ),
       )
       .limit(1);
-    if (!collection) throw new Error("Collection does not exist.");
+    if (!collection)
+      throw new CollectionRuleError("not_found", "Collection does not exist.");
     return { created: null, id: collection.id };
   }
 
@@ -10365,7 +10781,8 @@ async function resolveCollectionForWrite(
     .from(schema.userCollection)
     .where(eq(schema.userCollection.ownerId, input.ownerId))
     .limit(2);
-  if (collections.length > 1) throw new Error("Choose a collection.");
+  if (collections.length > 1)
+    throw new CollectionRuleError("invalid", "Choose a collection.");
   const existingCollection = collections[0];
   if (existingCollection) return { created: null, id: existingCollection.id };
 
@@ -10865,7 +11282,8 @@ async function assertVisibleProducts(
     .select({ id: schema.product.id })
     .from(schema.product)
     .where(and(inArray(schema.product.id, ids), productVisibleTo(actor)));
-  if (visible.length !== ids.length) throw new Error("Product does not exist.");
+  if (visible.length !== ids.length)
+    throw new CollectionRuleError("not_found", "Product does not exist.");
 }
 
 /**
@@ -12527,7 +12945,13 @@ async function queryOwnedItems(
             : ("user" as const),
         }
       : undefined;
-    const products = await queryProducts(db, undefined, undefined, viewer);
+    const productIds = new Set(items.map((item) => item.productId));
+    for (const row of visibleRows)
+      if (row.installedInsertProductId)
+        productIds.add(row.installedInsertProductId);
+    const products = await queryProducts(db, undefined, undefined, viewer, [
+      ...productIds,
+    ]);
     const productsById = new Map(
       products.map((product) => [product.id, product]),
     );
@@ -13831,12 +14255,16 @@ async function replaceInstalledPenParts(
 ): Promise<void> {
   const partIds = [...new Set(input.partCollectionItemIds)];
   if (partIds.length !== input.partCollectionItemIds.length)
-    throw new Error("An installed Pen part may be selected only once.");
+    throw new CollectionRuleError(
+      "invalid",
+      "An installed Pen part may be selected only once.",
+    );
   const confirmed = new Set(
     input.customizationConfirmedPartCollectionItemIds ?? [],
   );
   if ([...confirmed].some((id) => !partIds.includes(id)))
-    throw new Error(
+    throw new CollectionRuleError(
+      "invalid",
       "Customization confirmation must name a selected owned part.",
     );
   const [pen] = await tx
@@ -13844,7 +14272,10 @@ async function replaceInstalledPenParts(
     .from(schema.productDetailPen)
     .where(eq(schema.productDetailPen.id, input.productId));
   if (partIds.length && !pen)
-    throw new Error("Only Pens may have installed Pen parts.");
+    throw new CollectionRuleError(
+      "invalid",
+      "Only Pens may have installed Pen parts.",
+    );
   const compatibleParts = await tx
     .select({ partProductId: schema.penCompatiblePart.partProductId })
     .from(schema.penCompatiblePart)
@@ -13909,7 +14340,10 @@ async function replaceInstalledPenParts(
           part.privatedByClerkId !== part.ownerClerkId),
     )
   )
-    throw new Error("Installed Pen parts must be available and owned by you.");
+    throw new CollectionRuleError(
+      "invalid",
+      "Installed Pen parts must be available and owned by you.",
+    );
   const occupied = partIds.length
     ? await tx
         .select()
@@ -13924,7 +14358,10 @@ async function replaceInstalledPenParts(
   if (
     occupied.some((part) => part.penCollectionItemId !== input.collectionItemId)
   )
-    throw new Error("Installed Pen part is unavailable.");
+    throw new CollectionRuleError(
+      "invalid",
+      "Installed Pen part is unavailable.",
+    );
   const compatibleIds = new Set(
     compatibleParts.map(({ partProductId }) => partProductId),
   );
@@ -13958,7 +14395,10 @@ async function replaceInstalledPenParts(
       ),
     ).size !== actuations.length
   )
-    throw new Error("web.pens.installedActuation.invalid");
+    throw new CollectionRuleError(
+      "invalid",
+      "web.pens.installedActuation.invalid",
+    );
   const catalogActuations = await loadPenActuation(
     tx,
     parts.map(({ productId }) => productId),
@@ -13990,7 +14430,10 @@ async function replaceInstalledPenParts(
         penPartRoles: rolesByProduct.get(actuator.productId),
       }).includes("actuator")
     )
-      throw new Error("web.pens.installedActuation.invalid");
+      throw new CollectionRuleError(
+        "invalid",
+        "web.pens.installedActuation.invalid",
+      );
     const existing = previous.find(
       (part) =>
         part.partCollectionItemId === actuator.id &&
@@ -14001,7 +14444,10 @@ async function replaceInstalledPenParts(
         .get(actuator.productId)
         ?.some(({ id }) => id === mechanism.productId) ?? false;
     if (!known && !existing && !pairing.customizationConfirmed)
-      throw new Error("web.pens.installedActuation.confirmationRequired");
+      throw new CollectionRuleError(
+        "invalid",
+        "web.pens.installedActuation.confirmationRequired",
+      );
     installedActuations.set(actuator.id, {
       mechanismCollectionItemId: mechanism.id,
       requiresCustomization:
@@ -14023,7 +14469,8 @@ async function replaceInstalledPenParts(
       ({ partCollectionItemId }) => partCollectionItemId === part.id,
     );
     if (needsCustomization && !existing && !confirmed.has(part.id))
-      throw new Error(
+      throw new CollectionRuleError(
+        "invalid",
         "Customization confirmation is required for this owned Pen part.",
       );
     return {
@@ -14314,7 +14761,10 @@ async function validateSliderComponentInstallation(
     component.approvalStatus === "rejected" ||
     component.productApprovalStatus !== "approved"
   ) {
-    throw new Error(`Installed slider ${input.componentType} does not exist.`);
+    throw new CollectionRuleError(
+      "not_found",
+      `Installed slider ${input.componentType} does not exist.`,
+    );
   }
   if (input.parentIsPublic) {
     await assertAssemblyComponentsMayBePublic(tx, {
@@ -15449,7 +15899,10 @@ async function resolveIndependentProductMaterials(
     !assignmentIds.length ||
     new Set(assignmentIds).size !== assignmentIds.length
   )
-    throw new Error("web.catalog.error.productMaterialRequired");
+    throw new CollectionRuleError(
+      "invalid",
+      "web.catalog.error.productMaterialRequired",
+    );
   const selections = await Promise.all(
     assignmentIds.map((id) => resolveProductMaterial(tx, productId, id)),
   );
@@ -15500,7 +15953,11 @@ async function resolveProductMaterial(
       ),
     )
     .for("share");
-  if (!rows.length) throw new Error("web.materials.validation.invalidSpecific");
+  if (!rows.length)
+    throw new CollectionRuleError(
+      "invalid",
+      "web.materials.validation.invalidSpecific",
+    );
   return rows;
 }
 
@@ -15639,7 +16096,10 @@ async function createCollectionFinishOption(
   },
 ) {
   if (input.productFinishOptionId !== null && input.customFinish !== null) {
-    throw new Error("Select at most one appearance option.");
+    throw new CollectionRuleError(
+      "invalid",
+      "Select at most one appearance option.",
+    );
   }
   if (input.productFinishOptionId === null && input.customFinish === null)
     return;
