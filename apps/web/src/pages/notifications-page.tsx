@@ -97,7 +97,8 @@ export function NotificationsPageContent({
           <ol className="m-0 grid list-none gap-3 p-0">
             {items.map((item) => (
               <li
-                className="grid gap-2 rounded-xl border border-border bg-card p-4"
+                className="grid scroll-mt-20 gap-2 rounded-xl border border-border bg-card p-4"
+                id={`notification-${item.id}`}
                 key={item.id}
               >
                 <div className="flex flex-wrap items-center gap-2">

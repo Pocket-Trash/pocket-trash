@@ -652,6 +652,7 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   syncFeedbackStatus: { exempt: "admin" },
   toggleFeedbackVote: { planned: "feedback" },
   // lib/notifications.ts
+  claimNotificationToasts: { planned: "notifications" },
   getUnreadNotificationCount: { planned: "notifications" },
   loadNotificationsPage: { planned: "notifications" },
   markNotificationsRead: { planned: "notifications" },

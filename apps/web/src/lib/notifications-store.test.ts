@@ -1,20 +1,32 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  claimNotificationToasts,
   getUnreadNotificationCount,
   markNotificationsRead,
 } from "./notifications";
 import { createNotificationsStore } from "./notifications-store";
 
 vi.mock("./notifications", () => ({
+  claimNotificationToasts: vi.fn(async () => ({ count: 0, latest: null })),
   getUnreadNotificationCount: vi.fn(async () => 5),
   markNotificationsRead: vi.fn(async () => 2),
 }));
 
 /** Minimal document whose visibility the test controls. */
-const page = new EventTarget() as EventTarget & {
+type TestDocument = EventTarget & {
   /** Current tab visibility. */
   visibilityState: DocumentVisibilityState;
 };
+
+/** Fresh document per test, so listeners from earlier stores cannot react. */
+let page: TestDocument;
+
+beforeEach(() => {
+  page = Object.assign(new EventTarget(), {
+    visibilityState: "hidden" as DocumentVisibilityState,
+  });
+  vi.stubGlobal("document", page);
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -103,5 +115,52 @@ describe("notifications store", () => {
     await vi.waitFor(() => expect(store.unreadCount.get()).toBe(7));
     expect(seen).not.toContain(5);
     expect(getUnreadNotificationCount).toHaveBeenCalledTimes(2);
+  });
+
+  it("claims new notifications for one toast once the tab is visible", async () => {
+    const claim = { count: 2, latest: { id: 9, title: "Approved" } };
+    vi.mocked(claimNotificationToasts).mockResolvedValueOnce(claim);
+    const onToast = vi.fn();
+    const store = createNotificationsStore({ onToast });
+    store.connect("user_a");
+    await vi.waitFor(() =>
+      expect(getUnreadNotificationCount).toHaveBeenCalled(),
+    );
+    expect(claimNotificationToasts).not.toHaveBeenCalled();
+
+    page.visibilityState = "visible";
+    page.dispatchEvent(new Event("visibilitychange"));
+    page.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(() => expect(onToast).toHaveBeenCalledWith(claim));
+    expect(claimNotificationToasts).toHaveBeenCalledOnce();
+  });
+
+  it("shows nothing when another tab already claimed the toast", async () => {
+    page.visibilityState = "visible";
+    const onToast = vi.fn();
+    createNotificationsStore({ onToast }).connect("user_a");
+    await vi.waitFor(() =>
+      expect(claimNotificationToasts).toHaveBeenCalledOnce(),
+    );
+    expect(onToast).not.toHaveBeenCalled();
+  });
+
+  it("dismisses the old toast and claims only for the new account", async () => {
+    const onToast = vi.fn();
+    const store = createNotificationsStore({ onToast });
+    store.connect("user_a");
+    store.connect("user_b");
+    expect(onToast).toHaveBeenCalledWith(null);
+
+    page.visibilityState = "visible";
+    page.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(() =>
+      expect(claimNotificationToasts).toHaveBeenCalledOnce(),
+    );
+    store.connect(null);
+    page.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(claimNotificationToasts).toHaveBeenCalledOnce();
+    expect(getUnreadNotificationCount).toHaveBeenCalledOnce();
   });
 });
