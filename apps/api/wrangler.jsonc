@@ -29,8 +29,10 @@
   },
   "vars": {
     "APP_ENV": "production",
-    "BUNNY_IMAGE_FOLDER_PREFIX": "images"
+    "BUNNY_IMAGE_FOLDER_PREFIX": "images",
+    "REALTIME_HUB": "main"
   },
+  "services": [{ "binding": "REALTIME", "service": "pocket-trash-realtime" }],
   "env": {
     "development": {
       "name": "pocket-trash-api-development",
@@ -46,8 +48,15 @@
       },
       "vars": {
         "APP_ENV": "development",
-        "BUNNY_IMAGE_FOLDER_PREFIX": "images/dev"
+        "BUNNY_IMAGE_FOLDER_PREFIX": "images/dev",
+        "REALTIME_HUB": "main"
       },
+      "services": [
+        {
+          "binding": "REALTIME",
+          "service": "pocket-trash-realtime-development"
+        }
+      ],
       "kv_namespaces": [
         {
           "binding": "CLERK_WEBHOOK_TARGETS"
@@ -64,8 +73,13 @@
       "workers_dev": false,
       "vars": {
         "APP_ENV": "preview",
-        "BUNNY_IMAGE_FOLDER_PREFIX": "images/preview"
-      }
+        "BUNNY_IMAGE_FOLDER_PREFIX": "images/preview",
+        // CI overrides this with pr-<number> so each preview uses its own object.
+        "REALTIME_HUB": "preview"
+      },
+      "services": [
+        { "binding": "REALTIME", "service": "pocket-trash-realtime-preview" }
+      ]
     }
   }
 }

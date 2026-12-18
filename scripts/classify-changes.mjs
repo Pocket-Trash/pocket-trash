@@ -198,7 +198,8 @@ const changeClassificationRules = [
   },
   {
     category: "api",
-    prefixes: ["apps/api/"],
+    // The realtime Worker deploys with the API and only the API reaches it.
+    prefixes: ["apps/api/", "apps/realtime/"],
     domains: ["api", "preview", "safe_e2e", "validation"],
     mutationDomains: allMutationDomains,
   },
