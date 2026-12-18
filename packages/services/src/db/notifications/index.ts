@@ -33,6 +33,19 @@ export type NotificationPage = {
   pageCount: number;
 };
 
+/** Notifications claimed for one toast. */
+export type NotificationToastClaim = {
+  /** How many notifications this claim covered. */
+  count: number;
+  /** Newest claimed notification, or `null` when nothing was claimed. */
+  latest: {
+    /** Notification ID. */
+    id: number;
+    /** Plain-text title. */
+    title: string;
+  } | null;
+};
+
 /** Notification sent to several users at once. */
 export type SendNotificationInput = {
   /** Stable ID for this send; repeating it never creates a second copy for a user. */
@@ -116,6 +129,15 @@ export type NotificationsService = {
    * @rejects When the update or operation logging fails.
    */
   markReadForClerkId(clerkId: string, ids: readonly number[]): Promise<number>;
+  /**
+   * Claims the user's unread, untoasted notifications for one toast. Concurrent claims never
+   * share a notification, so two tabs show one toast between them.
+   *
+   * @param clerkId - Recipient's Clerk ID.
+   * @returns What this call claimed; empty when another claim or a read got there first.
+   * @rejects When the update or operation logging fails.
+   */
+  claimToastsForClerkId(clerkId: string): Promise<NotificationToastClaim>;
   /**
    * Sends a staff notification and records it in the audit log, both in one transaction.
    * A retried send ID creates nothing and writes no second audit event.
@@ -317,6 +339,40 @@ export function createNotificationsService(
             idCount: ids.length,
           },
         },
+      );
+    },
+    /** @inheritdoc */
+    async claimToastsForClerkId(clerkId) {
+      return await logger.operation(
+        loggerMessages.database.notifications.claimToastsForClerkId,
+        async () => {
+          const userId = await userIdFor(clerkId);
+          if (userId === undefined) return { count: 0, latest: null };
+          const claimed = await db
+            .update(schema.userNotification)
+            .set({ toastedAt: sql`now()` })
+            .where(
+              and(
+                eq(schema.userNotification.userId, userId),
+                isNull(schema.userNotification.toastedAt),
+                isNull(schema.userNotification.readAt),
+              ),
+            )
+            .returning({
+              createdAt: schema.userNotification.createdAt,
+              id: schema.userNotification.id,
+              title: schema.userNotification.title,
+            });
+          const [latest] = claimed.sort(
+            (a, b) =>
+              b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id,
+          );
+          return {
+            count: claimed.length,
+            latest: latest ? { id: latest.id, title: latest.title } : null,
+          };
+        },
+        { attributes: { clerkIdHash: hashLogIdentifier(clerkId) } },
       );
     },
     /** @inheritdoc */

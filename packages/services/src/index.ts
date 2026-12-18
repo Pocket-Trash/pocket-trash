@@ -101,6 +101,7 @@ export type {
   NotificationItem,
   NotificationPage,
   NotificationsService,
+  NotificationToastClaim,
   OwnershipEntryReason,
   OwnershipExitReason,
   PensAdminWriteInput,

@@ -121,6 +121,53 @@ describe("user notifications", () => {
     );
   });
 
+  it("claims each unread notification for one toast, ever", async () => {
+    for (const sendId of ["one", "two"])
+      await service.send({
+        message: "Body",
+        recipientClerkIds: ["user_a", "user_b"],
+        sendId,
+        title: `Title ${sendId}`,
+      });
+
+    const [first, second] = await Promise.all([
+      service.claimToastsForClerkId("user_a"),
+      service.claimToastsForClerkId("user_a"),
+    ]);
+    const claimed = [first, second].sort((a, b) => b.count - a.count);
+    expect(claimed[0]).toMatchObject({
+      count: 2,
+      latest: { title: "Title two" },
+    });
+    expect(claimed[1]).toEqual({ count: 0, latest: null });
+    expect(await service.claimToastsForClerkId("user_a")).toEqual({
+      count: 0,
+      latest: null,
+    });
+    expect(await service.claimToastsForClerkId("user_b")).toMatchObject({
+      count: 2,
+    });
+  });
+
+  it("never toasts a notification that was read first", async () => {
+    await service.send({
+      message: "Body",
+      recipientClerkIds: ["user_a"],
+      sendId: "read-first",
+      title: "Read first",
+    });
+    const [item] = (await service.listForClerkId("user_a", 1)).items;
+    await service.markReadForClerkId("user_a", [item?.id ?? 0]);
+    expect(await service.claimToastsForClerkId("user_a")).toEqual({
+      count: 0,
+      latest: null,
+    });
+    expect(await service.claimToastsForClerkId("missing")).toEqual({
+      count: 0,
+      latest: null,
+    });
+  });
+
   it("returns empty results for accounts that do not exist yet", async () => {
     expect(await service.countUnreadForClerkId("missing")).toBe(0);
     expect(await service.markReadForClerkId("missing", [1])).toBe(0);

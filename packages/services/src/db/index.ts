@@ -243,6 +243,7 @@ export type {
   NotificationItem,
   NotificationPage,
   NotificationsService,
+  NotificationToastClaim,
   SendNotificationInput,
   StaffNotificationAudience,
   StaffNotificationInput,

@@ -1,4 +1,7 @@
-import type { NotificationPage } from "@package/services";
+import type {
+  NotificationPage,
+  NotificationToastClaim,
+} from "@package/services";
 import { createServerFn } from "@tanstack/react-start";
 import { activeAuth as auth } from "@/lib/auth";
 
@@ -105,3 +108,17 @@ export const markNotificationsRead = createServerFn({ method: "POST" })
     const { s } = await import("@/lib/services");
     return await s.db.notifications.markReadForClerkId(userId, data.ids);
   });
+
+/** Claims the signed-in user's new notifications for one toast.
+ *
+ * @returns What this request claimed, or `null` for an anonymous request.
+ * @rejects When authentication or the update fails.
+ */
+export const claimNotificationToasts = createServerFn({
+  method: "POST",
+}).handler(async (): Promise<NotificationToastClaim | null> => {
+  const { isAuthenticated, userId } = await auth();
+  if (!isAuthenticated || !userId) return null;
+  const { s } = await import("@/lib/services");
+  return await s.db.notifications.claimToastsForClerkId(userId);
+});
