@@ -354,11 +354,13 @@ export class Services {
    * Ends the database pool. Call once per request on runtimes such as
    * Cloudflare Workers, where a pool must close within the request that opened it.
    *
+   * Ignores close errors: the pool is discarded either way, and a failed close
+   * must not turn a finished request into an error.
+   *
    * @returns Completion after the pool's connections close; nothing when no database is configured.
-   * @rejects When the pool fails to end.
    */
   async close(): Promise<void> {
-    await this.#client?.$client.end();
+    await this.#client?.$client.end().catch(() => {});
   }
 
   /**

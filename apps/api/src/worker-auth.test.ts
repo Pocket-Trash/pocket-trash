@@ -32,15 +32,19 @@ const limit: UserLimit = {
   route: "/api/v0/storage/upload-sessions",
 };
 
+/** A token whose header is `{"alg":"RS256"}`; `verifyToken` is mocked. */
+const validToken = "eyJhbGciOiJSUzI1NiJ9.e30.AA";
+
 /**
  * Creates a signed-in request from the production web origin.
  *
+ * @param token - Bearer token.
  * @returns Request with a bearer token.
  */
-function signedIn() {
+function signedIn(token = validToken) {
   return new Request("https://api.pocket-trash.app/api/v0/storage", {
     headers: {
-      authorization: "Bearer token",
+      authorization: `Bearer ${token}`,
       origin: "https://pocket-trash.app",
     },
   });
@@ -78,6 +82,22 @@ describe("authenticateClerkRequest", () => {
   beforeEach(() => {
     verifyToken.mockReset();
     verifyToken.mockResolvedValue({ sub: "user_1" });
+  });
+
+  it("returns null for a token whose header is not an object", async () => {
+    verifyToken.mockRejectedValue(
+      new TypeError("Cannot read properties of null"),
+    );
+    for (const token of ["bnVsbA.e30.AA", "not-a-jwt"])
+      await expect(
+        authenticateClerkRequest(
+          signedIn(token),
+          env,
+          async () => {},
+          createNoopLogger(),
+        ),
+      ).resolves.toBeNull();
+    expect(verifyToken).not.toHaveBeenCalled();
   });
 
   it("returns null for a rejected token and an erasing account", async () => {

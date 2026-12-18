@@ -4,6 +4,7 @@ import {
   TokenVerificationError,
   TokenVerificationErrorReason,
 } from "@clerk/backend/errors";
+import { decodeJwt } from "@clerk/backend/jwt";
 import { isLogLevel, type Logger, loggerMessages } from "@package/logger";
 import { AccountErasureInProgressError } from "@package/services";
 import { type Actor, normalizeActor } from "@package/services/authorization";
@@ -447,6 +448,15 @@ export async function authenticateClerkRequest(
   ) {
     return null;
   }
+
+  // Clerk reads `header.kid` without a guard, so a crafted `null` header would throw a TypeError (500).
+  let header: unknown;
+  try {
+    header = decodeJwt(token).header;
+  } catch {
+    return null;
+  }
+  if (!header || typeof header !== "object") return null;
 
   let payload: Awaited<ReturnType<typeof verifyToken>>;
   try {

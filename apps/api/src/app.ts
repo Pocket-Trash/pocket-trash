@@ -607,6 +607,7 @@ export function createApp(dependencies: AppDependencies = {}) {
     const origin = context.req.header("origin");
     if (origin && runtime?.isAllowedOrigin(origin)) {
       context.header("access-control-allow-origin", origin);
+      context.header("access-control-expose-headers", "retry-after");
       context.header("vary", "Origin");
     }
     if (context.req.method === "OPTIONS") {
@@ -623,8 +624,11 @@ export function createApp(dependencies: AppDependencies = {}) {
     try {
       await next();
     } finally {
-      await runtime?.logger?.flush();
-      await runtime?.close?.();
+      try {
+        await runtime?.logger?.flush();
+      } finally {
+        await runtime?.close?.();
+      }
     }
   };
   api.options("/storage/*", storageMiddleware);

@@ -509,6 +509,17 @@ describe("api", () => {
       "https://pocket-trash.app",
     );
     expect(close).toHaveBeenCalledTimes(3);
+    expect(limited.headers.get("access-control-expose-headers")).toBe(
+      "retry-after",
+    );
+
+    authenticate.mockRejectedValue(new Error("database unavailable"));
+    const outage = await app.request(uploadSessionsPath, {
+      method: "POST",
+      headers: origin,
+    });
+    expect(outage.status).toBe(500);
+    expect(close).toHaveBeenCalledTimes(4);
 
     const document = await (await app.request(openApiJsonPath)).json();
     expect(document).toHaveProperty(
