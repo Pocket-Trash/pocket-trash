@@ -6,6 +6,10 @@ JSDoc, localization, UI design, accessibility, icons, logging, package boundarie
 TypeScript/React, formatting, API contracts, database changes, testing and
 validation, dependencies/secrets, and documentation placement.
 
+A change that adds or changes a user action in the web app includes the API
+change in the same PR, or a `planned` entry in `apps/api/src/web-coverage.ts`.
+See [API contracts](docs/coding-standards-references/api-contracts.md).
+
 Pocket Trash agent skills come from the `pt` plugin (`$pt:<skill>` in Codex,
 `/pt:<skill>` in Claude Code). This repository commits no skill copies; change
 skills in the Pocket Trash skills repository. `pnpm install` also links the

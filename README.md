@@ -143,7 +143,7 @@ No hosted Redis service or Infisical Redis secret is required. See
 | `pnpm icons:check` | Checks web imports and installed Kit exports against the reviewed icon inventory. |
 | `pnpm lint` | Runs repository ESLint and the complete JSDoc check. |
 | `pnpm lint:jsdoc` | Checks JSDoc on eligible tracked JavaScript and TypeScript declarations. |
-| `pnpm lint:openapi` | Checks every API endpoint against the live OpenAPI document. |
+| `pnpm lint:openapi` | Checks every API endpoint against the live OpenAPI document, and every web server function against the API coverage list. |
 | `pnpm typecheck` | Typechecks all apps and packages through Turborepo. |
 
 ## Tests

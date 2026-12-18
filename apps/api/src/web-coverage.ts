@@ -1,0 +1,695 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import ts from "typescript";
+
+/** Repository path of this list, named in every failure message. */
+export const webCoverageListPath = "apps/api/src/web-coverage.ts";
+
+/** Web source files the check parses. */
+const sourceExtensions = /\.(?:[cm]?[jt]sx?)$/u;
+
+/** Test and story files mock web code and never ship. */
+const testFile = /\.(?:test|spec|stories)\.[^.]+$/u;
+
+/** Package that exports `createServerFn`. */
+const startModule = "@tanstack/react-start";
+
+/** One web source file, with a repository-relative path. */
+export type WebSource = {
+  /** Repository-relative path. */
+  path: string;
+  /** File contents. */
+  text: string;
+};
+
+/** A web server function or server route method found in the source. */
+export type WebEndpoint = {
+  /** Function name, or `METHOD /path` for a server route. */
+  name: string;
+  /** Repository-relative file that declares it. */
+  file: string;
+  /** Whether its handler calls `requirePermission` directly or through a `apps/web/src/lib` helper. */
+  guarded: boolean;
+};
+
+/** Endpoints found in the web source, and declarations the check cannot read. */
+export type WebScan = {
+  /** Every server function and server route method. */
+  endpoints: WebEndpoint[];
+  /** Rule 6 failures: server functions or route handlers in a form the check cannot follow. */
+  errors: string[];
+};
+
+/**
+ * How the API covers one web endpoint. Give `api` operation IDs, a `planned`
+ * group, or an exemption; `api` may also carry `planned` while part of the
+ * function is still missing.
+ */
+export type WebCoverageEntry = {
+  /** OpenAPI operation IDs that do the same work. */
+  api?: readonly string[];
+  /** Key of {@link plannedGroups} for work not yet in the API. */
+  planned?: string;
+  /** `admin` needs a permission guard; `web-only` needs `why`. */
+  exempt?: "admin" | "web-only";
+  /** Why a `web-only` function has no API equivalent. */
+  why?: string;
+};
+
+/** Planned API work, keyed by group, with the Linear issue that tracks it. */
+export const plannedGroups = {
+  collections: "ENG-741", // Until ENG-739 to ENG-741 ship.
+  products: "ENG-731",
+  trends: "ENG-732",
+  resources: "ENG-733",
+  feedback: "ENG-734",
+  settings: "ENG-735",
+  publicBrowsing: "ENG-736",
+} as const satisfies Record<string, string>;
+
+/**
+ * Reads every non-test JavaScript and TypeScript file under a directory.
+ *
+ * @param root - Repository root.
+ * @param directory - Repository-relative directory to read.
+ * @returns Sources with repository-relative paths.
+ */
+export function readWebSources(
+  root: string,
+  directory = "apps/web/src",
+): WebSource[] {
+  return readdirSync(join(root, directory), { recursive: true })
+    .map(String)
+    .filter((file) => sourceExtensions.test(file) && !testFile.test(file))
+    .sort()
+    .map((file) => {
+      const path = join(root, directory, file);
+      return { path: relative(root, path), text: readFileSync(path, "utf8") };
+    });
+}
+
+/**
+ * Finds every web server function and server route method.
+ *
+ * @param sources - Web source files; test files are skipped.
+ * @returns Endpoints with their permission guard, and rule 6 failures.
+ */
+export function scanWebSources(sources: readonly WebSource[]): WebScan {
+  const files = sources
+    .filter(({ path }) => !testFile.test(path))
+    .map(({ path, text }) => ({
+      path,
+      file: ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true),
+    }));
+  const guards = new Set(
+    files
+      .filter(({ path }) => path.includes("apps/web/src/lib/"))
+      .flatMap(({ file }) => findGuardHelpers(file)),
+  );
+  const endpoints: WebEndpoint[] = [];
+  const errors: string[] = [];
+  for (const { path, file } of files) {
+    const allowed = new Set<ts.Node>();
+    for (const statement of file.statements) {
+      const found = readServerFunction(statement);
+      if (!found) continue;
+      allowed.add(found.callee);
+      endpoints.push({
+        name: found.name,
+        file: path,
+        guarded: found.handler.some((node) => callsGuard(node, guards)),
+      });
+    }
+    const { routes, read } = readServerRoutes(file, path, errors);
+    for (const route of routes) {
+      endpoints.push({
+        name: route.name,
+        file: path,
+        guarded: callsGuard(route.handler, guards),
+      });
+    }
+    visit(file, (node) => {
+      if (
+        ts.isObjectLiteralElementLike(node) &&
+        ts.isObjectLiteralExpression(node.parent) &&
+        propertyName(node) === "handlers" &&
+        !read.has(node)
+      )
+        errors.push(
+          `${path}: declare server route handlers inline as createFileRoute("/path")({ server: { handlers: { METHOD: ... } } }) so ${webCoverageListPath} can see them.`,
+        );
+      if (isStartNamespaceImport(node))
+        errors.push(
+          `${path}: import ${startModule} by name, not as a namespace or default import.`,
+        );
+      if (
+        ts.isIdentifier(node) &&
+        node.text === "createServerFn" &&
+        !allowed.has(node) &&
+        !isPlainStartImport(node)
+      ) {
+        const { line } = file.getLineAndCharacterOfPosition(node.getStart());
+        errors.push(
+          `${path}:${line + 1}: use createServerFn only as a top-level \`const name = createServerFn(...).handler(...)\` so ${webCoverageListPath} can see it.`,
+        );
+      }
+    });
+  }
+  return { endpoints, errors };
+}
+
+/**
+ * Checks web endpoints against the coverage list and the live OpenAPI operations.
+ *
+ * @param scan - Result of {@link scanWebSources}.
+ * @param coverage - Coverage entry for each endpoint name.
+ * @param operationIds - Operation IDs in the live OpenAPI document.
+ * @param groups - Planned groups that `planned` may name.
+ * @returns Sorted failures; an empty array means every endpoint is covered.
+ */
+export function findWebCoverageErrors(
+  scan: WebScan,
+  coverage: Readonly<Record<string, WebCoverageEntry>>,
+  operationIds: ReadonlySet<string>,
+  groups: Readonly<Record<string, string>> = plannedGroups,
+): string[] {
+  const errors = new Set(scan.errors);
+  const allowedValues = `Use { api: ["<operationId>"] }, { planned: "<group>" }, { exempt: "admin" }, or { exempt: "web-only", why: "<reason>" }. Planned groups: ${Object.keys(groups).join(", ")}.`;
+  const byName = new Map<string, WebEndpoint>();
+  for (const endpoint of scan.endpoints) {
+    const other = byName.get(endpoint.name);
+    if (other)
+      errors.add(
+        `Web server function ${endpoint.name} is declared in both ${other.file} and ${endpoint.file}. Rename one; ${webCoverageListPath} keys entries by name.`,
+      );
+    byName.set(endpoint.name, endpoint);
+  }
+  for (const [name, endpoint] of byName) {
+    const entry = coverage[name];
+    if (!entry) {
+      errors.add(
+        `Web server function ${name} (${endpoint.file}) has no entry in ${webCoverageListPath}. ${allowedValues}`,
+      );
+      continue;
+    }
+    if (!entry.api?.length && !entry.planned && !entry.exempt)
+      errors.add(
+        `${name} in ${webCoverageListPath} is empty. ${allowedValues}`,
+      );
+    for (const operationId of entry.api ?? []) {
+      if (!operationIds.has(operationId))
+        errors.add(
+          `${name} in ${webCoverageListPath} names API operation ${operationId}, which is not in the OpenAPI document.`,
+        );
+    }
+    if (entry.exempt === "admin" && !endpoint.guarded)
+      errors.add(
+        `${name} in ${webCoverageListPath} is exempt as admin, but its handler never calls requirePermission.`,
+      );
+    if (entry.planned !== undefined && !Object.hasOwn(groups, entry.planned))
+      errors.add(
+        `${name} in ${webCoverageListPath} names planned group "${entry.planned}". Planned groups: ${Object.keys(groups).join(", ")}.`,
+      );
+    if (entry.exempt === "web-only" && !entry.why?.trim())
+      errors.add(
+        `${name} in ${webCoverageListPath} is exempt as web-only without a why.`,
+      );
+  }
+  for (const name of Object.keys(coverage)) {
+    if (!byName.has(name))
+      errors.add(
+        `${name} in ${webCoverageListPath} is not a web server function or server route. Remove the entry.`,
+      );
+  }
+  return [...errors].sort();
+}
+
+/**
+ * Reads a top-level `const name = createServerFn(...)....handler(...)`.
+ *
+ * @param statement - Top-level statement.
+ * @returns The name, the `createServerFn` identifier, and the handler arguments, or nothing.
+ */
+function readServerFunction(statement: ts.Statement) {
+  if (!ts.isVariableStatement(statement)) return;
+  if (!(statement.declarationList.flags & ts.NodeFlags.Const)) return;
+  const [declaration, ...rest] = statement.declarationList.declarations;
+  if (
+    !declaration ||
+    rest.length > 0 ||
+    !ts.isIdentifier(declaration.name) ||
+    !declaration.initializer ||
+    !ts.isCallExpression(declaration.initializer)
+  )
+    return;
+  const outer = declaration.initializer;
+  if (
+    !ts.isPropertyAccessExpression(outer.expression) ||
+    outer.expression.name.text !== "handler"
+  )
+    return;
+  let current: ts.Expression = outer.expression.expression;
+  while (
+    ts.isCallExpression(current) &&
+    ts.isPropertyAccessExpression(current.expression)
+  )
+    current = current.expression.expression;
+  if (
+    !ts.isCallExpression(current) ||
+    !ts.isIdentifier(current.expression) ||
+    current.expression.text !== "createServerFn"
+  )
+    return;
+  return {
+    name: declaration.name.text,
+    callee: current.expression,
+    handler: outer.arguments,
+  };
+}
+
+/** One server route method and its handler. */
+type ServerRoute = {
+  /** `METHOD /path`. */
+  name: string;
+  /** Handler property to search for a permission guard. */
+  handler: ts.Node;
+};
+
+/** Server route methods in one file, and the `handlers` properties read. */
+type ServerRouteScan = {
+  /** Every route method found. */
+  routes: ServerRoute[];
+  /** `handlers` properties the reader understood; any other one is an error. */
+  read: Set<ts.Node>;
+};
+
+/**
+ * Reads `createFileRoute("/path")({ server: { handlers: { METHOD: fn } } })`,
+ * including the `handlers: ({ createHandlers }) => createHandlers({ ... })` form.
+ *
+ * @param file - Parsed source file.
+ * @param path - Repository-relative path for failure messages.
+ * @param errors - Receives a failure for each handler the check cannot read.
+ * @returns Route methods, and the `handlers` properties that were read.
+ */
+function readServerRoutes(
+  file: ts.SourceFile,
+  path: string,
+  errors: string[],
+): ServerRouteScan {
+  const routes: ServerRoute[] = [];
+  const read = new Set<ts.Node>();
+  visit(file, (node) => {
+    if (
+      !ts.isCallExpression(node) ||
+      !ts.isCallExpression(node.expression) ||
+      !ts.isIdentifier(node.expression.expression) ||
+      node.expression.expression.text !== "createFileRoute"
+    )
+      return;
+    const [pathArgument] = node.expression.arguments;
+    const property = findProperty(
+      readProperty(node.arguments[0], "server"),
+      "handlers",
+    );
+    if (!property || !pathArgument || !ts.isStringLiteralLike(pathArgument))
+      return;
+    read.add(property);
+    let handlers = property.initializer;
+    if (
+      ts.isArrowFunction(handlers) &&
+      ts.isCallExpression(handlers.body) &&
+      ts.isIdentifier(handlers.body.expression) &&
+      handlers.body.expression.text === "createHandlers"
+    )
+      handlers = handlers.body.arguments[0] ?? handlers;
+    if (!ts.isObjectLiteralExpression(handlers)) {
+      errors.push(
+        `${path}: write server route handlers as an inline object of methods so ${webCoverageListPath} can see them.`,
+      );
+      return;
+    }
+    for (const method of handlers.properties) {
+      if (
+        method.name &&
+        (ts.isIdentifier(method.name) || ts.isStringLiteral(method.name))
+      )
+        routes.push({
+          name: `${method.name.text} ${pathArgument.text}`,
+          handler: method,
+        });
+      else
+        errors.push(
+          `${path}: name each server route method directly in handlers so ${webCoverageListPath} can see it.`,
+        );
+    }
+  });
+  return { routes, read };
+}
+
+/**
+ * Finds one property assignment in an object literal.
+ *
+ * @param node - Candidate object literal.
+ * @param name - Property name.
+ * @returns The property assignment, or nothing.
+ */
+function findProperty(node: ts.Node | undefined, name: string) {
+  if (!node || !ts.isObjectLiteralExpression(node)) return;
+  return node.properties
+    .filter(ts.isPropertyAssignment)
+    .find(
+      (property) =>
+        ts.isIdentifier(property.name) && property.name.text === name,
+    );
+}
+
+/**
+ * Reads an object literal member's key, written plainly, quoted, or as a
+ * computed string.
+ *
+ * @param node - Object literal member.
+ * @returns The key, or nothing for spreads and other computed keys.
+ */
+function propertyName(node: ts.ObjectLiteralElementLike): string | undefined {
+  let name: ts.Node | undefined = node.name;
+  if (name && ts.isComputedPropertyName(name)) name = name.expression;
+  if (name && (ts.isIdentifier(name) || ts.isStringLiteralLike(name)))
+    return name.text;
+}
+
+/**
+ * Reads one property's value from an object literal.
+ *
+ * @param node - Candidate object literal.
+ * @param name - Property name.
+ * @returns The property's value, or nothing.
+ */
+function readProperty(node: ts.Node | undefined, name: string) {
+  return findProperty(node, name)?.initializer;
+}
+
+/**
+ * Names top-level functions in a file whose body calls `requirePermission`.
+ *
+ * @param file - Parsed `apps/web/src/lib` file.
+ * @returns Function names that count as a permission guard.
+ */
+function findGuardHelpers(file: ts.SourceFile): string[] {
+  const names: string[] = [];
+  for (const statement of file.statements) {
+    if (
+      ts.isFunctionDeclaration(statement) &&
+      statement.name &&
+      statement.name.text !== "requirePermission" &&
+      callsGuard(statement, new Set())
+    )
+      names.push(statement.name.text);
+  }
+  return names;
+}
+
+/**
+ * Reports whether a node calls `requirePermission` or a guard helper.
+ *
+ * @param node - Handler or function to search.
+ * @param guards - Names of guard helpers.
+ * @returns Whether a guard call appears anywhere inside it.
+ */
+function callsGuard(node: ts.Node, guards: ReadonlySet<string>): boolean {
+  let found = false;
+  visit(node, (child) => {
+    if (
+      ts.isCallExpression(child) &&
+      ts.isIdentifier(child.expression) &&
+      (child.expression.text === "requirePermission" ||
+        guards.has(child.expression.text))
+    )
+      found = true;
+  });
+  return found;
+}
+
+/**
+ * Reports whether an identifier is the unaliased `createServerFn` import.
+ *
+ * @param node - `createServerFn` identifier.
+ * @returns Whether it is `import { createServerFn } from "@tanstack/react-start"`.
+ */
+function isPlainStartImport(node: ts.Identifier): boolean {
+  const specifier = node.parent;
+  if (!ts.isImportSpecifier(specifier) || specifier.propertyName) return false;
+  const declaration = specifier.parent.parent.parent;
+  return (
+    ts.isImportDeclaration(declaration) &&
+    ts.isStringLiteral(declaration.moduleSpecifier) &&
+    declaration.moduleSpecifier.text === startModule
+  );
+}
+
+/**
+ * Reports a namespace or default import of `@tanstack/react-start`.
+ *
+ * @param node - Any node.
+ * @returns Whether it imports the module in a form that hides `createServerFn`.
+ */
+function isStartNamespaceImport(node: ts.Node): boolean {
+  return (
+    ts.isImportDeclaration(node) &&
+    ts.isStringLiteral(node.moduleSpecifier) &&
+    node.moduleSpecifier.text === startModule &&
+    !!node.importClause &&
+    (!!node.importClause.name ||
+      (!!node.importClause.namedBindings &&
+        ts.isNamespaceImport(node.importClause.namedBindings)))
+  );
+}
+
+/**
+ * Calls a function for a node and every node below it.
+ *
+ * @param node - Root node.
+ * @param callback - Called once per node, parents first.
+ */
+function visit(node: ts.Node, callback: (node: ts.Node) => void): void {
+  callback(node);
+  ts.forEachChild(node, (child) => visit(child, callback));
+}
+
+/**
+ * How the API covers every web server function and server route method.
+ * Add an entry for each new one; `pnpm lint:openapi` fails until you do.
+ */
+export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
+  // lib/account-erasure.ts
+  requestSelfErasure: { planned: "settings" },
+  getSelfErasureStatus: { planned: "settings" },
+  getSelfErasureStatusSnapshot: { planned: "settings" },
+  canEraseAccounts: {
+    exempt: "web-only",
+    why: "Permission check that shows or hides admin links.",
+  },
+  findErasureTarget: { exempt: "admin" },
+  requestAdminErasure: { exempt: "admin" },
+  getAdminErasureStatus: { exempt: "admin" },
+  retryAdminErasure: { exempt: "admin" },
+  // lib/audit.ts
+  canReadAudit: {
+    exempt: "web-only",
+    why: "Permission check that shows or hides admin links.",
+  },
+  listAdminAuditEvents: { exempt: "admin" },
+  getAuditDeliveryFailures: { exempt: "admin" },
+  getAdminAuditExport: { exempt: "admin" },
+  // lib/auth.ts
+  getAuthState: { exempt: "web-only", why: "Reads the browser session." },
+  // lib/authorization.ts
+  hasAdminAccess: {
+    exempt: "web-only",
+    why: "Permission check that shows or hides admin links.",
+  },
+  // lib/catalog-api.ts
+  isCatalogAdmin: {
+    exempt: "web-only",
+    why: "Permission check that shows or hides admin links.",
+  },
+  canManageMaterials: {
+    exempt: "web-only",
+    why: "Permission check that shows or hides admin links.",
+  },
+  canManageProductConfiguration: {
+    exempt: "web-only",
+    why: "Permission check that shows or hides admin links.",
+  },
+  getCatalogOptions: { planned: "collections" },
+  listSliderMagnetPresets: { exempt: "admin" },
+  createSliderMagnetPreset: { exempt: "admin" },
+  updateSliderMagnetPreset: { exempt: "admin" },
+  deleteSliderMagnetPreset: { exempt: "admin" },
+  listCatalogTerminologyAliases: { planned: "collections" },
+  listCatalogProductTypes: { planned: "collections" },
+  listPublicProductTypeTrends: { planned: "trends" },
+  getPublicCollectionItemTrends: { planned: "trends" },
+  getPublicCollectionStatusTrends: { planned: "trends" },
+  getPublicCollectionStatusItems: { planned: "trends" },
+  getPublicSpinnerTrends: { planned: "trends" },
+  getPublicSliderTrends: { planned: "trends" },
+  getPublicPenRefillTrends: { planned: "trends" },
+  getPublicActivityTrends: { planned: "trends" },
+  getPublicCollectionLifecycleTrends: { planned: "trends" },
+  getUserActivityTrends: { planned: "trends" },
+  getUserCollectionHistoryTrends: { planned: "trends" },
+  getPublicCollectionMakerProductTrends: { planned: "trends" },
+  getPublicCatalogMaterialTrends: { planned: "trends" },
+  getPublicCollectionMaterialTrends: { planned: "trends" },
+  getPublicPartAccessoryTrends: { planned: "trends" },
+  listTrendsProductTypeConfigurations: { exempt: "admin" },
+  setProductTypeTrendsInclusion: { exempt: "admin" },
+  setProductTypePartOrAccessory: { exempt: "admin" },
+  listCatalogProducts: { planned: "collections" },
+  getCatalogProduct: { planned: "collections" },
+  getCatalogProductDetail: { planned: "collections" },
+  createCatalogMaker: { exempt: "admin" },
+  canManageMakers: {
+    exempt: "web-only",
+    why: "Permission check that shows or hides admin links.",
+  },
+  listAdminMakers: { exempt: "admin" },
+  listPublicMakers: { planned: "publicBrowsing" },
+  getPublicMakerDetail: { planned: "publicBrowsing" },
+  getAdminMaker: { exempt: "admin" },
+  saveAdminMaker: { exempt: "admin" },
+  createCatalogMaterial: { exempt: "admin" },
+  listAdminMaterials: { exempt: "admin" },
+  listPublicMaterials: { planned: "publicBrowsing" },
+  getPublicMaterial: { planned: "publicBrowsing" },
+  getAdminMaterial: { exempt: "admin" },
+  saveAdminMaterial: { exempt: "admin" },
+  saveAdminMaterialSpecific: { exempt: "admin" },
+  moveAdminMaterialImage: { exempt: "admin" },
+  reorderAdminMaterialImages: { exempt: "admin" },
+  createCatalogTerminologyAlias: { exempt: "admin" },
+  createCatalogFinish: { exempt: "admin" },
+  createCatalogPattern: { exempt: "admin" },
+  createCatalogColor: { exempt: "admin" },
+  saveCatalogProduct: { planned: "products" },
+  authorCatalogPensData: { exempt: "admin" },
+  addCollectionProduct: { planned: "collections" },
+  getPublicCollectionOwners: { planned: "publicBrowsing" },
+  getPublicCollectionOwner: { planned: "publicBrowsing" },
+  getPublishedUserTrends: { planned: "trends" },
+  getPublicCollectionItem: { planned: "publicBrowsing" },
+  getUserCollectionStatusItems: { planned: "collections" },
+  getUserCollection: { planned: "collections" },
+  getUserCollections: { planned: "collections" },
+  getCollectionAddContext: { planned: "collections" },
+  getUserCollectionById: { planned: "collections" },
+  getCollectionDeletionContext: { planned: "collections" },
+  deleteUserCollection: { planned: "collections" },
+  deleteCollectionItem: { planned: "collections" },
+  getPublicCollection: { planned: "publicBrowsing" },
+  selectCollectionCover: { planned: "collections" },
+  saveCollection: { planned: "collections" },
+  getUserCollectionSummary: { planned: "collections" },
+  getCollectionEditData: { planned: "collections" },
+  updateCollectionItem: { planned: "collections" },
+  softDeleteCatalogImage: { api: ["deleteStorageFile"], planned: "products" },
+  restoreCatalogImage: { planned: "products" },
+  listCatalogImageTrash: { planned: "products" },
+  setProductVisibility: { planned: "products" },
+  decideCatalogProductApproval: { exempt: "admin" },
+  deleteCatalogProduct: { planned: "products" },
+  decideCollectionItemApproval: { exempt: "admin" },
+  setCollectionVisibility: { planned: "collections" },
+  setCollectionItemVisibility: { planned: "collections" },
+  // lib/feature-flags.ts
+  canManageFeatureFlags: {
+    exempt: "web-only",
+    why: "Permission check that shows or hides admin links.",
+  },
+  listAdminFeatureFlags: { exempt: "admin" },
+  loadAdminFeatureFlagSettings: { exempt: "admin" },
+  loadUserBetaFeatureFlagSettings: { planned: "settings" },
+  createAdminFeatureFlag: { exempt: "admin" },
+  updateAdminFeatureFlag: { exempt: "admin" },
+  archiveAdminFeatureFlag: { exempt: "admin" },
+  searchFeatureFlagUsers: { exempt: "admin" },
+  listAdminTargetingForUser: { exempt: "admin" },
+  setAdminFeatureFlagForUser: { exempt: "admin" },
+  listUserBetaFeatureFlags: { planned: "settings" },
+  setUserBetaFeatureFlag: { planned: "settings" },
+  // lib/feedback.ts
+  canManageFeedback: {
+    exempt: "web-only",
+    why: "Permission check that shows or hides admin links.",
+  },
+  submitFeedback: { planned: "feedback" },
+  findDuplicateFeedback: { planned: "feedback" },
+  hasMyFeedback: { planned: "feedback" },
+  listActiveFeedback: { planned: "feedback" },
+  listCompletedFeedback: { planned: "feedback" },
+  listMyFeedback: { planned: "feedback" },
+  listPendingFeedback: { exempt: "admin" },
+  listAdminActiveFeedback: { exempt: "admin" },
+  listAdminAllActiveFeedback: { exempt: "admin" },
+  listArchivedFeedback: { exempt: "admin" },
+  listFeedbackArchiveStatuses: { exempt: "admin" },
+  listFeedbackMergeTargets: { exempt: "admin" },
+  listFeedbackNotifications: { exempt: "admin" },
+  loadActiveFeedbackSnapshot: { planned: "feedback" },
+  loadCompletedFeedbackSnapshot: { planned: "feedback" },
+  loadMyFeedbackSnapshot: { planned: "feedback" },
+  loadFeedbackNotificationsSnapshot: { exempt: "admin" },
+  loadAdminFeedbackSnapshot: { exempt: "admin" },
+  markFeedbackNotificationRead: { exempt: "admin" },
+  updateAdminFeedback: { exempt: "admin" },
+  mergePendingFeedback: { exempt: "admin" },
+  approveFeedback: { exempt: "admin" },
+  denyFeedback: { exempt: "admin" },
+  getLinearPlanOptions: { exempt: "admin" },
+  planFeedback: { exempt: "admin" },
+  syncFeedbackStatus: { exempt: "admin" },
+  toggleFeedbackVote: { planned: "feedback" },
+  // lib/resources.ts
+  canManageResources: {
+    exempt: "web-only",
+    why: "Permission check that shows or hides admin links.",
+  },
+  createResource: { planned: "resources" },
+  getResourceDetail: { planned: "resources" },
+  getEditableResourceDetail: { planned: "resources" },
+  getOwnedResourceDetail: { planned: "resources" },
+  listResourceCategories: { planned: "resources" },
+  listResourceDirectory: { planned: "resources" },
+  listOwnedResources: { planned: "resources" },
+  listOwnerResourceTrash: { planned: "resources" },
+  listAdminResourceTrash: { exempt: "admin" },
+  listResourceNotifications: { exempt: "admin" },
+  markResourceNotificationRead: { exempt: "admin" },
+  markResourcePrivate: { exempt: "admin" },
+  setResourceVisibility: { planned: "resources" },
+  softDeleteResource: { planned: "resources" },
+  permanentlyDeleteResource: { exempt: "admin" },
+  restoreResource: { planned: "resources" },
+  updateResource: { planned: "resources" },
+  uploadResourceVersion: { planned: "resources" },
+  downloadResourceFile: { planned: "resources" },
+  downloadResourceVersion: { planned: "resources" },
+  // lib/search.ts
+  searchPublic: { planned: "publicBrowsing" },
+  // lib/user-bans.ts
+  canManageUsers: {
+    exempt: "web-only",
+    why: "Permission check that shows or hides admin links.",
+  },
+  searchAdminUsers: { exempt: "admin" },
+  getAdminUserAccess: { exempt: "admin" },
+  setAdminUserBanState: { exempt: "admin" },
+  // lib/user-profiles.ts
+  getPublicUserProfile: { planned: "publicBrowsing" },
+  // lib/user-settings.ts
+  getCurrentUserSettingsState: { planned: "settings" },
+  patchCurrentUserSettings: { planned: "settings" },
+  // routes/admin.audit.export.ts
+  "POST /admin/audit/export": { exempt: "admin" },
+};

@@ -1442,6 +1442,15 @@ test("local scraper tooling gets scraper checks without a mutation preview", () 
   }
 });
 
+test("the web coverage list needs only validation", () => {
+  for (const file of [
+    "apps/api/src/web-coverage.ts",
+    "apps/api/src/web-coverage.test.ts",
+  ]) {
+    assert.deepEqual(classifyChanges([file]), expected(["validation"]), file);
+  }
+});
+
 test("webhook tooling and unreviewed scripts retain mutation coverage", () => {
   assert.equal(
     classifyChanges(["scripts/dev-webhooks.mjs"]).domains.mutation_e2e,
