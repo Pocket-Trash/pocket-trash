@@ -25,6 +25,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { clerkWebhookPath } from "./clerk-webhooks.js";
 import { linearWebhookPath, linearWebhookSchema } from "./linear-webhooks.js";
 import { registerUserRoutes, type UserRuntime } from "./user-routes.js";
+import { registerUserWriteRoutes } from "./user-write-routes.js";
 
 /** OpenAPI schema for storage upload error codes. */
 const uploadErrorSchema = z.object({
@@ -1064,13 +1065,22 @@ export function createApp(dependencies: AppDependencies = {}) {
     },
   });
 
-  registerUserRoutes(api, async (context) => {
+  /**
+   * Resolves the user runtime for a request.
+   *
+   * @param context - Request context.
+   * @returns The configured user runtime.
+   * @rejects When no user runtime is configured.
+   */
+  const resolveUserRuntime = async (context: Context<ApiEnv>) => {
     const runtime =
       (await dependencies.getUserRuntime?.(context.env)) ??
       dependencies.userRuntime;
     if (!runtime) throw new Error("User routes are not configured.");
     return runtime;
-  });
+  };
+  registerUserRoutes(api, resolveUserRuntime);
+  registerUserWriteRoutes(api, resolveUserRuntime);
 
   app.route(apiPrefix, api);
   app.openAPIRegistry.registerPath({
