@@ -107,8 +107,7 @@ export function createNotificationsStore({
   }
 
   /**
-   * Follows the signed-in account. On a change it loads the count and, once the tab is
-   * visible, claims new notifications for one toast.
+   * Follows the signed-in account. On a change it refreshes the count and toast.
    *
    * @param accountId - Signed-in Clerk ID, or `null` when signed out.
    */
@@ -123,7 +122,16 @@ export function createNotificationsStore({
       onToast?.(null);
     }
     account = accountId;
-    if (!accountId) return;
+    refresh();
+  }
+
+  /**
+   * Reloads the unread count now and, once the tab is visible, claims new notifications for
+   * one toast. Does nothing while signed out.
+   */
+  function refresh() {
+    if (!account) return;
+    stopClaim();
     enqueue({
       apply: setCount,
       failure: loggerMessages.web.notificationsCountFailed,
@@ -176,7 +184,7 @@ export function createNotificationsStore({
     );
   }
 
-  return { connect, unreadCount, watchViewed };
+  return { connect, refresh, unreadCount, watchViewed };
 }
 
 /** App-root unread-count owner. */
