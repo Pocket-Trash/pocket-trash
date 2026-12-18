@@ -378,7 +378,7 @@ const RealtimeHealthRoute = createRoute({
   operationId: "getRealtimeHealth",
   summary: "Check the realtime Worker",
   description:
-    "Reaches this deployment's hub object through the API's service binding. The realtime Worker has no public URL.",
+    "Reaches this deployment's hub object through the API's service binding. The realtime Worker has no public URL. Each API isolate reuses a result for up to one minute.",
   tags: ["Health"],
   responses: {
     200: {
@@ -401,6 +401,16 @@ const RealtimeHealthRoute = createRoute({
  * @returns The configured API application.
  */
 export function createApp(dependencies: AppDependencies = {}) {
+  /** Recent realtime health results by hub, kept for this isolate. */
+  const realtimeHealth = new Map<
+    string,
+    {
+      /** Epoch milliseconds after which the result is stale. */
+      expiresAt: number;
+      /** Hub name the hub object saved. */
+      hub: string;
+    }
+  >();
   const app = new OpenAPIHono<ApiEnv>();
   const api = new OpenAPIHono<ApiEnv>();
 
@@ -413,7 +423,16 @@ export function createApp(dependencies: AppDependencies = {}) {
     if (!realtime) {
       return context.json({ error: "Realtime is not configured." }, 503);
     }
-    const { hub } = await realtime.health(context.env.REALTIME_HUB ?? "main");
+    const requestedHub = context.env.REALTIME_HUB ?? "main";
+    const cached = realtimeHealth.get(requestedHub);
+    if (cached && cached.expiresAt > Date.now())
+      return context.json(
+        { hub: cached.hub, ok: true, service: "realtime" },
+        200,
+      );
+    const { hub } = await realtime.health(requestedHub);
+    // Anonymous callers reach this route, so each isolate spends at most one Durable Object request a minute.
+    realtimeHealth.set(requestedHub, { expiresAt: Date.now() + 60_000, hub });
     return context.json({ hub, ok: true, service: "realtime" }, 200);
   });
 

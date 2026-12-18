@@ -108,6 +108,22 @@ describe("api", () => {
     });
   });
 
+  it("reuses a realtime health result for a minute", async () => {
+    vi.useFakeTimers();
+    const app = createApp();
+    const health = vi.fn(async (hub: string) => ({ hub }));
+    const env = { REALTIME: { health }, REALTIME_HUB: "pr-42" };
+
+    await app.request(realtimeHealthPath, {}, env);
+    await app.request(realtimeHealthPath, {}, env);
+    expect(health).toHaveBeenCalledOnce();
+
+    vi.advanceTimersByTime(60_001);
+    await app.request(realtimeHealthPath, {}, env);
+    expect(health).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
   it("validates, authenticates, and forwards client logs", async () => {
     const events: LogEvent[] = [];
     const app = createApp({
