@@ -52,6 +52,7 @@ import { Route as SignUpSplatRouteImport } from './routes/sign-up.$'
 import { Route as UserIndexRouteImport } from './routes/user.index'
 import { Route as UserAccountRouteImport } from './routes/user.account'
 import { Route as UserCollectionsRouteImport } from './routes/user.collections'
+import { Route as UserNotificationsRouteImport } from './routes/user.notifications'
 import { Route as UserResourcesRouteImport } from './routes/user.resources'
 import { Route as UserSettingsRouteImport } from './routes/user.settings_'
 import { Route as UserTrendsRouteImport } from './routes/user.trends'
@@ -308,6 +309,11 @@ const UserCollectionsRoute = UserCollectionsRouteImport.update({
   path: '/collections',
   getParentRoute: () => UserRoute,
 } as any)
+const UserNotificationsRoute = UserNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => UserRoute,
+} as any)
 const UserResourcesRoute = UserResourcesRouteImport.update({
   id: '/resources',
   path: '/resources',
@@ -552,6 +558,7 @@ export interface FileRoutesByFullPath {
   '/sign-up/$': typeof SignUpSplatRoute
   '/user/account': typeof UserAccountRoute
   '/user/collections': typeof UserCollectionsRoute
+  '/user/notifications': typeof UserNotificationsRoute
   '/user/resources': typeof UserResourcesRoute
   '/user/settings': typeof UserSettingsRoute
   '/user/trends': typeof UserTrendsRoute
@@ -632,6 +639,7 @@ export interface FileRoutesByTo {
   '/sign-up/$': typeof SignUpSplatRoute
   '/user/account': typeof UserAccountRoute
   '/user/collections': typeof UserCollectionsRoute
+  '/user/notifications': typeof UserNotificationsRoute
   '/user/resources': typeof UserResourcesRoute
   '/user/settings': typeof UserSettingsRoute
   '/user/trends': typeof UserTrendsRoute
@@ -717,6 +725,7 @@ export interface FileRoutesById {
   '/sign-up/$': typeof SignUpSplatRoute
   '/user/account': typeof UserAccountRoute
   '/user/collections': typeof UserCollectionsRoute
+  '/user/notifications': typeof UserNotificationsRoute
   '/user/resources': typeof UserResourcesRoute
   '/user/settings_': typeof UserSettingsRoute
   '/user/trends': typeof UserTrendsRoute
@@ -803,6 +812,7 @@ export interface FileRouteTypes {
     | '/sign-up/$'
     | '/user/account'
     | '/user/collections'
+    | '/user/notifications'
     | '/user/resources'
     | '/user/settings'
     | '/user/trends'
@@ -883,6 +893,7 @@ export interface FileRouteTypes {
     | '/sign-up/$'
     | '/user/account'
     | '/user/collections'
+    | '/user/notifications'
     | '/user/resources'
     | '/user/settings'
     | '/user/trends'
@@ -967,6 +978,7 @@ export interface FileRouteTypes {
     | '/sign-up/$'
     | '/user/account'
     | '/user/collections'
+    | '/user/notifications'
     | '/user/resources'
     | '/user/settings_'
     | '/user/trends'
@@ -1360,6 +1372,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UserCollectionsRouteImport
       parentRoute: typeof UserRoute
     }
+    '/user/notifications': {
+      id: '/user/notifications'
+      path: '/notifications'
+      fullPath: '/user/notifications'
+      preLoaderRoute: typeof UserNotificationsRouteImport
+      parentRoute: typeof UserRoute
+    }
     '/user/resources': {
       id: '/user/resources'
       path: '/resources'
@@ -1747,6 +1766,7 @@ const ResourcesRouteWithChildren = ResourcesRoute._addFileChildren(
 interface UserRouteChildren {
   UserAccountRoute: typeof UserAccountRoute
   UserCollectionsRoute: typeof UserCollectionsRoute
+  UserNotificationsRoute: typeof UserNotificationsRoute
   UserResourcesRoute: typeof UserResourcesRoute
   UserSettingsRoute: typeof UserSettingsRoute
   UserTrendsRoute: typeof UserTrendsRoute
@@ -1761,6 +1781,7 @@ interface UserRouteChildren {
 const UserRouteChildren: UserRouteChildren = {
   UserAccountRoute: UserAccountRoute,
   UserCollectionsRoute: UserCollectionsRoute,
+  UserNotificationsRoute: UserNotificationsRoute,
   UserResourcesRoute: UserResourcesRoute,
   UserSettingsRoute: UserSettingsRoute,
   UserTrendsRoute: UserTrendsRoute,
