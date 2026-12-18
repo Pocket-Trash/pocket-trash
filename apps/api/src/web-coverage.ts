@@ -586,8 +586,8 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   setProductTypeTrendsInclusion: { exempt: "admin" },
   setProductTypePartOrAccessory: { exempt: "admin" },
   listCatalogProducts: { planned: "collections" },
-  getCatalogProduct: { api: ["getProduct"] },
-  getCatalogProductDetail: { api: ["getProduct"] },
+  getCatalogProduct: { api: ["getProduct"], planned: "publicBrowsing" },
+  getCatalogProductDetail: { api: ["getProduct"], planned: "publicBrowsing" },
   createCatalogMaker: { exempt: "admin" },
   canManageMakers: {
     exempt: "web-only",

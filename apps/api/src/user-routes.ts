@@ -664,7 +664,7 @@ export function registerUserRoutes(
       operationId: "getCollectionDeletionContext",
       summary: "Read what deleting a collection affects",
       description:
-        "`itemCount` includes sold and gifted items, which deleting with `destinationCollectionId: null` also deletes.",
+        "`itemCount` includes sold and gifted items. Deleting the collection without moving its items deletes them too.",
       tags: ["Collections"],
       security,
       middleware: [read],
@@ -708,7 +708,7 @@ export function registerUserRoutes(
       operationId: "listCollectionItems",
       summary: "List the user's current items",
       description:
-        "Leaves out sold, gifted, and lost items. Use `/collection-items/statuses` to include them.",
+        "Leaves out sold, gifted, lost, and other departed items unless `includeDeparted=true`.",
       tags: ["Collection items"],
       security,
       middleware: [read],
@@ -720,6 +720,14 @@ export function registerUserRoutes(
             .positive()
             .optional()
             .openapi({ param: { in: "query", name: "collectionId" } }),
+          includeDeparted: z
+            .enum(["true", "false"])
+            .optional()
+            .openapi({
+              description:
+                "Also list sold, gifted, lost, and other departed items.",
+              param: { in: "query", name: "includeDeparted" },
+            }),
         }),
       },
       responses: {
@@ -731,13 +739,15 @@ export function registerUserRoutes(
     async (context) => {
       const { services } = context.get("userRuntime");
       const actor = context.get("userActor");
-      const { collectionId } = context.req.valid("query");
+      const { collectionId, includeDeparted } = context.req.valid("query");
       if (
         collectionId !== undefined &&
         !(await services.collections.getOwnedCollection(actor, collectionId))
       )
         return context.json({ error: "not_found" }, 404);
-      const items = await services.collections.listOwned(actor, collectionId);
+      const items = await services.collections.listOwned(actor, collectionId, {
+        includeDeparted: includeDeparted === "true",
+      });
       return context.json(
         await Promise.all(
           items.map((item) => toCollectionItem(item, services)),
@@ -753,13 +763,14 @@ export function registerUserRoutes(
       method: "get",
       path: "/collection-items/statuses",
       operationId: "listCollectionItemStatuses",
-      summary:
-        "List every item's statuses, including sold, gifted, and lost items",
+      summary: "List item statuses for trends",
+      description:
+        "Current items plus departed items marked sold whose last exit was a sale, as the trends charts count them. Status keys use hyphens (`want-to-sell`), and `unstatused` marks an item with no status. To list every departed item, use `/collection-items?includeDeparted=true`.",
       tags: ["Collection items"],
       security,
       middleware: [read],
       responses: {
-        ...ok(z.array(StatusItemSchema), "Every item the user has owned."),
+        ...ok(z.array(StatusItemSchema), "Items counted by the trends charts."),
         ...commonResponses,
       },
     }),

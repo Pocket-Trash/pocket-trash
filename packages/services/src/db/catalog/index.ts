@@ -2992,10 +2992,19 @@ export type CollectionsService = {
    *
    * @param actor - Authenticated actor.
    * @param collectionId - Collection identifier.
+   * @param options - Listing options.
+   * @param options.includeDeparted - Also list sold, gifted, lost, and other departed items.
    * @returns Owned collection items visible to the actor.
    * @rejects When the required catalog data cannot be queried.
    */
-  listOwned(actor: Actor, collectionId?: number): Promise<UserCollectionItem[]>;
+  listOwned(
+    actor: Actor,
+    collectionId?: number,
+    options?: {
+      /** Also list sold, gifted, lost, and other departed items. */
+      includeDeparted?: boolean;
+    },
+  ): Promise<UserCollectionItem[]>;
   /**
    * Lists exact owner-authorized status assignments, including latest Sold departures.
    * @param actor - Authenticated owner; staff permissions do not widen this scope.
@@ -8193,12 +8202,14 @@ export function createCollectionsService(
      *
      * @param actor - Authenticated actor.
      * @param collectionId - Collection identifier.
+     * @param options - Listing options.
      * @returns Owned collection items visible to the actor.
      * @rejects When the required catalog data cannot be queried.
      */
-    async listOwned(actor, collectionId) {
+    async listOwned(actor, collectionId, options = {}) {
       return await queryOwnedItems(db, actor.clerkId, undefined, {
         collectionId,
+        includeDeparted: options.includeDeparted,
         includePrivate: true,
         viewerClerkId: actor.clerkId,
         viewerCanManage: hasPermission(actor, "collections.manage"),
