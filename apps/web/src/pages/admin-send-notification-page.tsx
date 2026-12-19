@@ -263,8 +263,7 @@ export function AdminSendNotificationContent({
           ...(!value.message.trim()
             ? { message: t("web.admin.notifications.send.messageRequired") }
             : value.message.trim().length > messageMaxLength
-              ? // shortcut: reuses a translated feedback string, until a send-page key ships (ENG-770).
-                { message: t("web.feedback.new.descriptionHelp") }
+              ? { message: t("web.admin.notifications.send.messageTooLong") }
               : {}),
         };
         return Object.keys(fields).length ? { fields } : undefined;

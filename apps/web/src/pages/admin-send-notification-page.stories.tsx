@@ -261,7 +261,11 @@ export const Required: Story = {
     await userEvent.click(canvas.getByRole("button", { name: copy("submit") }));
     await expect(
       await canvas.findByText(
-        formatTranslation("web.feedback.new.descriptionHelp", {}, "en-US"),
+        formatTranslation(
+          "web.admin.notifications.send.messageTooLong",
+          {},
+          "en-US",
+        ),
       ),
     ).toBeVisible();
     await expect(sendStaffNotification).not.toHaveBeenCalled();
