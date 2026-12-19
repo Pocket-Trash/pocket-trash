@@ -1,4 +1,4 @@
-import { ResourceRuleError } from "@package/services";
+import { ResourceRuleError, UploadSessionError } from "@package/services";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.js";
 import { staff } from "./user-routes.fixtures.js";
@@ -208,6 +208,29 @@ describe("resource routes", () => {
     expect(authenticate).toHaveBeenCalledWith(expect.anything(), {
       limiter: "USER_WRITE_LIMITER",
       route: "/api/v0/resources",
+    });
+  });
+
+  it("reports a storage write failure as a retryable 502", async () => {
+    const { app, resources } = setup();
+    resources.create.mockRejectedValueOnce(
+      new UploadSessionError("upload_failed", 502),
+    );
+    const form = new FormData();
+    form.append("name", "Guide");
+    form.append("description", "How to");
+    form.append("categories", "Guides");
+    form.append("files", file("guide.pdf"));
+    form.append("images", file("cover.png"));
+    const response = await app.request("/api/v0/resources", {
+      body: form,
+      headers,
+      method: "POST",
+    });
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      error: "bad_gateway",
+      message: "upload_failed",
     });
   });
 

@@ -190,7 +190,7 @@ function maskUploader<
  *
  * @param context - Request context.
  * @param error - Thrown error.
- * @returns 404, 409, or 422 response.
+ * @returns 404, 409, 422, or 502 response.
  * @throws The error when it is not a resource rule or upload failure.
  */
 function uploadErrorResponse(context: Context<ApiEnv>, error: unknown) {
@@ -200,6 +200,8 @@ function uploadErrorResponse(context: Context<ApiEnv>, error: unknown) {
     if (error.status === 404) return context.json({ error: "not_found" }, 404);
     if (error.status === 409)
       return context.json({ error: "conflict", message: error.code }, 409);
+    if (error.status === 502)
+      return context.json({ error: "bad_gateway", message: error.code }, 502);
   }
   return resourceErrorResponse(context, error);
 }
@@ -267,6 +269,11 @@ const multipartResponses = {
   413: {
     content: { "application/json": { schema: ErrorSchema } },
     description: "The request is over 16 MB.",
+  },
+  502: {
+    content: { "application/json": { schema: ErrorSchema } },
+    description:
+      "File storage failed (`upload_failed`) and nothing was published; retry. For an existing resource, a retry may get `409 upload_in_progress` for up to an hour.",
   },
   422: {
     content: { "application/json": { schema: ErrorSchema } },
