@@ -269,9 +269,10 @@ export function registerPublicRoutes(
     async (context) => {
       const { services } = context.get("userRuntime");
       const { userId } = context.req.valid("param");
-      const owner = (
-        await services.collections.listOwners(context.get("userActor"))
-      ).find((candidate) => candidate.userId === userId);
+      const [owner] = await services.collections.listOwners(
+        context.get("userActor"),
+        userId,
+      );
       if (!owner) return context.json({ error: "not_found" }, 404);
       return context.json(
         {

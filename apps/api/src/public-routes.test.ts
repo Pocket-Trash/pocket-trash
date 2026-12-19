@@ -69,7 +69,9 @@ function setup() {
     listCollectionItems: vi.fn(async () => [
       { ...item, ownerIsProfilePublic: true },
     ]),
-    listOwners: vi.fn(async () => [owner]),
+    listOwners: vi.fn(async (_viewer: unknown, ownerUserId?: number) =>
+      ownerUserId === undefined || ownerUserId === owner.userId ? [owner] : [],
+    ),
   };
   const users = {
     getPublicByUsername: vi.fn(async () => ({
@@ -130,11 +132,16 @@ describe("public browsing routes", () => {
   });
 
   it("returns a collector's items without the owner's Clerk ID", async () => {
-    const { app } = setup();
+    const { app, collections } = setup();
     const response = await app.request("/api/v0/collectors/9", { headers });
     const body = await json(response);
     expect(JSON.stringify(body)).not.toContain("user_owner");
     expect(body.items).toMatchObject([{ collectionItemId: 7 }]);
+    // Loads only this collector, not every public item on the site.
+    expect(collections.listOwners).toHaveBeenCalledWith(
+      expect.objectContaining({ clerkId: "user_staff" }),
+      9,
+    );
     expect(
       (await app.request("/api/v0/collectors/10", { headers })).status,
     ).toBe(404);
