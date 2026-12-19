@@ -2578,14 +2578,14 @@ async function signCollectionOwners(
 async function signCatalogImageUrls<T extends CatalogImage>(
   images: T[],
 ): Promise<T[]> {
-  const [{ signResourceUrl, signImages }, { serverEnv }] = await Promise.all([
+  const [{ signImageUrl, signImages }, { serverEnv }] = await Promise.all([
     import("@package/services"),
     import("@/env/server"),
   ]);
   if (!serverEnv.BUNNY_CDN_BASE_URL || !serverEnv.BUNNY_CDN_TOKEN_KEY)
     return images;
   return signImages(images, (objectPath) =>
-    signResourceUrl({
+    signImageUrl({
       cdnBaseUrl: serverEnv.BUNNY_CDN_BASE_URL,
       tokenKey: serverEnv.BUNNY_CDN_TOKEN_KEY,
       objectPath,
