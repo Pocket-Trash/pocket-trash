@@ -40,9 +40,23 @@ describe("help content", () => {
     expect(documents.map((document) => document.metadata.title)).toEqual([
       "How to Use Markdown",
       "Guía de tamaño y resolución de imágenes",
+      "Uso de la API",
     ]);
     expect(documents[0]?.body).toContain("```markdown");
     expect(documents[0]?.body).not.toContain("datePublished:");
+  });
+
+  it("loads the API guide with a link to the API reference", () => {
+    const guide = getHelpDocument("en-US", "using-the-api");
+
+    expect(guide?.metadata).toMatchObject({
+      category: "API",
+      title: "Using the API",
+    });
+    expect(guide?.body).toContain("https://api.pocket-trash.app/api/v0/docs");
+    expect(getHelpDocument("es-MX", "using-the-api")?.metadata.title).toBe(
+      "Uso de la API",
+    );
   });
 
   it("returns no document for unknown topics", () => {

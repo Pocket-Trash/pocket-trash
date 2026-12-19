@@ -4,7 +4,9 @@ import {
 } from "@pocket-trash/localizations";
 import englishMarkdownGuide from "@pocket-trash/localizations/help/en-US/how-to-use-markdown.mdx?raw";
 import englishGuide from "@pocket-trash/localizations/help/en-US/image-size-and-resolution-guide.mdx?raw";
+import englishApiGuide from "@pocket-trash/localizations/help/en-US/using-the-api.mdx?raw";
 import spanishGuide from "@pocket-trash/localizations/help/es-MX/image-size-and-resolution-guide.mdx?raw";
+import spanishApiGuide from "@pocket-trash/localizations/help/es-MX/using-the-api.mdx?raw";
 
 /** Frontmatter fields attached to a help document. */
 type HelpMetadata = Record<string, string> & {
@@ -27,6 +29,8 @@ const rawDocuments = {
   "/help/en-US/how-to-use-markdown.mdx": englishMarkdownGuide,
   "/help/en-US/image-size-and-resolution-guide.mdx": englishGuide,
   "/help/es-MX/image-size-and-resolution-guide.mdx": spanishGuide,
+  "/help/en-US/using-the-api.mdx": englishApiGuide,
+  "/help/es-MX/using-the-api.mdx": spanishApiGuide,
 };
 
 /** Parsed help documents keyed by locale and slug. */

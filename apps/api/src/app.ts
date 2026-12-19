@@ -75,6 +75,8 @@ export const uploadSessionsPath = `${apiPrefix}/storage/upload-sessions`;
 export const openApiJsonPath = `${apiPrefix}/openapi.json`;
 /** Interactive API reference endpoint. */
 export const apiDocsPath = `${apiPrefix}/docs`;
+/** Unversioned reference path that redirects to the current version. */
+export const apiDocsRedirectPath = "/api/docs";
 export { clerkWebhookPath, linearWebhookPath };
 
 /** Cloudflare bindings used by the API worker. */
@@ -587,6 +589,7 @@ const NotificationPushRoute = createRoute({
   path: "/notifications/push",
   operationId: "pushNotifications",
   summary: "Tell open tabs to refetch notifications",
+  "x-internal": true,
   description:
     "Called by the web server after it stores notifications. Sends a refetch signal to the target accounts' open tabs; the signal carries no notification content.",
   tags: ["Notifications"],
@@ -728,7 +731,7 @@ export function createApp(dependencies: AppDependencies = {}) {
     path: "/notifications/live",
     operationId: "connectNotificationsLive",
     summary: "Open a live notification socket",
-    description: `WebSocket upgrade. Offer the \`${liveProtocol}\` subprotocol and a second \`${liveTokenPrefix}<Clerk session token>\` subprotocol; the token never goes in the URL. The socket only sends \`refetch\` or \`refetch-spread\`, and answers a client \`ping\` with \`pong\`; any other client message closes it with 1008. A rejected token closes the socket with code 4401.`,
+    description: `Session token only. WebSocket upgrade. Offer the \`${liveProtocol}\` subprotocol and a second \`${liveTokenPrefix}<Clerk session token>\` subprotocol; the token never goes in the URL. The socket only sends \`refetch\` or \`refetch-spread\`, and answers a client \`ping\` with \`pong\`; any other client message closes it with 1008. A rejected token closes the socket with code 4401.`,
     tags: ["Notifications"],
     request: {
       headers: z.object({
@@ -814,6 +817,7 @@ export function createApp(dependencies: AppDependencies = {}) {
     path: "/logs",
     operationId: "createClientLogs",
     summary: "Accept client log events",
+    "x-internal": true,
     tags: ["Logs"],
     request: {
       headers: z.object({
@@ -1094,6 +1098,7 @@ export function createApp(dependencies: AppDependencies = {}) {
         method: "post",
         path: `/webhooks/${provider}${local ? "/{initials}" : ""}`,
         operationId: `${provider}${local ? "Local" : "Primary"}Webhook`,
+        "x-internal": true,
         summary: `Receive ${provider === "clerk" ? "Clerk" : "Linear"} ${local ? "local forwarded" : "primary"} webhook deliveries`,
         description:
           provider === "linear"
@@ -1412,6 +1417,18 @@ export function createApp(dependencies: AppDependencies = {}) {
       },
     },
   });
+  app.openAPIRegistry.registerPath({
+    method: "get",
+    path: apiDocsRedirectPath,
+    operationId: "redirectApiReference",
+    summary: "Open the current API reference",
+    tags: ["Documentation"],
+    responses: {
+      302: { description: `Redirects to \`${apiDocsPath}\`.` },
+    },
+  });
+  // 302 so browsers don't cache the target past a version bump.
+  app.get(apiDocsRedirectPath, (context) => context.redirect(apiDocsPath, 302));
   app.get(openApiJsonPath, (context) =>
     context.json(
       app.getOpenAPI31Document(
