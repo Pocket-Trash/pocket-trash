@@ -1,0 +1,31 @@
+name: PR Review
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, ready_for_review]
+  issue_comment:
+    types: [created]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+  id-token: write
+
+jobs:
+  review:
+    # Claude reviews spend the owner's subscription; keep them off until activation is approved.
+    if: vars.PR_REVIEW_ENABLED == 'true' && github.repository == 'Pocket-Trash/pocket-trash'
+    uses: Pocket-Trash/pr-review-tool/.github/workflows/review.yml@current-release
+    with:
+      task: review
+      config-path: .github/pr-review.json
+      app-id: "5371542"
+      app-slug: pocket-trash-pr-review
+      infisical-project-id: b76f9e1a-177b-4503-be08-127c621d392a
+      infisical-environment: prod
+      infisical-path: /
+    secrets:
+      INFISICAL_GITHUB_IDENTITY_ID: ${{ secrets.INFISICAL_REVIEW_IDENTITY_ID }}
+      INFISICAL_DOMAIN: ${{ secrets.INFISICAL_DOMAIN }}
+      INFISICAL_OIDC_AUDIENCE: ${{ secrets.INFISICAL_OIDC_AUDIENCE }}

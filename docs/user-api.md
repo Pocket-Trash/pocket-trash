@@ -1,14 +1,14 @@
 # User API
 
-Signed-in users can read and change their own collections and items, and read and clear their own notifications, through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` list every route, field, and response. This page covers the rules the schemas cannot show.
+Signed-in users can read and change their own collections, items, and settings, read and clear their own notifications, read, submit, and vote on feedback, and browse other users' public collections, makers, and materials, through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` list every route, field, and response. This page covers the rules the schemas cannot show.
 
 ## Sign-in
 
 Send the Clerk session token as `Authorization: Bearer <token>`, with the web app's origin in `Origin`. The token must be issued for that origin. An account being erased gets `401`.
 
-The collection, item, catalog, product, and notification routes send no CORS headers yet, so a browser page on another origin, including the web app, cannot call them across origins.
+The collection, item, catalog, product, notification, settings, feedback, and public browsing routes send no CORS headers yet, so a browser page on another origin, including the web app, cannot call them across origins.
 
-The collection, item, catalog, product, and notification routes act as a regular user, even for staff accounts: another user's collection or item returns `404`. The storage routes keep the account's real role.
+The collection, item, catalog, product, notification, settings, feedback, and public browsing routes act as a regular user, even for staff accounts: another user's private collection or item returns `404`. The storage routes keep the account's real role.
 
 ## Rate limits
 
@@ -31,7 +31,7 @@ Every error body is `{ "error": "<code>" }`. Validation errors add `fieldErrors`
 | 404 | The record in the path is missing or belongs to someone else |
 | 409 | The product is already owned and not confirmed, or a collection name is taken |
 | 413 | The JSON body is over 256 KB |
-| 422 | A collection rule rejects the write, or an ID in the body is not usable; `message` says which |
+| 422 | A collection rule rejects the write, an ID in the body is not usable, or the feedback limit is reached; `message` says which |
 | 429 | The rate limit was reached |
 | 500 | Anything else |
 
@@ -77,3 +77,24 @@ The API returns `400` instead of changing sale data without warning:
 ## Notifications
 
 `GET /notifications/unread-count` returns the badge count as `unreadCount`. `GET /notifications?page=1` lists 20 per page, newest first; reading a page does not mark it read. Send the IDs you showed to `POST /notifications/read`, up to 20 at a time. It ignores IDs that are not yours and returns the unread count that is left. `message` is Markdown: sanitize it before rendering it as HTML.
+
+## Settings
+
+`GET /settings` returns the defaults with `hasSavedSettings: false` until the user saves something. `PATCH /settings` needs at least one field; an empty patch returns `400` with `fieldErrors` under the empty key `""`. `isProfilePublic` makes the profile public, and `publishTrends` makes trends public only while the profile is public, so change them only when the user asks. `locale: null` clears the saved language, but the web app saves the language it is showing again on the next visit. Account deletion and beta features stay in the web app.
+
+## Feedback
+
+Before `POST /feedback`, send the title to `POST /feedback/similar` and vote on a match instead of submitting a duplicate. Staff review new feedback before other users see it. A user with 60 open requests (pending, requested, planned, or in progress) gets `422` with `message: "web.feedback.new.limit"`. `GET /feedback` and `GET /feedback/completed` return at most 40 items; use `search` to narrow them. `POST /feedback/{feedbackId}/vote` toggles your vote, so a retry undoes it: read `hasVoted` in the response. The submitter's own vote stays. Only requested, planned, and in-progress feedback takes votes; others return `404`.
+
+## Trends
+
+`GET /trends/public/{chart}` reads one public chart; its shape depends on `chart`. `GET /trends/public/activity` and `GET /trends/public/lifecycle` need `range`. Catalog charts (`catalog-materials`, `product-types`, `pen-refills`) count products exactly. Collection charts round counts to 5 and leave out small categories, flagged by `hasSuppressedValues`, so a missing category is not zero. `activity`, `lifecycle`, `spinners`, and `sliders` show small collection counts as `null`. Snapshot charts return `null` until the first snapshot. `GET /trends/me/{chart}?range=` reads your own charts. `GET /trends/users/{username}` returns a user's public item statuses (the web page's other charts come with public browsing) only while their profile is public and they publish trends; otherwise `items` is empty.
+
+## Browsing other collectors
+
+These routes show what the web app shows you about other users, under the same privacy rules: private collections, items, notes, and prices stay hidden, and a private profile's `username` is `null`. The collection and item routes under `/collectors/{userId}/collections` also return your own private collections and items; the lists of collectors, makers, materials, and product items show public records only.
+
+`GET /collectors` lists collectors and their collections; `GET /collectors/{userId}` adds their items, and `GET /collectors/{userId}/collections/{collectionId}` and `.../items/{collectionItemId}` read one collection or item. Installed parts appear as item IDs; read each through the item route. `GET /users/{username}` turns a public username into its `userId`.
+
+`GET /makers`, `GET /makers/{makerSlug}`, `GET /materials`, and `GET /materials/{materialSlug}?specific=` read the maker and material pages. `GET /products/{typeSlug}` lists every product of a type, and `GET /products/{typeSlug}/{productSlug}/items` lists that product's items in collections you can see. `GET /search?query=` searches public records as the web search page does; `href` is the web app path of each hit.
+

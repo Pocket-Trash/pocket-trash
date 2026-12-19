@@ -57,6 +57,8 @@ const changeClassificationRules = [
       ".github/pr-visuals.json",
       ".github/workflows/pr-visuals.yml",
       ".github/workflows/pr-visuals-credentials.yml",
+      ".github/pr-review.json",
+      ".github/workflows/pr-review.yml",
     ],
     domains: ["validation"],
   },

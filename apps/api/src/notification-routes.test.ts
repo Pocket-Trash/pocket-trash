@@ -33,7 +33,12 @@ function setup(actor: UploadActor | null = staff) {
     services: {
       catalog: {} as UserServices["catalog"],
       collections: {} as UserServices["collections"],
+      feedback: {} as UserServices["feedback"],
+      search: {} as UserServices["search"],
+      users: {} as UserServices["users"],
       notifications,
+      userSettings: {} as UserServices["userSettings"],
+      trends: {} as UserServices["trends"],
     },
   };
   return { app: createApp({ userRuntime: runtime }), notifications, runtime };

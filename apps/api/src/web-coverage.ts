@@ -8,10 +8,17 @@ import {
   collectionItemDeletionSchema,
   collectionWriteSchema,
 } from "@package/services/collection-input";
+import {
+  feedbackSubmitSchema,
+  feedbackTitleSchema,
+} from "@package/services/feedback-input";
 import { notificationReadSchema } from "@package/services/notification-input";
+import { userSettingsPatchSchema } from "@package/services/user-settings-input";
 import ts from "typescript";
 import { z } from "zod";
+import { FeedbackSubmitBody, FeedbackTitleBody } from "./feedback-routes.js";
 import { NotificationReadBody } from "./notification-routes.js";
+import { SettingsPatchBody } from "./settings-routes.js";
 import {
   CollectionCoverBody,
   CollectionCreateBody,
@@ -81,11 +88,7 @@ export type WebCoverageEntry = {
 /** Planned API work, keyed by group, with the Linear issue that tracks it. */
 export const plannedGroups = {
   products: "ENG-731",
-  trends: "ENG-732",
   resources: "ENG-733",
-  feedback: "ENG-734",
-  settings: "ENG-735",
-  publicBrowsing: "ENG-736",
 } as const satisfies Record<string, string>;
 
 /** An API write body and the shared schema the web app validates the same input with (rule 7). */
@@ -133,6 +136,9 @@ export const bodyContracts: Readonly<Record<string, BodyContract>> = {
     api: NotificationReadBody,
     shared: notificationReadSchema,
   },
+  updateSettings: { api: SettingsPatchBody, shared: userSettingsPatchSchema },
+  findSimilarFeedback: { api: FeedbackTitleBody, shared: feedbackTitleSchema },
+  submitFeedback: { api: FeedbackSubmitBody, shared: feedbackSubmitSchema },
 };
 
 /**
@@ -679,9 +685,18 @@ function visit(node: ts.Node, callback: (node: ts.Node) => void): void {
  */
 export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   // lib/account-erasure.ts
-  requestSelfErasure: { planned: "settings" },
-  getSelfErasureStatus: { planned: "settings" },
-  getSelfErasureStatusSnapshot: { planned: "settings" },
+  requestSelfErasure: {
+    exempt: "web-only",
+    why: "Account deletion needs Clerk strict reverification, which only the web sign-in flow can do.",
+  },
+  getSelfErasureStatus: {
+    exempt: "web-only",
+    why: "Status of a deletion request made through the web app.",
+  },
+  getSelfErasureStatusSnapshot: {
+    exempt: "web-only",
+    why: "Status of a deletion request made through the web app.",
+  },
   canEraseAccounts: {
     exempt: "web-only",
     why: "Permission check that shows or hides admin links.",
@@ -734,41 +749,43 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   deleteSliderMagnetPreset: { exempt: "admin" },
   listCatalogTerminologyAliases: { planned: "products" },
   listCatalogProductTypes: { api: ["getCatalogOptions"] },
-  listPublicProductTypeTrends: { planned: "trends" },
-  getPublicCollectionItemTrends: { planned: "trends" },
-  getPublicCollectionStatusTrends: { planned: "trends" },
-  getPublicCollectionStatusItems: { planned: "trends" },
-  getPublicSpinnerTrends: { planned: "trends" },
-  getPublicSliderTrends: { planned: "trends" },
-  getPublicPenRefillTrends: { planned: "trends" },
-  getPublicActivityTrends: { planned: "trends" },
-  getPublicCollectionLifecycleTrends: { planned: "trends" },
-  getUserActivityTrends: { planned: "trends" },
-  getUserCollectionHistoryTrends: { planned: "trends" },
-  getPublicCollectionMakerProductTrends: { planned: "trends" },
-  getPublicCatalogMaterialTrends: { planned: "trends" },
-  getPublicCollectionMaterialTrends: { planned: "trends" },
-  getPublicPartAccessoryTrends: { planned: "trends" },
+  listPublicProductTypeTrends: { api: ["getPublicTrends"] },
+  getPublicCollectionItemTrends: { api: ["getPublicTrends"] },
+  getPublicCollectionStatusTrends: { api: ["getPublicTrends"] },
+  getPublicCollectionStatusItems: { api: ["getPublicTrends"] },
+  getPublicSpinnerTrends: { api: ["getPublicTrends"] },
+  getPublicSliderTrends: { api: ["getPublicTrends"] },
+  getPublicPenRefillTrends: { api: ["getPublicTrends"] },
+  getPublicActivityTrends: { api: ["getPublicActivityTrends"] },
+  getPublicCollectionLifecycleTrends: { api: ["getPublicLifecycleTrends"] },
+  getUserActivityTrends: { api: ["getMyTrends"] },
+  getUserCollectionHistoryTrends: { api: ["getMyTrends"] },
+  getPublicCollectionMakerProductTrends: { api: ["getPublicTrends"] },
+  getPublicCatalogMaterialTrends: { api: ["getPublicTrends"] },
+  getPublicCollectionMaterialTrends: { api: ["getPublicTrends"] },
+  getPublicPartAccessoryTrends: { api: ["getPublicTrends"] },
   listTrendsProductTypeConfigurations: { exempt: "admin" },
   setProductTypeTrendsInclusion: { exempt: "admin" },
   setProductTypePartOrAccessory: { exempt: "admin" },
-  listCatalogProducts: { api: ["searchProducts"], planned: "publicBrowsing" },
-  getCatalogProduct: { api: ["getProduct"], planned: "publicBrowsing" },
-  getCatalogProductDetail: { api: ["getProduct"], planned: "publicBrowsing" },
+  listCatalogProducts: { api: ["listProductsOfType", "searchProducts"] },
+  getCatalogProduct: { api: ["getProduct"] },
+  getCatalogProductDetail: {
+    api: ["getProduct", "listProductCollectionItems"],
+  },
   createCatalogMaker: { exempt: "admin" },
   canManageMakers: {
     exempt: "web-only",
     why: "Permission check that shows or hides admin links.",
   },
   listAdminMakers: { exempt: "admin" },
-  listPublicMakers: { planned: "publicBrowsing" },
-  getPublicMakerDetail: { planned: "publicBrowsing" },
+  listPublicMakers: { api: ["listPublicMakers"] },
+  getPublicMakerDetail: { api: ["getPublicMaker"] },
   getAdminMaker: { exempt: "admin" },
   saveAdminMaker: { exempt: "admin" },
   createCatalogMaterial: { exempt: "admin" },
   listAdminMaterials: { exempt: "admin" },
-  listPublicMaterials: { planned: "publicBrowsing" },
-  getPublicMaterial: { planned: "publicBrowsing" },
+  listPublicMaterials: { api: ["listPublicMaterials"] },
+  getPublicMaterial: { api: ["getPublicMaterial"] },
   getAdminMaterial: { exempt: "admin" },
   saveAdminMaterial: { exempt: "admin" },
   saveAdminMaterialSpecific: { exempt: "admin" },
@@ -781,10 +798,10 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   saveCatalogProduct: { planned: "products" },
   authorCatalogPensData: { exempt: "admin" },
   addCollectionProduct: { api: ["createCollectionItem"] },
-  getPublicCollectionOwners: { planned: "publicBrowsing" },
-  getPublicCollectionOwner: { planned: "publicBrowsing" },
-  getPublishedUserTrends: { planned: "trends" },
-  getPublicCollectionItem: { planned: "publicBrowsing" },
+  getPublicCollectionOwners: { api: ["listCollectors"] },
+  getPublicCollectionOwner: { api: ["getCollector"] },
+  getPublishedUserTrends: { api: ["getPublishedUserTrends"] },
+  getPublicCollectionItem: { api: ["getPublicCollectionItem"] },
   getUserCollectionStatusItems: { api: ["listCollectionItemStatuses"] },
   getUserCollection: { api: ["listCollectionItems"] },
   getUserCollections: { api: ["listCollections"] },
@@ -795,7 +812,7 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   getCollectionDeletionContext: { api: ["getCollectionDeletionContext"] },
   deleteUserCollection: { api: ["deleteCollection"] },
   deleteCollectionItem: { api: ["deleteCollectionItem"] },
-  getPublicCollection: { planned: "publicBrowsing" },
+  getPublicCollection: { api: ["getPublicCollection"] },
   selectCollectionCover: { api: ["setCollectionCover"] },
   saveCollection: { api: ["createCollection", "updateCollection"] },
   getUserCollectionSummary: { api: ["getCollection"] },
@@ -825,26 +842,38 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   },
   listAdminFeatureFlags: { exempt: "admin" },
   loadAdminFeatureFlagSettings: { exempt: "admin" },
-  loadUserBetaFeatureFlagSettings: { planned: "settings" },
+  loadUserBetaFeatureFlagSettings: {
+    exempt: "web-only",
+    why: "Beta flags turn web app features on or off; the API reads no flags.",
+  },
   createAdminFeatureFlag: { exempt: "admin" },
   updateAdminFeatureFlag: { exempt: "admin" },
   archiveAdminFeatureFlag: { exempt: "admin" },
   searchFeatureFlagUsers: { exempt: "admin" },
   listAdminTargetingForUser: { exempt: "admin" },
   setAdminFeatureFlagForUser: { exempt: "admin" },
-  listUserBetaFeatureFlags: { planned: "settings" },
-  setUserBetaFeatureFlag: { planned: "settings" },
+  listUserBetaFeatureFlags: {
+    exempt: "web-only",
+    why: "Beta flags turn web app features on or off; the API reads no flags.",
+  },
+  setUserBetaFeatureFlag: {
+    exempt: "web-only",
+    why: "Beta flags turn web app features on or off; the API reads no flags.",
+  },
   // lib/feedback.ts
   canManageFeedback: {
     exempt: "web-only",
     why: "Permission check that shows or hides admin links.",
   },
-  submitFeedback: { planned: "feedback" },
-  findDuplicateFeedback: { planned: "feedback" },
-  hasMyFeedback: { planned: "feedback" },
-  listActiveFeedback: { planned: "feedback" },
-  listCompletedFeedback: { planned: "feedback" },
-  listMyFeedback: { planned: "feedback" },
+  submitFeedback: { api: ["submitFeedback"] },
+  findDuplicateFeedback: { api: ["findSimilarFeedback"] },
+  hasMyFeedback: {
+    exempt: "web-only",
+    why: "Shows or hides the web app's My feedback tab; GET /feedback/mine lists the same feedback.",
+  },
+  listActiveFeedback: { api: ["listActiveFeedback"] },
+  listCompletedFeedback: { api: ["listCompletedFeedback"] },
+  listMyFeedback: { api: ["listMyFeedback"] },
   listPendingFeedback: { exempt: "admin" },
   listAdminActiveFeedback: { exempt: "admin" },
   listAdminAllActiveFeedback: { exempt: "admin" },
@@ -852,9 +881,9 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   listFeedbackArchiveStatuses: { exempt: "admin" },
   listFeedbackMergeTargets: { exempt: "admin" },
   listFeedbackNotifications: { exempt: "admin" },
-  loadActiveFeedbackSnapshot: { planned: "feedback" },
-  loadCompletedFeedbackSnapshot: { planned: "feedback" },
-  loadMyFeedbackSnapshot: { planned: "feedback" },
+  loadActiveFeedbackSnapshot: { api: ["listActiveFeedback"] },
+  loadCompletedFeedbackSnapshot: { api: ["listCompletedFeedback"] },
+  loadMyFeedbackSnapshot: { api: ["listMyFeedback"] },
   loadFeedbackNotificationsSnapshot: { exempt: "admin" },
   loadAdminFeedbackSnapshot: { exempt: "admin" },
   markFeedbackNotificationRead: { exempt: "admin" },
@@ -865,7 +894,7 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   getLinearPlanOptions: { exempt: "admin" },
   planFeedback: { exempt: "admin" },
   syncFeedbackStatus: { exempt: "admin" },
-  toggleFeedbackVote: { planned: "feedback" },
+  toggleFeedbackVote: { api: ["toggleFeedbackVote"] },
   // lib/notifications.ts
   claimNotificationToasts: {
     exempt: "web-only",
@@ -900,7 +929,7 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   downloadResourceFile: { planned: "resources" },
   downloadResourceVersion: { planned: "resources" },
   // lib/search.ts
-  searchPublic: { planned: "publicBrowsing" },
+  searchPublic: { api: ["searchPublic"] },
   // lib/user-bans.ts
   canManageUsers: {
     exempt: "web-only",
@@ -910,10 +939,10 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   getAdminUserAccess: { exempt: "admin" },
   setAdminUserBanState: { exempt: "admin" },
   // lib/user-profiles.ts
-  getPublicUserProfile: { planned: "publicBrowsing" },
+  getPublicUserProfile: { api: ["getPublicUserProfile"] },
   // lib/user-settings.ts
-  getCurrentUserSettingsState: { planned: "settings" },
-  patchCurrentUserSettings: { planned: "settings" },
+  getCurrentUserSettingsState: { api: ["getSettings"] },
+  patchCurrentUserSettings: { api: ["updateSettings"] },
   // routes/admin.audit.export.ts
   "POST /admin/audit/export": { exempt: "admin" },
 };

@@ -3094,10 +3094,14 @@ export type CollectionsService = {
    * Lists owners with public collections or items.
    *
    * @param viewer - Optional catalog viewer.
+   * @param ownerUserId - Only this owner, when given.
    * @returns Matching owners.
    * @rejects When the required catalog data cannot be queried.
    */
-  listOwners(viewer?: CatalogViewer): Promise<PublicCollectionOwner[]>;
+  listOwners(
+    viewer?: CatalogViewer,
+    ownerUserId?: number,
+  ): Promise<PublicCollectionOwner[]>;
   /**
    * Sets collection visibility.
    *
@@ -8441,17 +8445,20 @@ export function createCollectionsService(
      * Lists owners with public collections or items.
      *
      * @param viewer - Optional catalog viewer.
+     * @param ownerUserId - Only this owner, when given.
      * @returns Matching owners.
      * @rejects When the required catalog data cannot be queried.
      */
-    async listOwners(viewer) {
+    async listOwners(viewer, ownerUserId) {
       const [items, collections] = await Promise.all([
         queryOwnedItems(db, undefined, undefined, {
+          ownerUserId,
           publicOnly: true,
           viewerClerkId: viewer?.clerkId,
           viewerCanManage: hasPermission(viewer, "collections.manage"),
         }),
         queryCollections(db, {
+          ownerUserId,
           publicOnly: true,
           viewerClerkId: viewer?.clerkId,
           viewerCanManage: hasPermission(viewer, "collections.manage"),

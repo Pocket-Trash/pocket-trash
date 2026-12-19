@@ -69,6 +69,7 @@ import {
   sliderMagnetLayouts,
 } from "@package/services/constants";
 import { fountainPenSchema, nibSchema } from "@package/services/fountain-pens";
+import { publicLifecycleTrendsSchema } from "@package/services/trends-input";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getActor, requireActor, requirePermission } from "@/lib/authorization";
@@ -1211,14 +1212,7 @@ export const getPublicActivityTrends = createServerFn({ method: "GET" })
 export const getPublicCollectionLifecycleTrends = createServerFn({
   method: "GET",
 })
-  .validator(
-    z.object({
-      makerId: z.number().int().positive().optional(),
-      materialId: z.number().int().positive().optional(),
-      productTypeId: z.number().int().positive().optional(),
-      range: z.enum(activityTrendRanges),
-    }),
-  )
+  .validator(publicLifecycleTrendsSchema)
   .handler(
     async ({ data }): Promise<PublicCollectionLifecycleTrends | null> => {
       const { s } = await import("@/lib/services");
