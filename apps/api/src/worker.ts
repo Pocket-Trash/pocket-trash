@@ -229,8 +229,8 @@ export const app = createApp({
        *
        * @param request - Incoming upload request.
        * @param limit - Optional per-user limit.
-       * @returns Authenticated actor, `null` for rejected credentials, origins, or accounts, or `"rate_limited"`.
-       * @rejects When the database or Clerk key loading fails.
+       * @returns Authenticated actor, `null` for rejected credentials, origins, or accounts, `"rate_limited"`, or `"clerk_busy"` when Clerk or the instance-wide cap throttles API key verification.
+       * @rejects When the database, Clerk key loading, or API key verification fails (Clerk 401, 5xx, or a network error).
        */
       authenticate: (request: Request, limit?: UserLimit) =>
         authenticateClerkRequest(
@@ -275,8 +275,8 @@ export const app = createApp({
        *
        * @param request - Incoming request.
        * @param limit - Per-user limit.
-       * @returns Authenticated actor, `null` for rejected credentials, origins, or accounts, or `"rate_limited"`.
-       * @rejects When the database or Clerk key loading fails.
+       * @returns Authenticated actor, `null` for rejected credentials, origins, or accounts, `"rate_limited"`, or `"clerk_busy"` when Clerk or the instance-wide cap throttles API key verification.
+       * @rejects When the database, Clerk key loading, or API key verification fails (Clerk 401, 5xx, or a network error).
        */
       authenticate: (request: Request, limit?: UserLimit) =>
         authenticateClerkRequest(
@@ -785,8 +785,9 @@ export async function authenticateClerkRequest(
 
 /**
  * Verifies a Clerk user API key with Clerk on every request, with no cache, so
- * a revoked key fails at once. The per-IP limit runs first because each
- * verification is billed and shares the instance's Backend API limit.
+ * a revoked key fails at once. The per-IP limit, then an instance-wide cap,
+ * run first because each verification is billed and shares the instance's
+ * Backend API limit.
  *
  * @param request - Incoming request.
  * @param secret - API key secret from the bearer header.
@@ -795,7 +796,7 @@ export async function authenticateClerkRequest(
  * @param logger - Request logger for limit events.
  * @param limit - Optional per-user limit.
  * @param access - Ban check; absent when the caller does not accept keys.
- * @returns Actor with role `user`, `null` for a rejected key or account, `"rate_limited"`, or `"clerk_busy"`.
+ * @returns Actor with role `user`, `null` for a rejected key or account, `"rate_limited"` for the per-IP or per-user limit, or `"clerk_busy"` for the instance-wide cap or Clerk's own limit.
  * @rejects When Clerk rejects our secret key or is unreachable, or an account check fails.
  */
 async function authenticateApiKey(
@@ -820,6 +821,18 @@ async function authenticateApiKey(
     logger,
   );
   if (!withinIpLimit) return "rate_limited";
+  // One instance-wide count keeps IP rotation from spending the shared Clerk Backend API limit.
+  const withinVerifyLimit = await isWithinLimit(
+    env.API_KEY_VERIFY_LIMITER,
+    "all",
+    {
+      authMethod: "api_key",
+      limiter: "API_KEY_VERIFY_LIMITER",
+      route: limit?.route ?? new URL(request.url).pathname,
+    },
+    logger,
+  );
+  if (!withinVerifyLimit) return "clerk_busy";
 
   let key: Awaited<
     ReturnType<ReturnType<typeof createClerkClient>["apiKeys"]["verify"]>

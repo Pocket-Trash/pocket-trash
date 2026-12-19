@@ -47,6 +47,11 @@
       "name": "API_KEY_IP_LIMITER",
       "namespace_id": "7390",
       "simple": { "limit": 300, "period": 60 }
+    },
+    {
+      "name": "API_KEY_VERIFY_LIMITER",
+      "namespace_id": "7393",
+      "simple": { "limit": 3000, "period": 60 }
     }
   ],
   "vars": {
@@ -87,6 +92,11 @@
         {
           "name": "API_KEY_IP_LIMITER",
           "namespace_id": "7391",
+          "simple": { "limit": 300, "period": 60 }
+        },
+        {
+          "name": "API_KEY_VERIFY_LIMITER",
+          "namespace_id": "7394",
           "simple": { "limit": 300, "period": 60 }
         }
       ],
@@ -134,6 +144,11 @@
         {
           "name": "API_KEY_IP_LIMITER",
           "namespace_id": "7392",
+          "simple": { "limit": 300, "period": 60 }
+        },
+        {
+          "name": "API_KEY_VERIFY_LIMITER",
+          "namespace_id": "7395",
           "simple": { "limit": 300, "period": 60 }
         }
       ],

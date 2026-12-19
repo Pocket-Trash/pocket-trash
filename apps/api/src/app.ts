@@ -88,6 +88,7 @@ export type ApiBindings = Omit<
   | "USER_WRITE_LIMITER"
   | "LIVE_CONNECT_LIMITER"
   | "API_KEY_IP_LIMITER"
+  | "API_KEY_VERIFY_LIMITER"
 > & {
   /** Deployment environment name. */
   APP_ENV?: string;
@@ -105,6 +106,11 @@ export type ApiBindings = Omit<
    * verification. Requests pass when it is missing.
    */
   API_KEY_IP_LIMITER?: RateLimit;
+  /**
+   * Instance-wide cap on Clerk API key verifications per Cloudflare location, set below
+   * Clerk's Backend API limit. Requests pass when it is missing.
+   */
+  API_KEY_VERIFY_LIMITER?: RateLimit;
   /** Axiom dataset receiving API logs. */
   AXIOM_DATASET?: string;
   /** Optional Axiom edge-ingestion domain. */
@@ -361,8 +367,8 @@ export type UploadRuntime = {
    *
    * @param request - Incoming upload request.
    * @param limit - Optional per-user limit, checked after the token and before the account.
-   * @returns Authenticated actor, `null` for a rejected token, origin, or erasing account, or `"rate_limited"`.
-   * @rejects When authentication infrastructure fails, such as the database or Clerk key loading.
+   * @returns Authenticated actor, `null` for a rejected credential, origin, or erasing or banned account, `"rate_limited"`, or `"clerk_busy"` when API key verification is throttled.
+   * @rejects When authentication infrastructure fails, such as the database, Clerk key loading, or API key verification.
    */
   authenticate(
     request: Request,
@@ -451,7 +457,7 @@ const rateLimitedResponse = {
 /** Response when Clerk's own rate limit stops an API key verification. */
 const clerkBusyResponse = {
   description:
-    "Clerk rate-limited API key verification. Retry after the `Retry-After` seconds.",
+    "API key verification is throttled, by the shared cap or by Clerk. Retry after the `Retry-After` seconds.",
   headers: z.object({ "retry-after": z.string().openapi({ example: "10" }) }),
   content: jsonContent(ErrorResponseSchema),
 };

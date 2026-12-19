@@ -29,6 +29,7 @@ The collection, item, catalog, product, notification, settings, feedback, resour
 | `GET` routes | 300 requests per user per 60 seconds |
 | Writes, upload sessions, and file deletion | 120 requests per user per 60 seconds |
 | Requests with an API key | 300 per IP address per 60 seconds, checked before Clerk verifies the key |
+| All API key verifications | A shared cap per Cloudflare location, below Clerk's own limit. Over it, the API returns `503` with `Retry-After: 10` |
 | `GET /notifications/live` socket connects | 10 per user per 60 seconds, because each connect spends a Durable Object request from the account's shared daily allowance. The realtime hub also refuses a 101st open socket for one account with an empty `429`, and returns an empty `503` when it holds 32,768 sockets |
 
 Over the limit, the API returns `429` with `Retry-After: 60`. Counts are kept separately in each Cloudflare location, so treat the limits as approximate.
@@ -47,7 +48,7 @@ Every error body is `{ "error": "<code>" }`. Validation errors add `fieldErrors`
 | 422 | A collection rule rejects the write, an ID in the body is not usable, or the feedback limit is reached; `message` says which |
 | 429 | The rate limit was reached |
 | 500 | Anything else, including a Clerk outage while verifying an API key |
-| 503 | Clerk rate-limited API key verification; retry after `Retry-After` (10) seconds |
+| 503 | Too many API key verifications across all callers, or Clerk rate-limited them; retry after `Retry-After` (10) seconds |
 
 ## Adding an item with a photo
 

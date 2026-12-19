@@ -344,6 +344,15 @@ describe("authenticateClerkRequest with an API key", () => {
     expect(verifyApiKey).not.toHaveBeenCalled();
   });
 
+  it("returns clerk_busy without calling Clerk when the instance-wide cap is reached", async () => {
+    const verifyLimiter = limiterAllowing(0);
+    await expect(
+      call(withKey(), { ...keyEnv, API_KEY_VERIFY_LIMITER: verifyLimiter }),
+    ).resolves.toBe("clerk_busy");
+    expect(verifyLimiter.limit).toHaveBeenCalledWith({ key: "all" });
+    expect(verifyApiKey).not.toHaveBeenCalled();
+  });
+
   it("maps Clerk failures to 401, 503, or a rejection", async () => {
     for (const status of [400, 404, 422]) {
       verifyApiKey.mockRejectedValueOnce(clerkError(status));

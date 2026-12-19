@@ -156,7 +156,7 @@ export type UserRuntime = {
    *
    * @param request - Incoming request.
    * @param limit - Per-user limit for the route.
-   * @returns The actor, `null` for a rejected token, origin, or account, or `"rate_limited"`.
+   * @returns The actor, `null` for a rejected credential, origin, or account, `"rate_limited"`, or `"clerk_busy"` when API key verification is throttled.
    * @rejects When authentication infrastructure fails.
    */
   authenticate(
@@ -459,7 +459,7 @@ export const idParam = (name: string) =>
     .openapi({ param: { in: "path", name } });
 
 /**
- * Answers a request whose API key Clerk could not verify because Clerk's own rate limit was reached.
+ * Answers a request whose API key was not verified because the shared cap or Clerk's own rate limit was reached.
  *
  * @param context - Request context.
  * @returns A 503 JSON response with `retry-after`.
@@ -499,7 +499,7 @@ export const commonResponses = {
   503: {
     content: { "application/json": { schema: ErrorSchema } },
     description:
-      "Clerk rate-limited API key verification. Retry after 10 seconds.",
+      "API key verification is throttled, by the shared cap or by Clerk. Retry after 10 seconds.",
     headers: {
       "retry-after": {
         description: "Seconds to wait before retrying.",
