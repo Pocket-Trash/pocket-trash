@@ -105,6 +105,7 @@ function setup(saved: UserCollectionItem = item) {
     services: {
       catalog: catalog as unknown as UserServices["catalog"],
       collections: collections as unknown as UserServices["collections"],
+      notifications: {} as UserServices["notifications"],
     },
   };
   /**

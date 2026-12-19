@@ -8,8 +8,10 @@ import {
   collectionItemDeletionSchema,
   collectionWriteSchema,
 } from "@package/services/collection-input";
+import { notificationReadSchema } from "@package/services/notification-input";
 import ts from "typescript";
 import { z } from "zod";
+import { NotificationReadBody } from "./notification-routes.js";
 import {
   CollectionCoverBody,
   CollectionCreateBody,
@@ -84,7 +86,6 @@ export const plannedGroups = {
   feedback: "ENG-734",
   settings: "ENG-735",
   publicBrowsing: "ENG-736",
-  notifications: "ENG-769",
 } as const satisfies Record<string, string>;
 
 /** An API write body and the shared schema the web app validates the same input with (rule 7). */
@@ -127,6 +128,10 @@ export const bodyContracts: Readonly<Record<string, BodyContract>> = {
     api: CollectionItemDeleteBody,
     elsewhere: { collectionItemId: "path" },
     shared: collectionItemDeletionSchema,
+  },
+  markNotificationsRead: {
+    api: NotificationReadBody,
+    shared: notificationReadSchema,
   },
 };
 
@@ -862,10 +867,13 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   syncFeedbackStatus: { exempt: "admin" },
   toggleFeedbackVote: { planned: "feedback" },
   // lib/notifications.ts
-  claimNotificationToasts: { planned: "notifications" },
-  getUnreadNotificationCount: { planned: "notifications" },
-  loadNotificationsPage: { planned: "notifications" },
-  markNotificationsRead: { planned: "notifications" },
+  claimNotificationToasts: {
+    exempt: "web-only",
+    why: "Claims new notifications for the web app's toast; API clients read the list and unread count.",
+  },
+  getUnreadNotificationCount: { api: ["getUnreadNotificationCount"] },
+  loadNotificationsPage: { api: ["listNotifications"] },
+  markNotificationsRead: { api: ["markNotificationsRead"] },
   // lib/resources.ts
   canManageResources: {
     exempt: "web-only",

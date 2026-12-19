@@ -25,6 +25,7 @@ import { routePath } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { clerkWebhookPath } from "./clerk-webhooks.js";
 import { linearWebhookPath, linearWebhookSchema } from "./linear-webhooks.js";
+import { registerNotificationRoutes } from "./notification-routes.js";
 import { registerUserRoutes, type UserRuntime } from "./user-routes.js";
 import { registerUserWriteRoutes } from "./user-write-routes.js";
 
@@ -1331,6 +1332,7 @@ export function createApp(dependencies: AppDependencies = {}) {
   };
   registerUserRoutes(api, resolveUserRuntime);
   registerUserWriteRoutes(api, resolveUserRuntime);
+  registerNotificationRoutes(api, resolveUserRuntime);
 
   app.route(apiPrefix, api);
   app.openAPIRegistry.registerPath({

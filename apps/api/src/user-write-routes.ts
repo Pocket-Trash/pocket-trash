@@ -55,7 +55,7 @@ const errorResponse = (description: string) => ({
 });
 
 /** Responses every user write route can return. */
-const writeResponses = {
+export const writeResponses = {
   ...commonResponses,
   400: errorResponse("The path or body is not valid."),
   413: errorResponse("The JSON body is over 256 KB."),
@@ -83,7 +83,7 @@ const noContent = { 204: { description: "Done." } };
  * @param schema - Body schema.
  * @returns OpenAPI request body.
  */
-const jsonBody = <T extends z.ZodType>(schema: T) => ({
+export const jsonBody = <T extends z.ZodType>(schema: T) => ({
   content: { "application/json": { schema } },
   required: true,
 });
@@ -331,6 +331,31 @@ export function findClearedMaterial(
 }
 
 /**
+ * Builds the middleware every user write route runs: a body size limit, then the write limiter.
+ *
+ * @param resolveRuntime - Resolves the user runtime for a request.
+ * @returns Route middleware, in order.
+ */
+export function userWriteMiddleware(resolveRuntime: ResolveUserRuntime) {
+  return [
+    bodyLimit({
+      maxSize: maxWriteBodyBytes,
+      /**
+       * Rejects an oversized body.
+       *
+       * @param context - Request context.
+       * @returns 413 response.
+       */
+      onError: (context) => {
+        context.header("cache-control", "private, no-store");
+        return context.json({ error: "payload_too_large" }, 413) as Response;
+      },
+    }),
+    userMiddleware(resolveRuntime, "USER_WRITE_LIMITER"),
+  ];
+}
+
+/**
  * Registers the signed-in user's collection and item writes.
  *
  * @param api - OpenAPI router mounted under the API prefix.
@@ -340,23 +365,7 @@ export function registerUserWriteRoutes(
   api: OpenAPIHono<ApiEnv>,
   resolveRuntime: ResolveUserRuntime,
 ) {
-  const limit = bodyLimit({
-    maxSize: maxWriteBodyBytes,
-    /**
-     * Rejects an oversized body.
-     *
-     * @param context - Request context.
-     * @returns 413 response.
-     */
-    onError: (context) => {
-      context.header("cache-control", "private, no-store");
-      return context.json({ error: "payload_too_large" }, 413) as Response;
-    },
-  });
-  const middleware = [
-    limit,
-    userMiddleware(resolveRuntime, "USER_WRITE_LIMITER"),
-  ];
+  const middleware = userWriteMiddleware(resolveRuntime);
   const security = [{ ClerkBearer: [] }];
   const collectionParams = z.object({ collectionId: idParam("collectionId") });
   const itemParams = z.object({
