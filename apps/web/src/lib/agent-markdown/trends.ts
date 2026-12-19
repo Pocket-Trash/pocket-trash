@@ -219,7 +219,10 @@ function trendsHref(
   change: Partial<CatalogTrendsSearch>,
 ) {
   const query = new URLSearchParams();
-  for (const [key, value] of Object.entries({ ...filters, ...change }))
+  // Parsing puts the keys in the router's order, so it doesn't redirect to reorder them.
+  for (const [key, value] of Object.entries(
+    parseCatalogTrendsSearch({ ...filters, ...change }),
+  ))
     if (value !== undefined) query.set(key, String(value));
   const search = query.toString();
   // `.md` keeps agents that rely on the suffix in Markdown.
@@ -396,7 +399,7 @@ function statusSection({
                       count: numbers.format(product.approximateItemCount),
                       product: text(product.productName),
                     },
-                  )} ${t("web.trends.collectors")}: ${numbers.format(product.contributorCountBand)}–${numbers.format(product.contributorCountBand + 4)}`,
+                  )} · ${t("web.trends.collectors")}: ${numbers.format(product.contributorCountBand)}–${numbers.format(product.contributorCountBand + 4)}`,
               )
               .join("\n"),
           ).trimEnd(),

@@ -355,7 +355,7 @@ describe("public trends Markdown", () => {
       { status: "sold" },
     );
     expect(body).toContain(
-      "| [A\\\\\\|B](/trends.md?status=sold&productTypeId=1000) | 3 |",
+      "| [A\\\\\\|B](/trends.md?productTypeId=1000&status=sold) | 3 |",
     );
     expect(body).toContain(
       "- Sold # Heading \\[x\\](https://example.com): Sold item; no public item page is available.",
