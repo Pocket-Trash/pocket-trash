@@ -5,4 +5,4 @@
 "@app/web": patch
 ---
 
-Document that the Dependabot Changeset writer reads its App key from Actions secrets.
+Read the Dependabot Changeset writer App key from a main-only environment.
