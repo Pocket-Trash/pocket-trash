@@ -171,6 +171,36 @@ Uploaded names are the SHA-256 of the original bytes. Scraper names use the sour
 
 The services `signImages` helper signs uploaded maker, product, collection,
 collection-item, and resource images at render, then applies Bunny Dynamic Image
-API parameters. Tokens last 120 seconds. Enforcing tokens on the `images/*` CDN
-namespace remains a separate Bunny dashboard change; scraper delivery is
-unchanged.
+API parameters. Tokens last 120 seconds. Scraper delivery is unchanged.
+
+### Image tokens
+
+`signImageUrl` signs image links with `token_ignore_params=true`, following
+Bunny's [advanced token authentication](https://bunny.net/docs/cdn/security/token-authentication/advanced).
+The signature covers the path, the expiry, and `token_ignore_params=true`, so
+`format`, `quality`, and `width` added after signing keep the link valid.
+Resource file downloads use `signResourceUrl`, which signs no query parameters.
+The web app, the User API, and the resources service all use `signImageUrl` for
+images.
+
+Search results store image links without a token. The shared search service
+signs links under `images/` when it returns them, so the web `searchPublic` and
+the API's `GET /api/v0/search` both return signed links. Clerk profile pictures
+and `assets/` links pass through unchanged.
+
+Preview seeding checks shared images through Bunny Storage with the Storage
+Zone password, because the CDN rejects unsigned image requests once tokens are
+enforced.
+
+### Enforcement order
+
+1. Release signed image links to the web app and the API Worker, which deploy
+   separately, and update open preview branches.
+2. Enforce tokens on `images/preview/*` for `cdn.pocket-trash.app` and
+   `pocket-trash.b-cdn.net`. Keep `assets/*` open.
+3. In a preview, check that a signed card image returns 200, an unsigned one
+   returns 403, seeding passes, and an API image and API search result load.
+4. Enforce tokens on `images/*` and repeat the checks in production.
+
+**Rollback:** turn enforcement off in Bunny first, then roll back the web app
+or the API Worker. Rolling back code while enforcement is on breaks images.

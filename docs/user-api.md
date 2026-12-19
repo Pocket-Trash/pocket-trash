@@ -35,6 +35,10 @@ Every error body is `{ "error": "<code>" }`. Validation errors add `fieldErrors`
 | 429 | The rate limit was reached |
 | 500 | Anything else |
 
+## Image links
+
+Image links expire 120 seconds after the response, including `imageUrl` in `GET /search` results. Fetch the record again for a fresh link. You may change `format`, `quality`, and `width` on a link without breaking it.
+
 ## Adding an item with a photo
 
 1. `GET /products?query=autmog 36` finds the product with its material and finish IDs, including your own pending and private products.
