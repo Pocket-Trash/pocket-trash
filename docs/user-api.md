@@ -85,3 +85,7 @@ The API returns `400` instead of changing sale data without warning:
 ## Feedback
 
 Before `POST /feedback`, send the title to `POST /feedback/similar` and vote on a match instead of submitting a duplicate. Staff review new feedback before other users see it. A user with 60 open requests (pending, requested, planned, or in progress) gets `422` with `message: "web.feedback.new.limit"`. `GET /feedback` and `GET /feedback/completed` return at most 40 items; use `search` to narrow them. `POST /feedback/{feedbackId}/vote` toggles your vote, so a retry undoes it: read `hasVoted` in the response. The submitter's own vote stays. Only requested, planned, and in-progress feedback takes votes; others return `404`.
+
+## Trends
+
+`GET /trends/public/{chart}` reads one public chart; its shape depends on `chart`. `GET /trends/public/activity` and `GET /trends/public/lifecycle` need `range`. The public charts hide small counts as `null` so no collector can be singled out, and snapshot charts return `null` until the first snapshot. `GET /trends/me/{chart}?range=` reads your own charts. `GET /trends/users/{username}` returns a user's public item statuses only while their profile is public and they publish trends; otherwise `items` is empty.

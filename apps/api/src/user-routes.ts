@@ -8,6 +8,7 @@ import {
   type FeedbackService,
   type NotificationsService,
   signImages,
+  type TrendsService,
   type UploadActor,
   type UserCollectionItem,
   type UserCollectionSummary,
@@ -36,6 +37,7 @@ export type UserServices = {
     | "listMaterials"
     | "listPatterns"
     | "listProductTypes"
+    | "listPublicProductTypeTrends"
     | "listSliderMagnetPresets"
     | "searchProducts"
     | "selectCollectionCover"
@@ -55,6 +57,24 @@ export type UserServices = {
     | "listOwned"
     | "listOwnedCollections"
     | "listOwnedStatusItems"
+    | "listPublicStatusItems"
+  >;
+  /** Privacy-filtered public trends and the user's own trends. */
+  trends: Pick<
+    TrendsService,
+    | "getPublicActivityTrends"
+    | "getPublicCatalogMaterialTrends"
+    | "getPublicCollectionItemTrends"
+    | "getPublicCollectionLifecycleTrends"
+    | "getPublicCollectionMakerProductTrends"
+    | "getPublicCollectionMaterialTrends"
+    | "getPublicCollectionStatusTrends"
+    | "getPublicPartAccessoryTrends"
+    | "getPublicPenRefillTrends"
+    | "getPublicSliderTrends"
+    | "getPublicSpinnerTrends"
+    | "getUserActivityTrends"
+    | "getUserCollectionHistoryTrends"
   >;
   /** The signed-in user's own notifications. */
   notifications: Pick<

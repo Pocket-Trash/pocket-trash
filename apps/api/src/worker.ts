@@ -293,6 +293,7 @@ export const app = createApp({
         notifications: services.db.notifications,
         userSettings: services.db.userSettings,
         feedback: services.db.feedback,
+        trends: services.db.trends,
         ...(cdnBaseUrl && tokenKey
           ? {
               /**

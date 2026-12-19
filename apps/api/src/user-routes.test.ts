@@ -49,6 +49,7 @@ function setup(actor: UploadActor | "rate_limited" | null = staff) {
       notifications: {} as UserServices["notifications"],
       userSettings: {} as UserServices["userSettings"],
       feedback: {} as UserServices["feedback"],
+      trends: {} as UserServices["trends"],
     },
   };
   return {
