@@ -5,6 +5,7 @@ import {
   type CatalogProduct,
   type CatalogService,
   type CollectionsService,
+  type FeedbackService,
   type NotificationsService,
   signImages,
   type UploadActor,
@@ -62,6 +63,16 @@ export type UserServices = {
   >;
   /** The signed-in user's own preferences. */
   userSettings: Pick<UserSettingsService, "getByClerkId" | "patchForClerkId">;
+  /** Feedback lists, submission, and votes for the signed-in user. */
+  feedback: Pick<
+    FeedbackService,
+    | "findDuplicates"
+    | "listActive"
+    | "listCompleted"
+    | "listMine"
+    | "submit"
+    | "toggleVote"
+  >;
   /**
    * Signs one image object path for delivery. Leave it out to return stored URLs.
    *
