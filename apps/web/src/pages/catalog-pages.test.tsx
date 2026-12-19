@@ -354,6 +354,7 @@ describe("getCatalogPageSize", () => {
     const html = renderToStaticMarkup(
       <PaginatedCards
         ariaLabel="Controlled cards"
+        getItemKey={(item) => item}
         items={Array.from({ length: 14 }, (_value, index) => index + 1)}
         onPageChange={vi.fn()}
         page={1}

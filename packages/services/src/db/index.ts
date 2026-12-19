@@ -62,9 +62,14 @@ export type DbServices = {
  *
  * @param db - Application database.
  * @param logger - Application logger.
+ * @param signImage - Signs stored image object paths in search results.
  * @returns Configured database services.
  */
-export function createDbServices(db: Database, logger: Logger): DbServices {
+export function createDbServices(
+  db: Database,
+  logger: Logger,
+  signImage?: (objectPath: string) => Promise<string>,
+): DbServices {
   const audit = createAuditService(
     logger,
     [
@@ -88,7 +93,7 @@ export function createDbServices(db: Database, logger: Logger): DbServices {
     erasure: createErasureService(db, logger, undefined, audit),
     feedback: createFeedbackService(db, logger, audit),
     notifications: createNotificationsService(db, logger, audit),
-    search: createSearchService(db),
+    search: createSearchService(db, signImage),
     trends: createTrendsService(db),
     userSettings: createUserSettingsService(db, users, logger),
     users,

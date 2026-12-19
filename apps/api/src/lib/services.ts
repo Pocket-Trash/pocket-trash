@@ -75,6 +75,14 @@ export function createApiServices(
   const logger = createApiLogger(bindings);
   const services = createServices();
   services.configure({
+    ...(bindings.BUNNY_CDN_BASE_URL && bindings.BUNNY_CDN_TOKEN_KEY
+      ? {
+          cdn: {
+            cdnBaseUrl: bindings.BUNNY_CDN_BASE_URL,
+            tokenKey: bindings.BUNNY_CDN_TOKEN_KEY,
+          },
+        }
+      : {}),
     db: { databaseUrl: bindings.DATABASE_URL as string },
     logger,
     ...(options.storage

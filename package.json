@@ -69,6 +69,7 @@
     "typecheck": "turbo run typecheck && pnpm typecheck:railway",
     "typecheck:railway": "tsc -p .railway/tsconfig.json --noEmit",
     "users:reconcile": "pnpm --filter @app/api users:reconcile",
+    "users:revoke-banned-keys": "pnpm --filter @app/api users:revoke-banned-keys",
     "validate:pr": "node scripts/validate-pr.mjs"
   },
   "devDependencies": {
@@ -85,7 +86,7 @@
     "eslint-plugin-jsdoc": "65.4.2",
     "railway": "3.16.0",
     "tsx": "latest",
-    "turbo": "2.11.10",
+    "turbo": "2.11.14",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "8.72.1",
     "vercel": "68.0.0",

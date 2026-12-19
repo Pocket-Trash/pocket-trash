@@ -46,6 +46,28 @@ const collection: UserCollectionSummary = {
   ownerUserId: 1,
   updatedAt: new Date(0),
 };
+/**
+ * Returns the collection with every image link renewed, as a page data reload does.
+ * @param value - Collection to renew.
+ * @returns Collection with the same images and new links.
+ */
+function renewed(value: UserCollectionSummary): UserCollectionSummary {
+  /**
+   * Renews one image link.
+   * @param item - Image to renew.
+   * @returns Image with a new link.
+   */
+  const renew = (item: CatalogImage) => ({
+    ...item,
+    url: `${item.url}?renewed`,
+  });
+  return {
+    ...value,
+    coverImage: value.coverImage && renew(value.coverImage),
+    coverImages: value.coverImages.map(renew),
+  };
+}
+
 /** Labels used by the public gallery controls. */
 const copy: CollectionGalleryCopy = {
   closeImage: "Close",
@@ -100,10 +122,16 @@ it("retains gallery order and the first visible image across responsive page-siz
     expect(container.querySelector("output")?.textContent).toBe("2/2");
     await act(async () =>
       root.render(
+        <CollectionGallery collection={renewed(collection)} copy={copy} />,
+      ),
+    );
+    expect(container.querySelector("output")?.textContent).toBe("2/2");
+    await act(async () =>
+      root.render(
         <CollectionGallery
           collection={{
             ...collection,
-            coverImages: [...collection.coverImages],
+            coverImages: collection.coverImages.slice(0, 10),
           }}
           copy={copy}
         />,
@@ -115,6 +143,44 @@ it("retains gallery order and the first visible image across responsive page-siz
     ).toHaveLength(7);
   } finally {
     act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps an open lightbox on the same image when links are renewed", async () => {
+  HTMLDialogElement.prototype.showModal = function showModal() {
+    this.setAttribute("open", "");
+  };
+  const media = Object.assign(new EventTarget(), { matches: true });
+  vi.stubGlobal("matchMedia", () => media);
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(<CollectionGallery collection={collection} copy={copy} />),
+    );
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>(
+          'button[aria-label="Gallery: 7.webp"]',
+        )
+        ?.click(),
+    );
+    expect(document.querySelector("dialog img")?.getAttribute("src")).toBe(
+      "/7.webp",
+    );
+    await act(async () =>
+      root.render(
+        <CollectionGallery collection={renewed(collection)} copy={copy} />,
+      ),
+    );
+    expect(document.querySelector("dialog img")?.getAttribute("src")).toBe(
+      "/7.webp?renewed",
+    );
+  } finally {
+    act(() => root.unmount());
+    container.remove();
     vi.unstubAllGlobals();
   }
 });

@@ -1,5 +1,6 @@
 import { createClerkClient, verifyToken } from "@clerk/backend";
 import {
+  ClerkAPIResponseError,
   TokenVerificationError,
   TokenVerificationErrorReason,
 } from "@clerk/backend/errors";
@@ -8,7 +9,8 @@ import { isLogLevel, type Logger, loggerMessages } from "@package/logger";
 import {
   AccountErasureInProgressError,
   hashLogIdentifier,
-  signResourceUrl,
+  signImageUrl,
+  type UsersService,
 } from "@package/services";
 import { type Actor, normalizeActor } from "@package/services/authorization";
 import {
@@ -107,7 +109,9 @@ export const app = createApp({
             logger,
             { limiter: "LIVE_CONNECT_LIMITER", route: notificationsLivePath },
           );
-          return actor === "rate_limited" ? actor : (actor?.clerkId ?? null);
+          // Keys are not accepted here, so Clerk's key rate limit cannot occur.
+          if (actor === "rate_limited") return actor;
+          return actor && actor !== "clerk_busy" ? actor.clerkId : null;
         } finally {
           // Rate-limit events go out by fetch; flush before the response ends the invocation.
           try {
@@ -225,8 +229,8 @@ export const app = createApp({
        *
        * @param request - Incoming upload request.
        * @param limit - Optional per-user limit.
-       * @returns Authenticated actor, `null` for rejected credentials, origins, or accounts, or `"rate_limited"`.
-       * @rejects When the database or Clerk key loading fails.
+       * @returns Authenticated actor, `null` for rejected credentials, origins, or accounts, `"rate_limited"`, or `"clerk_busy"` when Clerk or the instance-wide cap throttles API key verification.
+       * @rejects When the database, Clerk key loading, or API key verification fails (Clerk 401, 5xx, or a network error).
        */
       authenticate: (request: Request, limit?: UserLimit) =>
         authenticateClerkRequest(
@@ -235,6 +239,7 @@ export const app = createApp({
           services.db.erasure.assertAccountActive,
           logger,
           limit,
+          apiKeyAccess(services.db.users),
         ),
       /**
        * Ends this request's database pool.
@@ -270,8 +275,8 @@ export const app = createApp({
        *
        * @param request - Incoming request.
        * @param limit - Per-user limit.
-       * @returns Authenticated actor, `null` for rejected credentials, origins, or accounts, or `"rate_limited"`.
-       * @rejects When the database or Clerk key loading fails.
+       * @returns Authenticated actor, `null` for rejected credentials, origins, or accounts, `"rate_limited"`, or `"clerk_busy"` when Clerk or the instance-wide cap throttles API key verification.
+       * @rejects When the database, Clerk key loading, or API key verification fails (Clerk 401, 5xx, or a network error).
        */
       authenticate: (request: Request, limit?: UserLimit) =>
         authenticateClerkRequest(
@@ -280,6 +285,7 @@ export const app = createApp({
           services.db.erasure.assertAccountActive,
           logger,
           limit,
+          apiKeyAccess(services.db.users),
         ),
       /**
        * Ends this request's database pool.
@@ -313,7 +319,7 @@ export const app = createApp({
                * @returns Signed URL.
                */
               signImageUrl: (objectPath: string) =>
-                signResourceUrl({ cdnBaseUrl, objectPath, tokenKey }),
+                signImageUrl({ cdnBaseUrl, objectPath, tokenKey }),
             }
           : {}),
       },
@@ -522,6 +528,7 @@ export async function handleWorkerScheduled(
         const erasuresProcessed = await drainErasureQueue(
           runtime.services.db.erasure,
           createErasureOperations({
+            apiKeys: clerk.apiKeys,
             clerk: clerk.users,
             erasure: runtime.services.db.erasure,
             storage: runtime.services.storage,
@@ -610,17 +617,106 @@ const clerkInfrastructureFailures = new Set<string>([
 ]);
 
 /**
- * Authenticates a Clerk bearer token from an allowed web origin, then applies
- * the per-user limit before the account check, so the limit also protects the
- * database and rejected tokens are never counted.
+ * Builds the ban check that lets a route accept Clerk user API keys.
  *
- * @param request - Incoming upload request.
+ * @internal Exported for the ban-status mapping test.
+ * @param users - User service that reads local ban state.
+ * @returns Account checks for API keys.
+ */
+export function apiKeyAccess(
+  users: Pick<UsersService, "getBanState">,
+): ApiKeyAccess {
+  return {
+    /**
+     * Treats a banned account or a pending ban as banned.
+     *
+     * @param clerkId - Clerk user ID from the verified key.
+     * @returns Whether the account is banned or has a pending ban.
+     * @rejects When the ban state cannot be read.
+     */
+    isBanned: async (clerkId) => {
+      const state = await users.getBanState(clerkId);
+      return state?.status === "banned" || state?.status === "pending_ban";
+    },
+  };
+}
+
+/** Authentication outcome: an actor, a rejection (`null`), a reached limit, or Clerk's own rate limit. */
+export type AuthResult = Actor | "rate_limited" | "clerk_busy" | null;
+
+/** How a request authenticated, added to its logs. */
+type AuthLog =
+  | {
+      /** Clerk session token. */
+      authMethod: "session";
+    }
+  | {
+      /** Clerk user API key. */
+      authMethod: "api_key";
+      /** Clerk API key ID; never the secret. */
+      apiKeyId: string;
+    };
+
+/** Account checks for routes that accept Clerk user API keys. */
+export type ApiKeyAccess = {
+  /**
+   * Reports whether staff banned the account or are banning it.
+   *
+   * @param clerkId - Clerk user ID from the verified key.
+   * @returns Whether the account is banned or has a pending ban.
+   * @rejects When the ban state cannot be read.
+   */
+  isBanned(clerkId: string): Promise<boolean>;
+};
+
+/**
+ * Loose API key secret shape that keeps obvious junk away from Clerk: printable
+ * ASCII with no spaces. The SDK itself checks only the `ak_` prefix.
+ * shortcut: Clerk does not document the secret format; tighten this if it does.
+ */
+const apiKeyPattern = /^ak_[\x21-\x7E]{1,512}$/u;
+
+/**
+ * Builds the per-IP limit key. IPv6 clients usually hold a whole /64, so the
+ * key is that prefix; otherwise rotating addresses would skip the limit.
+ *
+ * @internal Exported for tests.
+ * @param ip - Client address from `cf-connecting-ip`.
+ * @returns The IPv4 address, or the IPv6 /64 prefix.
+ */
+export function ipLimitKey(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  const [head = "", tail] = ip.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups =
+    tail === undefined
+      ? left
+      : [
+          ...left,
+          ...Array<string>(8 - left.length - right.length).fill("0"),
+          ...right,
+        ];
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.replace(/^0+(?=.)/u, ""))
+    .join(":")}::/64`;
+}
+
+/**
+ * Authenticates a Clerk session token from an allowed web origin, or a Clerk
+ * user API key from any origin when the caller accepts keys. Then applies the
+ * per-user limit before the account checks, so the limit also protects the
+ * database and rejected credentials are never counted.
+ *
+ * @param request - Incoming request.
  * @param env - Worker environment bindings.
  * @param assertAccountActive - Verifies that the authenticated account may act.
  * @param logger - Request logger for limit events.
  * @param limit - Optional per-user limit.
- * @returns Normalized actor, `null` for a rejected token or origin or an erasing account, or `"rate_limited"`.
- * @rejects When Clerk key loading or the account check fails, so an outage returns 500 rather than 401.
+ * @param apiKeys - Account checks for API keys; omit to reject keys, as the live socket does.
+ * @returns Normalized actor, `null` for a rejected credential or origin or an erasing or banned account, `"rate_limited"`, or `"clerk_busy"` when Clerk rate-limits key verification.
+ * @rejects When Clerk or the account check fails, so an outage returns 500 rather than 401.
  */
 export async function authenticateClerkRequest(
   request: Request,
@@ -628,10 +724,22 @@ export async function authenticateClerkRequest(
   assertAccountActive: AssertAccountActive,
   logger: Logger,
   limit?: UserLimit,
-): Promise<Actor | "rate_limited" | null> {
+  apiKeys?: ApiKeyAccess,
+): Promise<AuthResult> {
   const authorization = request.headers.get("authorization");
-  const origin = request.headers.get("origin");
   const token = authorization?.match(/^Bearer (.+)$/u)?.[1];
+  if (token?.startsWith("ak_")) {
+    return await authenticateApiKey(
+      request,
+      token,
+      env,
+      assertAccountActive,
+      logger,
+      limit,
+      apiKeys,
+    );
+  }
+  const origin = request.headers.get("origin");
   if (
     !token ||
     !origin ||
@@ -664,29 +772,158 @@ export async function authenticateClerkRequest(
       return null;
     throw error;
   }
+  return await authorizeAccount(
+    payload.sub,
+    payload,
+    env,
+    assertAccountActive,
+    logger,
+    limit,
+    { authMethod: "session" },
+  );
+}
+
+/**
+ * Verifies a Clerk user API key with Clerk on every request, with no cache, so
+ * a revoked key fails at once. The per-IP limit, then an instance-wide cap,
+ * run first because each verification is billed and shares the instance's
+ * Backend API limit.
+ *
+ * @param request - Incoming request.
+ * @param secret - API key secret from the bearer header.
+ * @param env - Worker environment bindings.
+ * @param assertAccountActive - Verifies that the key's account may act.
+ * @param logger - Request logger for limit events.
+ * @param limit - Optional per-user limit.
+ * @param access - Ban check; absent when the caller does not accept keys.
+ * @returns Actor with role `user`, `null` for a rejected key or account, `"rate_limited"` for the per-IP or per-user limit, or `"clerk_busy"` for the instance-wide cap or Clerk's own limit.
+ * @rejects When Clerk rejects our secret key or is unreachable, or an account check fails.
+ */
+async function authenticateApiKey(
+  request: Request,
+  secret: string,
+  env: ApiBindings,
+  assertAccountActive: AssertAccountActive,
+  logger: Logger,
+  limit: UserLimit | undefined,
+  access: ApiKeyAccess | undefined,
+): Promise<AuthResult> {
+  if (!access || !env.CLERK_SECRET_KEY || !apiKeyPattern.test(secret))
+    return null;
+  const withinIpLimit = await isWithinLimit(
+    env.API_KEY_IP_LIMITER,
+    ipLimitKey(request.headers.get("cf-connecting-ip") ?? "unknown"),
+    {
+      authMethod: "api_key",
+      limiter: "API_KEY_IP_LIMITER",
+      route: limit?.route ?? new URL(request.url).pathname,
+    },
+    logger,
+  );
+  if (!withinIpLimit) return "rate_limited";
+  // One instance-wide count keeps IP rotation from spending the shared Clerk Backend API limit.
+  const withinVerifyLimit = await isWithinLimit(
+    env.API_KEY_VERIFY_LIMITER,
+    "all",
+    {
+      authMethod: "api_key",
+      limiter: "API_KEY_VERIFY_LIMITER",
+      route: limit?.route ?? new URL(request.url).pathname,
+    },
+    logger,
+  );
+  if (!withinVerifyLimit) return "clerk_busy";
+
+  let key: Awaited<
+    ReturnType<ReturnType<typeof createClerkClient>["apiKeys"]["verify"]>
+  >;
+  try {
+    key = await createClerkClient({
+      secretKey: env.CLERK_SECRET_KEY,
+    }).apiKeys.verify(secret);
+  } catch (error) {
+    // Clerk 401 means our secret key is wrong; no status means a network failure.
+    if (
+      !(error instanceof ClerkAPIResponseError) ||
+      error.status === undefined ||
+      error.status === 401 ||
+      error.status >= 500
+    )
+      throw error;
+    // 400 and 404 are a bad key; anything else (429, a disabled feature) is ours to see.
+    if (error.status !== 400 && error.status !== 404)
+      logger.warn(loggerMessages.api.apiKeyVerificationFailed, {
+        attributes: {
+          authMethod: "api_key",
+          clerkTraceId: error.clerkTraceId ?? "",
+          status: error.status,
+        },
+      });
+    return error.status === 429 ? "clerk_busy" : null;
+  }
+  if (key.revoked || key.expired || !key.subject.startsWith("user_"))
+    return null;
+  const clerkId = key.subject;
+  // Claims stored on the key never set the role: `null` claims make the actor a regular user.
+  return await authorizeAccount(
+    clerkId,
+    null,
+    env,
+    assertAccountActive,
+    logger,
+    limit,
+    { apiKeyId: key.id, authMethod: "api_key" },
+    access,
+  );
+}
+
+/**
+ * Applies the per-user limit, then the erasure check, then the ban check when given.
+ *
+ * @param clerkId - Verified Clerk user ID.
+ * @param claims - Session claims, or `null` for an API key.
+ * @param env - Worker environment bindings.
+ * @param assertAccountActive - Verifies that the account may act.
+ * @param logger - Request logger for limit events.
+ * @param limit - Optional per-user limit.
+ * @param auth - How the request authenticated, for logs.
+ * @param access - Ban check for API keys.
+ * @returns Normalized actor, `null` for an erasing or banned account, or `"rate_limited"`.
+ * @rejects When an account check fails.
+ */
+async function authorizeAccount(
+  clerkId: string,
+  claims: unknown,
+  env: ApiBindings,
+  assertAccountActive: AssertAccountActive,
+  logger: Logger,
+  limit: UserLimit | undefined,
+  auth: AuthLog,
+  access?: ApiKeyAccess,
+): Promise<AuthResult> {
   if (
     limit &&
-    !(await isWithinUserLimit(env[limit.limiter], payload.sub, limit, logger))
+    !(await isWithinUserLimit(env[limit.limiter], clerkId, limit, logger, auth))
   )
     return "rate_limited";
   try {
-    await assertAccountActive(payload.sub);
+    await assertAccountActive(clerkId);
   } catch (error) {
     if (error instanceof AccountErasureInProgressError) return null;
     throw error;
   }
-  return normalizeActor(payload.sub, payload);
+  if (access && (await access.isBanned(clerkId))) return null;
+  return normalizeActor(clerkId, claims);
 }
 
 /**
- * Counts one request against a per-user limit. A missing or failing limiter
- * allows the request and logs an error: the limit guards against abuse and must
- * not take uploads down.
+ * Counts one request against a per-user limit.
  *
  * @param limiter - Rate limit binding, when configured.
  * @param clerkId - Clerk user ID used as the limit key; logs get only its hash.
  * @param limit - Limit name and route pattern for logs.
  * @param logger - Request logger.
+ * @param auth - How the request authenticated, for logs.
  * @returns Whether the request may continue.
  */
 export async function isWithinUserLimit(
@@ -694,15 +931,41 @@ export async function isWithinUserLimit(
   clerkId: string,
   limit: UserLimit,
   logger: Logger,
+  auth: AuthLog = { authMethod: "session" },
 ): Promise<boolean> {
-  const attributes = {
-    clerkIdHash: hashLogIdentifier(clerkId),
-    limiter: limit.limiter,
-    route: limit.route,
-  };
+  return await isWithinLimit(
+    limiter,
+    clerkId,
+    {
+      ...auth,
+      clerkIdHash: hashLogIdentifier(clerkId),
+      limiter: limit.limiter,
+      route: limit.route,
+    },
+    logger,
+  );
+}
+
+/**
+ * Counts one request against a limit. A missing or failing limiter allows the
+ * request and logs an error: the limit guards against abuse and must not take
+ * the API down.
+ *
+ * @param limiter - Rate limit binding, when configured.
+ * @param key - Limit key; never logged.
+ * @param attributes - Log attributes for limit events.
+ * @param logger - Request logger.
+ * @returns Whether the request may continue.
+ */
+async function isWithinLimit(
+  limiter: RateLimit | undefined,
+  key: string,
+  attributes: Record<string, string>,
+  logger: Logger,
+): Promise<boolean> {
   try {
     if (!limiter) throw new Error("Rate limit binding is missing.");
-    const { success } = await limiter.limit({ key: clerkId });
+    const { success } = await limiter.limit({ key });
     if (!success)
       logger.warn(loggerMessages.api.rateLimitReached, { attributes });
     return success;

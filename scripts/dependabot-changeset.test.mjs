@@ -18,6 +18,7 @@ test("writer rejects a spoofed Dependabot author through its command entrypoint"
         GITHUB_REPOSITORY: "Pocket-Trash/pocket-trash",
         PR_NUMBER: "1",
         GITHUB_TOKEN: "fixture-secret",
+        MARKER_AUTHOR: "pocket-trash-changesets[bot]",
       },
     },
   );
@@ -26,7 +27,7 @@ test("writer rejects a spoofed Dependabot author through its command entrypoint"
   assert.ok(!result.stderr.includes("fixture-secret"));
 });
 
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -34,9 +35,10 @@ import { join } from "node:path";
  * Drives the real writer command against a fake GitHub API and records writes.
  * @param t - Test lifecycle.
  * @param mode - GitHub scenario.
+ * @param env - Environment overrides; `undefined` removes a variable.
  * @returns Command result and observed requests.
  */
-function scenario(t, mode) {
+function scenario(t, mode, env = {}) {
   const directory = mkdtempSync(join(tmpdir(), "dependabot-writer-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const log = join(directory, "requests.json");
@@ -59,12 +61,13 @@ function scenario(t, mode) {
       writeFileSync(process.env.WRITER_LOG,JSON.stringify(calls));
       if(mode==='refConflict'&&method==='PATCH')return new Response(null,{status:422});
       if(mode==='apiFailure')return new Response(null,{status:403});
+      if(mode==='readOnly'&&method!=='GET')return new Response(null,{status:403});
       if(p==='/pulls/1')return Response.json(mode==='stale'&&reads++>0?{...pull,head:{...pull.head,sha:'c'.repeat(40)}}:pull);
       if(p==='/pulls/1/files'){
         let files=mode==='lockOnly'?[{filename:'pnpm-lock.yaml',status:'modified'}]:[{filename:mode==='root'?'package.json':'apps/web/package.json',status:'modified'}];
         if(mode==='path')files.push({filename:'.github/workflows/ci.yml',status:'modified'});
         if(mode==='humanMarker'||mode==='humanMajor')files.push({filename:'.changeset/human.md',status:'added'});
-        if(mode==='generatedMarker'||mode==='rebasedMarker')files.push({filename:'.changeset/dependabot-1.md',status:'added'});
+        if(['generatedMarker','rebasedMarker','appMarkerCommit','legacyMarkerCommit'].includes(mode))files.push({filename:'.changeset/dependabot-1.md',status:'added'});
         return Response.json(files);
       }
       if(p.startsWith('/contents/')){
@@ -77,7 +80,12 @@ function scenario(t, mode) {
         }
         return Response.json({encoding:'base64',content:Buffer.from(text).toString('base64')});
       }
-      if(p==='/pulls/1/commits')return Response.json([{author:{login:mode==='humanCommit'?'maintainer':'dependabot[bot]'},commit:{message:'Bump example'}}]);
+      if(p==='/pulls/1/commits'){
+        const commits=[{author:{login:mode==='humanCommit'?'maintainer':'dependabot[bot]'},commit:{message:'Bump example'}}];
+        const login={appMarkerCommit:'pocket-trash-changesets[bot]',legacyMarkerCommit:'github-actions[bot]'}[mode];
+        if(login)commits.push({author:{login},commit:{message:'chore: mark dependency update [dependabot skip]'}});
+        return Response.json(commits);
+      }
       if(method==='GET'&&p.startsWith('/git/commits/'))return Response.json({tree:{sha:'d'.repeat(40)}});
       if(p==='/git/blobs')return Response.json({sha:mode==='badGitObject'?'invalid':'e'.repeat(40)});
       if(p==='/git/trees')return Response.json({sha:'f'.repeat(40)});
@@ -100,12 +108,14 @@ function scenario(t, mode) {
         GITHUB_REPOSITORY: "Pocket-Trash/pocket-trash",
         PR_NUMBER: "1",
         GITHUB_TOKEN: "fixture-secret",
+        MARKER_AUTHOR: "pocket-trash-changesets[bot]",
         WRITER_CASE: mode,
         WRITER_LOG: log,
+        ...env,
       },
     },
   );
-  const calls = JSON.parse(readFileSync(log, "utf8"));
+  const calls = existsSync(log) ? JSON.parse(readFileSync(log, "utf8")) : [];
   assert.ok(!result.stderr.includes("fixture-secret"));
   return { result, calls };
 }
@@ -152,6 +162,8 @@ for (const mode of [
   "preOne",
   "unsafeVersion",
   "missingRepoId",
+  "legacyMarkerCommit",
+  "readOnly",
 ]) {
   test(`writer blocks ${mode} without updating the branch`, (t) => {
     const { result, calls } = scenario(t, mode);
@@ -159,7 +171,16 @@ for (const mode of [
     assert.ok(!calls.some((c) => c.method === "PATCH"));
   });
 }
-for (const mode of ["humanMarker", "generatedMarker", "humanMajor"]) {
+test("writer rejects a leftover GITHUB_TOKEN marker commit", (t) => {
+  const { result } = scenario(t, "legacyMarkerCommit");
+  assert.match(result.stderr, /Unrelated human commits/);
+});
+for (const mode of [
+  "humanMarker",
+  "generatedMarker",
+  "humanMajor",
+  "appMarkerCommit",
+]) {
   test(`writer preserves ${mode} without duplicate marker writes`, (t) => {
     const { result, calls } = scenario(t, mode);
     assert.equal(result.status, 0, result.stderr);
@@ -198,4 +219,31 @@ test("a racing head update is rejected by GitHub's non-forcing ref update", (t) 
   assert.equal(result.status, 1);
   assert.match(result.stderr, /HTTP 422/);
   assert.equal(calls.at(-1).body.force, false);
+});
+
+for (const [name, value] of [
+  ["missing", undefined],
+  ["non-bot", "maintainer"],
+]) {
+  test(`writer fails closed with a ${name} marker author before any API call`, (t) => {
+    const { result, calls } = scenario(t, "valid", { MARKER_AUTHOR: value });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Invalid writer/);
+    assert.equal(calls.length, 0);
+  });
+}
+
+test("writer fails closed when the minted App is not the expected marker author", (t) => {
+  const { result, calls } = scenario(t, "valid", {
+    MINTED_APP_SLUG: "other-app",
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Minted App/);
+  assert.equal(calls.length, 0);
+});
+test("writer accepts the minted App that matches the marker author", (t) => {
+  const { result } = scenario(t, "valid", {
+    MINTED_APP_SLUG: "pocket-trash-changesets",
+  });
+  assert.equal(result.status, 0, result.stderr);
 });

@@ -32,7 +32,11 @@ import { registerPublicRoutes } from "./public-routes.js";
 import { registerResourceRoutes } from "./resource-routes.js";
 import { registerSettingsRoutes } from "./settings-routes.js";
 import { registerTrendsRoutes } from "./trends-routes.js";
-import { registerUserRoutes, type UserRuntime } from "./user-routes.js";
+import {
+  clerkBusy,
+  registerUserRoutes,
+  type UserRuntime,
+} from "./user-routes.js";
 import { registerUserWriteRoutes } from "./user-write-routes.js";
 
 /** OpenAPI schema for storage upload error codes. */
@@ -83,6 +87,8 @@ export type ApiBindings = Omit<
   | "USER_READ_LIMITER"
   | "USER_WRITE_LIMITER"
   | "LIVE_CONNECT_LIMITER"
+  | "API_KEY_IP_LIMITER"
+  | "API_KEY_VERIFY_LIMITER"
 > & {
   /** Deployment environment name. */
   APP_ENV?: string;
@@ -95,6 +101,16 @@ export type ApiBindings = Omit<
    * request from the account's shared daily allowance. Connects pass when it is missing.
    */
   LIVE_CONNECT_LIMITER?: RateLimit;
+  /**
+   * Per-IP limit run before each Clerk API key verification, because Clerk bills every
+   * verification. Requests pass when it is missing.
+   */
+  API_KEY_IP_LIMITER?: RateLimit;
+  /**
+   * Instance-wide cap on Clerk API key verifications per Cloudflare location, set below
+   * Clerk's Backend API limit. Requests pass when it is missing.
+   */
+  API_KEY_VERIFY_LIMITER?: RateLimit;
   /** Axiom dataset receiving API logs. */
   AXIOM_DATASET?: string;
   /** Optional Axiom edge-ingestion domain. */
@@ -351,13 +367,13 @@ export type UploadRuntime = {
    *
    * @param request - Incoming upload request.
    * @param limit - Optional per-user limit, checked after the token and before the account.
-   * @returns Authenticated actor, `null` for a rejected token, origin, or erasing account, or `"rate_limited"`.
-   * @rejects When authentication infrastructure fails, such as the database or Clerk key loading.
+   * @returns Authenticated actor, `null` for a rejected credential, origin, or erasing or banned account, `"rate_limited"`, or `"clerk_busy"` when API key verification is throttled.
+   * @rejects When authentication infrastructure fails, such as the database, Clerk key loading, or API key verification.
    */
   authenticate(
     request: Request,
     limit?: UserLimit,
-  ): Promise<UploadActor | "rate_limited" | null>;
+  ): Promise<UploadActor | "rate_limited" | "clerk_busy" | null>;
   /**
    * Releases request-scoped resources such as the database pool.
    *
@@ -433,8 +449,16 @@ const internalErrorResponse = {
 /** OpenAPI response for a user over a per-user rate limit. */
 const rateLimitedResponse = {
   description:
-    "The user reached the per-user limit. Retry after the `Retry-After` seconds.",
+    "The per-user limit, or for API keys the per-IP limit, was reached. Retry after the `Retry-After` seconds.",
   headers: z.object({ "retry-after": z.string().openapi({ example: "60" }) }),
+  content: jsonContent(ErrorResponseSchema),
+};
+
+/** Response when Clerk's own rate limit stops an API key verification. */
+const clerkBusyResponse = {
+  description:
+    "API key verification is throttled, by the shared cap or by Clerk. Retry after the `Retry-After` seconds.",
+  headers: z.object({ "retry-after": z.string().openapi({ example: "10" }) }),
   content: jsonContent(ErrorResponseSchema),
 };
 
@@ -1026,6 +1050,7 @@ export function createApp(dependencies: AppDependencies = {}) {
       },
       429: rateLimitedResponse,
       500: internalErrorResponse,
+      503: clerkBusyResponse,
     },
   });
 
@@ -1046,9 +1071,8 @@ export function createApp(dependencies: AppDependencies = {}) {
   api.openAPIRegistry.registerComponent("securitySchemes", "ClerkBearer", {
     type: "http",
     scheme: "bearer",
-    bearerFormat: "JWT",
     description:
-      "Clerk session token. Storage also checks account activity, origin, and ownership or editor permissions.",
+      "A Clerk session token from the web app, sent with the web app's `Origin`, or a Clerk user API key (`ak_…`), which ignores `Origin`. A key acts as its user with the regular user role and is rejected for a banned account. Storage also checks account activity and ownership or editor permissions.",
   });
   for (const header of [
     "svix-id",
@@ -1203,6 +1227,8 @@ export function createApp(dependencies: AppDependencies = {}) {
         content: jsonContent(uploadErrorSchema),
       },
       500: internalErrorResponse,
+      429: rateLimitedResponse,
+      503: clerkBusyResponse,
     },
   });
   api.openAPIRegistry.registerPath({
@@ -1237,6 +1263,8 @@ export function createApp(dependencies: AppDependencies = {}) {
         content: jsonContent(uploadErrorSchema),
       },
       500: internalErrorResponse,
+      429: rateLimitedResponse,
+      503: clerkBusyResponse,
     },
   });
   api.openAPIRegistry.registerPath({
@@ -1279,6 +1307,7 @@ export function createApp(dependencies: AppDependencies = {}) {
       },
       429: rateLimitedResponse,
       500: internalErrorResponse,
+      503: clerkBusyResponse,
     },
   });
   api.openAPIRegistry.registerPath({
@@ -1522,6 +1551,7 @@ async function authenticateUpload(
     context.header("retry-after", "60");
     return context.json({ error: "rate_limited" }, 429);
   }
+  if (actor === "clerk_busy") return clerkBusy(context);
   return actor ?? context.json({ error: "unauthorized" }, 401);
 }
 

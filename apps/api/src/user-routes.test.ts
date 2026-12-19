@@ -7,10 +7,12 @@ import type { UserRuntime, UserServices } from "./user-routes.js";
 /**
  * Builds an app whose user routes use fake services.
  *
- * @param actor - Actor the token resolves to, `null`, or `"rate_limited"`.
+ * @param actor - Actor the token resolves to, `null`, `"rate_limited"`, or `"clerk_busy"`.
  * @returns The app, the fake collection reads, and the cleanup spies.
  */
-function setup(actor: UploadActor | "rate_limited" | null = staff) {
+function setup(
+  actor: UploadActor | "rate_limited" | "clerk_busy" | null = staff,
+) {
   const collections = {
     getDeletionContext: vi.fn(async () => null),
     getOwnedCollection: vi.fn(async () => null),
@@ -80,6 +82,16 @@ describe("user routes", () => {
     expect(runtime.authenticate).toHaveBeenCalledWith(expect.any(Request), {
       limiter: "USER_READ_LIMITER",
       route: "/api/v0/collection-items/:collectionItemId",
+    });
+  });
+
+  it("returns 503 with retry-after when Clerk rate-limits key verification", async () => {
+    const { app } = setup("clerk_busy");
+    const response = await app.request("/api/v0/collection-items/7");
+    expect(response.status).toBe(503);
+    expect(response.headers.get("retry-after")).toBe("10");
+    await expect(response.json()).resolves.toEqual({
+      error: "service_unavailable",
     });
   });
 

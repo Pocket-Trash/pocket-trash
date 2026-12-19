@@ -49,17 +49,45 @@ test("pilot is capped, age constrained and limited to its candidate set", () => 
   );
 });
 
-test("writer uses a trusted base checkout and narrow GitHub token permissions", () => {
+test("writer uses a trusted base checkout and a narrow App token for its marker", () => {
   assert.ok(workflow.on.pull_request_target.types.includes("synchronize"));
   assert.deepEqual(workflow.permissions, {
-    contents: "write",
+    contents: "read",
     "pull-requests": "read",
   });
+  assert.equal(
+    workflow.jobs.marker.if,
+    "github.event.pull_request.user.login == 'dependabot[bot]'",
+  );
+  assert.equal(workflow.jobs.marker.environment, "dependabot-changesets");
   assert.equal(workflow.concurrency["cancel-in-progress"], true);
   const steps = workflow.jobs.marker.steps;
   assert.equal(steps[0].with.ref, "${{ github.event.pull_request.base.sha }}");
   assert.equal(steps[0].with["persist-credentials"], false);
-  assert.equal(steps[2].run, "node scripts/dependabot-changeset.mjs");
+  for (const step of steps.filter((step) => step.uses))
+    assert.match(step.uses, /@[a-f\d]{40}$/u, step.uses);
   assert.ok(!steps.some((step) => step.run?.includes("install")));
-  assert.equal(steps[2].env.GITHUB_TOKEN, "${{ github.token }}");
+  const mint = steps.findIndex((step) =>
+    step.uses?.startsWith("actions/create-github-app-token@"),
+  );
+  const writer = steps.findIndex(
+    (step) => step.run === "node scripts/dependabot-changeset.mjs",
+  );
+  assert.ok(mint >= 0 && mint === writer - 1);
+  assert.equal(steps[mint].id, "app-token");
+  assert.equal(steps[mint].if, "github.actor == 'dependabot[bot]'");
+  assert.deepEqual(steps[mint].with, {
+    "client-id": "${{ secrets.DEPENDABOT_CHANGESET_APP_CLIENT_ID }}",
+    "private-key": "${{ secrets.DEPENDABOT_CHANGESET_APP_PRIVATE_KEY }}",
+    owner: "${{ github.repository_owner }}",
+    repositories: "${{ github.event.repository.name }}",
+    "permission-contents": "write",
+    "permission-pull-requests": "read",
+  });
+  assert.deepEqual(steps[writer].env, {
+    GITHUB_TOKEN: "${{ steps.app-token.outputs.token || github.token }}",
+    MARKER_AUTHOR: "pocket-trash-changesets[bot]",
+    MINTED_APP_SLUG: "${{ steps.app-token.outputs.app-slug }}",
+    PR_NUMBER: "${{ github.event.pull_request.number }}",
+  });
 });

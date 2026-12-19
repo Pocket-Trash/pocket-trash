@@ -13,6 +13,7 @@ import {
 import { MarkdownContent } from "@/components/markdown-content";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-browser-layout";
+import { sameKeys } from "@/lib/same-keys";
 
 /**
  * Localized labels displayed by a collection gallery.
@@ -144,7 +145,13 @@ export function CollectionGallery({
           },
     ) => {
       if (event.type === "imagesChanged")
-        return { ...state, images: event.images, page: 0 };
+        return {
+          ...state,
+          images: event.images,
+          page: sameKeys(state.images, event.images, ({ id }) => id)
+            ? state.page
+            : 0,
+        };
       if (event.type === "viewportChanged")
         return {
           ...state,
