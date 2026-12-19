@@ -2,9 +2,7 @@ import {
   type ChangelogCategorySlug,
   changelogCategories,
   DEFAULT_LOCALE,
-  formatTranslation,
   getChangelogCategoryTitle,
-  type TranslationKey,
 } from "@pocket-trash/localizations";
 import {
   type ChangelogEntry,
@@ -20,6 +18,8 @@ import {
 } from "@/lib/help-content";
 import { getLegalDocument } from "@/lib/legal-content";
 import type { FileRouteTypes } from "@/routeTree.gen";
+import { blocks, t } from "./format";
+import { personalTrendsPage, publicTrendsPage } from "./trends";
 
 /** A route ID from the generated route tree. */
 export type RouteId = FileRouteTypes["id"];
@@ -30,6 +30,8 @@ export type MarkdownMatch = {
   loaderData?: unknown;
   /** Parsed path parameters. */
   params: Record<string, unknown>;
+  /** Parsed URL search values. */
+  search?: unknown;
 };
 
 /**
@@ -39,27 +41,6 @@ export type MarkdownMatch = {
  * @returns The page as Markdown, or `undefined` when it has no content.
  */
 export type MarkdownPage = (match: MarkdownMatch) => string | undefined;
-
-/**
- * Formats a translation in the default locale, the only locale agents get.
- *
- * @param key - Translation key.
- * @param values - Interpolation values.
- * @returns English text.
- */
-function t(key: TranslationKey, values: Record<string, string | number> = {}) {
-  return formatTranslation(key, values, DEFAULT_LOCALE);
-}
-
-/**
- * Joins Markdown blocks with blank lines.
- *
- * @param blocks - Blocks, with empty ones skipped.
- * @returns Markdown document ending in a newline.
- */
-function blocks(...blocks: (string | false | undefined)[]) {
-  return `${blocks.filter(Boolean).join("\n\n")}\n`;
-}
 
 /**
  * Formats a dated help or legal document.
@@ -295,4 +276,6 @@ export const markdownPages: Partial<Record<RouteId, MarkdownPage>> = {
    * @returns Markdown.
    */
   "/terms-of-service": () => legalPage("terms-of-service"),
+  "/trends": publicTrendsPage,
+  "/users/$username/trends": personalTrendsPage,
 };

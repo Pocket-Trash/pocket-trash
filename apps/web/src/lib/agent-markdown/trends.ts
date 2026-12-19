@@ -1,0 +1,788 @@
+import type {
+  CollectionItemStatusTrendItem,
+  PublicActivityTrends,
+  PublicCollectionLifecycleTrends,
+  PublicCollectionStatusTrends,
+  PublicPenRefillTrends,
+  PublicSliderTrends,
+  PublicSpinnerTrends,
+  PublicStatusProductTrendValue,
+  PublicUserCollectionItem,
+} from "@package/services";
+import type { CollectionItemStatusSearch } from "@package/services/catalog-terminology";
+import {
+  DEFAULT_LOCALE,
+  type TranslationKey,
+} from "@pocket-trash/localizations";
+import { catalogProductTypeLabel, formatCatalogCopy } from "@/lib/catalog-copy";
+import {
+  type CatalogTrendsSearch,
+  parseCatalogTrendsSearch,
+} from "@/lib/catalog-filters";
+import {
+  makerProductHref,
+  materialTrendHref,
+  materialTrendLabel,
+  type PublicTrendsSource,
+  scopePublicTrends,
+  sliderMetricLabelKeys,
+  spinnerMetricLabelKeys,
+  statusLabelKeys,
+  statusTrendCounts,
+} from "@/lib/public-trends";
+import { summarizeUserTrends } from "@/lib/user-trends";
+import { blocks, t } from "./format";
+import type { MarkdownMatch } from "./pages";
+
+/** Data the `/trends` loader returns. */
+type PublicTrendsData = Omit<PublicTrendsSource, "trends"> & {
+  /** Catalog and collection activity for the selected range. */
+  activityTrends: PublicActivityTrends;
+  /** Exact public catalog-product counts. */
+  catalogTrends: PublicTrendsSource["trends"];
+  /** Acquisitions and departures for the selected range and filters. */
+  lifecycleTrends: PublicCollectionLifecycleTrends | null;
+  /** Compatible Pen and standalone Refill counts. */
+  penRefillTrends: PublicPenRefillTrends | null;
+  /** Slider characteristics. */
+  sliderTrends: PublicSliderTrends | null;
+  /** Spinner characteristics. */
+  spinnerTrends: PublicSpinnerTrends | null;
+  /** Public items with statuses. */
+  statusItems: CollectionItemStatusTrendItem[];
+  /** Anonymous app-wide status totals. */
+  statusTrends: PublicCollectionStatusTrends | null;
+};
+
+/** Data the `/users/$username/trends` loader returns. */
+type PersonalTrendsData = {
+  /** The owner's public collections. */
+  collections: unknown[];
+  /** The owner's public items. */
+  items: PublicUserCollectionItem[];
+  /** The owner's public items with statuses. */
+  statusItems: CollectionItemStatusTrendItem[];
+  /** Public username. */
+  username: string | null;
+};
+
+/** Labels for each time range. */
+const rangeLabelKeys: Record<
+  NonNullable<CatalogTrendsSearch["range"]>,
+  TranslationKey
+> = {
+  "30-days": "web.trends.range30Days",
+  "6-months": "web.trends.range6Months",
+  all: "web.trends.rangeAll",
+  week: "web.trends.rangeWeek",
+  year: "web.trends.rangeYear",
+};
+
+/** Formats a generation date as the page does. */
+const updated = new Intl.DateTimeFormat(DEFAULT_LOCALE, {
+  dateStyle: "medium",
+});
+
+/** Formats a chart period as the page does. */
+const period = new Intl.DateTimeFormat(DEFAULT_LOCALE, {
+  dateStyle: "medium",
+  timeZone: "UTC",
+});
+
+/** Formats a status count as the page does. */
+const numbers = new Intl.NumberFormat(DEFAULT_LOCALE);
+
+/**
+ * Keeps a value from breaking a table row.
+ *
+ * @param value - Cell text or number.
+ * @returns Escaped cell text.
+ */
+function cell(value: string | number) {
+  return String(value)
+    .replace(/\|/gu, "\\|")
+    .replace(/\s*\n\s*/gu, " ");
+}
+
+/**
+ * Builds a Markdown table.
+ *
+ * @param headings - Column headings.
+ * @param rows - Rows of cells.
+ * @returns Markdown table.
+ */
+function table(headings: string[], rows: (string | number)[][]) {
+  return [
+    `| ${headings.map(cell).join(" | ")} |`,
+    `| ${headings.map(() => "---").join(" | ")} |`,
+    ...rows.map((row) => `| ${row.map(cell).join(" | ")} |`),
+  ].join("\n");
+}
+
+/**
+ * Links a label when it has a destination.
+ *
+ * @param label - Link text.
+ * @param href - Destination, if any.
+ * @returns Markdown link or plain text.
+ */
+function link(label: string, href: string | undefined) {
+  return href ? `[${label.replace(/[[\]]/gu, "\\$&")}](${href})` : label;
+}
+
+/**
+ * Shows a withheld value as hidden, never as zero.
+ *
+ * @param count - Count, or `null` when withheld.
+ * @returns Count or the hidden label.
+ */
+function shown(count: number | null) {
+  return count ?? t("web.trends.suppressed");
+}
+
+/**
+ * Names a product type as the page does.
+ *
+ * @param name - Canonical product type name.
+ * @returns Display name.
+ */
+function typeLabel(name: string) {
+  return catalogProductTypeLabel(
+    (key, values = {}) => formatCatalogCopy(key, values, DEFAULT_LOCALE),
+    undefined,
+    name,
+  );
+}
+
+/**
+ * Formats the "last updated" line of a generation.
+ *
+ * @param generatedAt - When the generation was made.
+ * @returns Line.
+ */
+function lastUpdated(generatedAt: Date) {
+  return t("web.trends.lastUpdated", { date: updated.format(generatedAt) });
+}
+
+/**
+ * Formats a time series as a table of periods.
+ *
+ * @param periods - Period starts.
+ * @param series - Column name and counts per period.
+ * @returns Table, or the empty message when there are no periods.
+ */
+function timeSeries(
+  periods: Date[],
+  series: [name: string, counts: (number | null)[]][],
+) {
+  if (periods.length === 0) return t("web.userTrends.empty");
+  return table(
+    [t("web.trends.activityDate"), ...series.map(([name]) => name)],
+    periods.map((start, index) => [
+      period.format(start),
+      ...series.map(([, counts]) => shown(counts[index] ?? null)),
+    ]),
+  );
+}
+
+/**
+ * Formats status counts and the items of the selected status.
+ *
+ * @param input - Status data.
+ * @param input.items - Public items with statuses.
+ * @param input.selected - Status in the address, if any.
+ * @param input.totals - App-wide totals, on the public trends page only.
+ * @returns Markdown section.
+ */
+function statusSection({
+  items,
+  selected,
+  totals,
+}: {
+  /** Public items with statuses. */
+  items: CollectionItemStatusTrendItem[];
+  /** Status in the address, if any. */
+  selected?: CollectionItemStatusSearch;
+  /** App-wide totals, on the public trends page only. */
+  totals?: PublicCollectionStatusTrends | null;
+}) {
+  const appWide = totals !== undefined;
+  const counts = statusTrendCounts(items, totals?.values ?? []);
+  const results = items.filter(
+    (item) => selected && item.statuses.includes(selected),
+  );
+  const products: PublicStatusProductTrendValue[] = (
+    totals?.productValues ?? []
+  ).filter((product) => product.status === selected);
+  return blocks(
+    `## ${t("web.collectionItemStatusTrends.title")}`,
+    t("web.collectionItemStatusTrends.overlap"),
+    t(
+      appWide
+        ? "web.collectionItemStatusTrends.privacy"
+        : "web.collectionItemStatusTrends.publicOnly",
+    ),
+    counts.some(({ count }) => count > 0)
+      ? table(
+          [
+            t("web.collectionItemStatusTrends.status"),
+            t("web.collectionItemStatusTrends.assignments"),
+            ...(appWide ? [t("web.collectionItemMetadata.public")] : []),
+          ],
+          counts.map((value) => [
+            t(statusLabelKeys[value.status]),
+            `${value.approximate ? "≈ " : ""}${numbers.format(value.count)}`,
+            ...(appWide ? [numbers.format(value.publicCount)] : []),
+          ]),
+        )
+      : t("web.collectionItemStatusTrends.empty"),
+    totals && lastUpdated(totals.generatedAt),
+    totals?.stale && t("web.trends.collectionItemsStale"),
+    selected &&
+      blocks(
+        `### ${t("web.collectionItemStatusTrends.results", {
+          status: t(statusLabelKeys[selected]),
+        })}`,
+        appWide &&
+          t("web.collectionItemStatusTrends.exactPublicCount", {
+            count: numbers.format(results.length),
+          }),
+        appWide && t("web.collectionItemStatusTrends.publicOnly"),
+        results.length
+          ? results
+              .map((item) =>
+                item.current
+                  ? `- ${link(item.name, `/collections/${item.ownerUserId}/${item.collectionId}/${item.collectionItemId}`)}`
+                  : `- ${item.name}: ${t("web.collectionItemStatusTrends.soldNoPublicPage")}`,
+              )
+              .join("\n")
+          : t("web.collectionItemStatusTrends.empty"),
+        products.length > 0 &&
+          blocks(
+            `#### ${t("web.collectionItemStatusTrends.anonymousProducts")}`,
+            products
+              .map(
+                (product) =>
+                  `- ${link(product.productName, `/products/${product.productTypeSlug}/${product.productSlug}`)}: ${t(
+                    "web.collectionItemStatusTrends.anonymousProductCount",
+                    {
+                      count: numbers.format(product.approximateItemCount),
+                      product: product.productName,
+                    },
+                  )} ${t("web.trends.collectors")}: ${numbers.format(product.contributorCountBand)}–${numbers.format(product.contributorCountBand + 4)}`,
+              )
+              .join("\n"),
+          ).trimEnd(),
+      ).trimEnd(),
+  ).trimEnd();
+}
+
+/**
+ * Formats Spinner or Slider characteristics for the selected product type.
+ *
+ * @param trends - Characteristics.
+ * @param keys - Section copy and metric labels.
+ * @param keys.title - Section heading.
+ * @param keys.description - Section description.
+ * @param keys.suppressed - Note for withheld values.
+ * @param keys.privacy - Privacy note.
+ * @param keys.metrics - Metric labels.
+ * @returns Markdown section.
+ */
+function detailSection(
+  trends: PublicSpinnerTrends | PublicSliderTrends,
+  keys: {
+    /** Section heading. */
+    title: TranslationKey;
+    /** Section description. */
+    description: TranslationKey;
+    /** Note for withheld values. */
+    suppressed: TranslationKey;
+    /** Privacy note. */
+    privacy: TranslationKey;
+    /** Metric labels. */
+    metrics: Record<string, TranslationKey>;
+  },
+) {
+  const measurement = new Intl.NumberFormat(DEFAULT_LOCALE, {
+    maximumFractionDigits: 6,
+  });
+  const decimal = new Intl.NumberFormat(DEFAULT_LOCALE, {
+    maximumFractionDigits: 1,
+  });
+  return blocks(
+    `## ${t(keys.title)}`,
+    t(keys.description),
+    ...trends.trends.map((trend) =>
+      blocks(
+        `### ${t(keys.metrics[trend.metric] as TranslationKey)}`,
+        t("web.trends.coverage", {
+          coverage: decimal.format(trend.coveragePercent),
+        }),
+        table(
+          [
+            t("web.trends.value"),
+            t("web.trends.catalogProducts"),
+            t("web.trends.approximateItems"),
+          ],
+          trend.values.map((value) => [
+            value.numericValue === null
+              ? value.label
+              : `${measurement.format(value.numericValue)} ${trend.unit}`,
+            value.catalogCount,
+            shown(value.collectionCount),
+          ]),
+        ),
+        trend.hasSuppressedCollectionValues && t(keys.suppressed),
+      ).trimEnd(),
+    ),
+    t(keys.privacy),
+  ).trimEnd();
+}
+
+/**
+ * Formats a privacy-safe snapshot section.
+ *
+ * @param input - Section data and copy.
+ * @param input.title - Section heading.
+ * @param input.snapshot - Generation, or `null` when unavailable.
+ * @param input.empty - Whether the filters leave no rows.
+ * @param input.keys - Status messages.
+ * @param input.keys.stale - Out-of-date note.
+ * @param input.keys.error - Unavailable message.
+ * @param input.keys.empty - Empty message.
+ * @param input.keys.suppressedEmpty - Message when every row is withheld.
+ * @param input.keys.privacy - Privacy note.
+ * @param input.keys.suppressed - Note when some rows are withheld.
+ * @param input.body - Tables, when there are rows.
+ * @returns Markdown section.
+ */
+function snapshotSection({
+  body,
+  empty,
+  keys,
+  snapshot,
+  title,
+}: {
+  /** Section heading. */
+  title: string;
+  /** Generation, or `null` when unavailable. */
+  snapshot: {
+    /** When it was made. */
+    generatedAt: Date;
+    /** Whether some rows are withheld. */
+    hasSuppressedValues: boolean;
+    /** Whether it is out of date. */
+    stale: boolean;
+  } | null;
+  /** Whether the filters leave no rows. */
+  empty: boolean;
+  /** Status messages. */
+  keys: {
+    /** Out-of-date note. */
+    stale: TranslationKey;
+    /** Unavailable message. */
+    error: TranslationKey;
+    /** Empty message. */
+    empty: TranslationKey;
+    /** Message when every row is withheld. */
+    suppressedEmpty?: TranslationKey;
+    /** Privacy note. */
+    privacy: TranslationKey;
+    /** Note when some rows are withheld. */
+    suppressed: TranslationKey;
+  };
+  /**
+   * Builds the tables.
+   *
+   * @returns Tables.
+   */
+  body: () => string;
+}) {
+  if (!snapshot) return blocks(`## ${title}`, t(keys.error)).trimEnd();
+  return blocks(
+    `## ${title}`,
+    lastUpdated(snapshot.generatedAt),
+    snapshot.stale && t(keys.stale),
+    empty
+      ? t(
+          snapshot.hasSuppressedValues && keys.suppressedEmpty
+            ? keys.suppressedEmpty
+            : keys.empty,
+        )
+      : blocks(
+          body(),
+          t(keys.privacy),
+          snapshot.hasSuppressedValues && t(keys.suppressed),
+        ).trimEnd(),
+  ).trimEnd();
+}
+
+/**
+ * Formats the public trends page.
+ *
+ * @param match - Loaded route; `loaderData` is the page's Trends.
+ * @returns Markdown.
+ */
+export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
+  const data = loaderData as PublicTrendsData;
+  const filters = parseCatalogTrendsSearch(
+    (search ?? {}) as Record<string, unknown>,
+  );
+  const { productTypeId } = filters;
+  const scoped = scopePublicTrends(
+    { ...data, trends: data.catalogTrends },
+    filters,
+  );
+  /**
+   * Names a material row at the selected level.
+   *
+   * @param value - Material row.
+   * @returns Linked label.
+   */
+  const material = (value: Parameters<typeof materialTrendHref>[0]) =>
+    link(
+      materialTrendLabel(value, filters.materialId, {
+        general: t("web.trends.generalMaterial"),
+        unspecified: t("web.trends.unspecifiedMaterial"),
+      }),
+      materialTrendHref(value),
+    );
+  const { penRefillTrends: pens } = data;
+  return blocks(
+    `# ${t("web.trends.title")}`,
+    statusSection({
+      items: data.statusItems,
+      selected: filters.status,
+      totals: data.statusTrends,
+    }),
+    blocks(
+      `## ${t("web.trends.activity")}`,
+      `${t("web.trends.activityRange")}: ${t(rangeLabelKeys[filters.range ?? "year"])}`,
+      timeSeries(
+        data.activityTrends.values.map(({ bucketStart }) => bucketStart),
+        [
+          [
+            t("web.trends.catalogRecordsAdded"),
+            data.activityTrends.values.map(({ catalogCount }) => catalogCount),
+          ],
+          [
+            t("web.trends.addedToPocketTrash"),
+            data.activityTrends.values.map(
+              ({ collectionCount }) => collectionCount,
+            ),
+          ],
+        ],
+      ),
+      t("web.trends.activityPrivacy"),
+    ).trimEnd(),
+    data.lifecycleTrends &&
+      blocks(
+        `## ${t("web.trends.lifecycle" as TranslationKey)}`,
+        lastUpdated(data.lifecycleTrends.generatedAt),
+        timeSeries(
+          data.lifecycleTrends.values.map(({ bucketStart }) => bucketStart),
+          [
+            [
+              t("web.trends.acquisitions" as TranslationKey),
+              data.lifecycleTrends.values.map(
+                ({ acquisitionCount }) => acquisitionCount,
+              ),
+            ],
+            [
+              t("web.trends.departures" as TranslationKey),
+              data.lifecycleTrends.values.map(
+                ({ departureCount }) => departureCount,
+              ),
+            ],
+          ],
+        ),
+        t("web.trends.lifecyclePrivacy" as TranslationKey),
+        data.lifecycleTrends.stale &&
+          t("web.trends.lifecycleStale" as TranslationKey),
+      ).trimEnd(),
+    blocks(
+      `## ${t("web.trends.catalogProducts")}`,
+      scoped.catalogTrends.length
+        ? table(
+            [t("web.trends.productType"), t("web.trends.catalogProducts")],
+            scoped.catalogTrends.map((trend) => [
+              typeLabel(trend.productTypeName),
+              trend.count,
+            ]),
+          )
+        : t("web.trends.empty"),
+    ).trimEnd(),
+    data.spinnerTrends &&
+      productTypeId === data.spinnerTrends.productTypeId &&
+      detailSection(data.spinnerTrends, {
+        description: "web.trends.spinnerDescription",
+        metrics: spinnerMetricLabelKeys,
+        privacy: "web.trends.spinnerPrivacy",
+        suppressed: "web.trends.spinnerSuppressed",
+        title: "web.trends.spinnerTitle",
+      }),
+    data.sliderTrends &&
+      productTypeId === data.sliderTrends.productTypeId &&
+      detailSection(data.sliderTrends, {
+        description: "web.trends.sliderDescription",
+        metrics: sliderMetricLabelKeys,
+        privacy: "web.trends.sliderPrivacy",
+        suppressed: "web.trends.sliderSuppressed",
+        title: "web.trends.sliderTitle",
+      }),
+    pens &&
+      pens.values.length > 0 &&
+      (productTypeId === pens.penProductTypeId ||
+        productTypeId === pens.refillProductTypeId) &&
+      blocks(
+        `## ${t("web.trends.penRefillTitle")}`,
+        t("web.trends.penRefillDescription"),
+        t("web.trends.coverage", {
+          coverage: new Intl.NumberFormat(DEFAULT_LOCALE, {
+            maximumFractionDigits: 1,
+          }).format(pens.penCoveragePercent),
+        }),
+        table(
+          [
+            t("web.trends.refillFormat"),
+            t("web.pens.refill.compatiblePens"),
+            t("web.trends.standaloneRefills"),
+          ],
+          pens.values.map((value) => [
+            value.label,
+            value.compatiblePenCount,
+            value.standaloneRefillCount,
+          ]),
+        ),
+      ).trimEnd(),
+    blocks(
+      `## ${t("web.trends.catalogMaterials")}`,
+      scoped.catalogMaterials.length
+        ? table(
+            [t("web.trends.material"), t("web.trends.catalogProducts")],
+            scoped.catalogMaterials.map((value) => [
+              material(value),
+              value.count,
+            ]),
+          )
+        : t("web.trends.materialsEmpty"),
+    ).trimEnd(),
+    snapshotSection({
+      /**
+       * Builds the section's tables.
+       *
+       * @returns Tables.
+       */
+      body: () =>
+        blocks(
+          table(
+            [t("web.trends.material"), t("web.trends.approximateItems")],
+            scoped.collectionMaterials.map((value) => [
+              material(value),
+              value.count,
+            ]),
+          ),
+          `### ${t("web.trends.collectorMaterials")}`,
+          table(
+            [t("web.trends.material"), t("web.trends.approximateCollectors")],
+            scoped.collectorMaterials.map((value) => [
+              material(value),
+              value.count,
+            ]),
+          ),
+        ).trimEnd(),
+      empty: scoped.collectionMaterials.length === 0,
+      keys: {
+        empty: "web.trends.materialsEmpty",
+        error: "web.trends.materialsError",
+        privacy: "web.trends.materialsPrivacy",
+        stale: "web.trends.materialsStale",
+        suppressed: "web.trends.materialsSuppressed",
+        suppressedEmpty: "web.trends.materialsSuppressedEmpty",
+      },
+      snapshot: data.collectionMaterialTrends,
+      title: t("web.trends.collectionMaterials"),
+    }),
+    snapshotSection({
+      /**
+       * Builds the section's tables.
+       *
+       * @returns Tables.
+       */
+      body: () =>
+        blocks(
+          scoped.makers.length
+            ? table(
+                [
+                  t("web.trends.maker"),
+                  t("web.trends.approximateCollectors"),
+                  t("web.trends.approximateItems"),
+                ],
+                scoped.makers.map((value) => [
+                  link(value.makerName, makerProductHref(value)),
+                  value.collectorCount,
+                  value.itemCount,
+                ]),
+              )
+            : t("web.trends.makerProductsEmpty"),
+          `### ${t("web.trends.products")}`,
+          scoped.products.length
+            ? table(
+                [
+                  t("web.trends.product"),
+                  t("web.trends.approximateCollectors"),
+                  t("web.trends.approximateItems"),
+                ],
+                scoped.products.map((value) => [
+                  link(
+                    `${value.makerName} — ${value.productName ?? ""}`,
+                    makerProductHref(value),
+                  ),
+                  value.collectorCount,
+                  value.itemCount,
+                ]),
+              )
+            : t("web.trends.makerProductsEmpty"),
+        ).trimEnd(),
+      empty: false,
+      keys: {
+        empty: "web.trends.makerProductsEmpty",
+        error: "web.trends.makerProductsError",
+        privacy: "web.trends.makerProductsPrivacy",
+        stale: "web.trends.makerProductsStale",
+        suppressed: "web.trends.makerProductsSuppressed",
+      },
+      snapshot: data.makerProductTrends,
+      title: t("web.trends.makers"),
+    }),
+    snapshotSection({
+      /**
+       * Builds the section's tables.
+       *
+       * @returns Tables.
+       */
+      body: () =>
+        blocks(
+          table(
+            [t("web.trends.productType"), t("web.trends.approximateItems")],
+            scoped.collectionTrends.map((trend) => [
+              typeLabel(trend.productTypeName),
+              trend.count,
+            ]),
+          ),
+          `### ${t("web.trends.collectors")}`,
+          table(
+            [
+              t("web.trends.productType"),
+              t("web.trends.approximateCollectors"),
+            ],
+            scoped.collectionTrends.map((trend) => [
+              typeLabel(trend.productTypeName),
+              trend.collectorCount,
+            ]),
+          ),
+        ).trimEnd(),
+      empty: scoped.collectionTrends.length === 0,
+      keys: {
+        empty: "web.trends.collectionItemsEmpty",
+        error: "web.trends.collectionItemsError",
+        privacy: "web.trends.collectionItemsPrivacy",
+        stale: "web.trends.collectionItemsStale",
+        suppressed: "web.trends.collectionItemsSuppressed",
+        suppressedEmpty: "web.trends.collectionItemsSuppressedEmpty",
+      },
+      snapshot: data.collectionTrends,
+      title: t("web.trends.collectionItems"),
+    }),
+    snapshotSection({
+      /**
+       * Builds the section's tables.
+       *
+       * @returns Tables.
+       */
+      body: () =>
+        table(
+          [t("web.trends.productType"), t("web.trends.approximateItems")],
+          scoped.partAccessoryTrends.map((trend) => [
+            typeLabel(trend.productTypeName),
+            trend.count,
+          ]),
+        ),
+      empty: scoped.partAccessoryTrends.length === 0,
+      keys: {
+        empty: "web.trends.partsAndAccessoriesEmpty",
+        error: "web.trends.partsAndAccessoriesError",
+        privacy: "web.trends.partsAndAccessoriesPrivacy",
+        stale: "web.trends.partsAndAccessoriesStale",
+        suppressed: "web.trends.partsAndAccessoriesSuppressed",
+        suppressedEmpty: "web.trends.partsAndAccessoriesSuppressedEmpty",
+      },
+      snapshot: data.partAccessoryTrends,
+      title: t("web.trends.partsAndAccessories"),
+    }),
+  );
+}
+
+/**
+ * Formats a published personal trends page.
+ *
+ * @param match - Loaded route; `loaderData` is the published owner.
+ * @returns Markdown.
+ */
+export function personalTrendsPage({ loaderData, search }: MarkdownMatch) {
+  const owner = loaderData as PersonalTrendsData;
+  const filters = parseCatalogTrendsSearch(
+    (search ?? {}) as Record<string, unknown>,
+  );
+  const trends = summarizeUserTrends(
+    owner.items,
+    owner.collections.length,
+    filters,
+  );
+  return blocks(
+    `# ${owner.username ?? ""} · ${t("web.userTrends.title" as TranslationKey)}`,
+    t("web.userTrends.description" as TranslationKey),
+    [
+      `- ${t("web.userTrends.collectionSize" as TranslationKey)}: ${trends.itemCount}`,
+      `- ${t("web.userTrends.collectionCount" as TranslationKey)}: ${trends.collectionCount}`,
+    ].join("\n"),
+    statusSection({ items: owner.statusItems, selected: filters.status }),
+    ...(
+      [
+        [
+          "web.trends.collectionItemsChartLabel",
+          "web.trends.productType",
+          trends.productTypes.map((value) => ({
+            ...value,
+            label: typeLabel(value.label),
+          })),
+        ],
+        [
+          "web.trends.collectionMaterialsChartLabel",
+          "web.trends.material",
+          trends.materials,
+        ],
+        ["web.trends.makersChartLabel", "web.trends.maker", trends.makers],
+        [
+          "web.trends.productsChartLabel",
+          "web.trends.product",
+          trends.products,
+        ],
+      ] as const
+    ).map(([title, column, values]) =>
+      blocks(
+        `## ${t(title)}`,
+        values.length
+          ? table(
+              [t(column), t("web.userTrends.items" as TranslationKey)],
+              values.map((value) => [
+                link(value.label, value.productsHref),
+                value.count,
+              ]),
+            )
+          : t("web.userTrends.empty" as TranslationKey),
+      ).trimEnd(),
+    ),
+  );
+}
