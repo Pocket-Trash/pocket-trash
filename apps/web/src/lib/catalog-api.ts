@@ -59,9 +59,9 @@ import {
   sliderMagnetLayouts,
 } from "@package/services/constants";
 import { measurementsEqual } from "@package/services/measurements";
+import type { EditableCatalogProductType as SharedEditableCatalogProductType } from "@package/services/product-input";
 import {
   catalogProductTypeSchema,
-  type EditableCatalogProductType,
   optionalUrlSchema,
   productDeletionSchema,
   productFormSchema,
@@ -85,8 +85,10 @@ import { getResourceViewer } from "./resources";
  */
 const requiredMessage = "web.catalog.error.required";
 
+/** Product types the catalog form can create and edit. */
+// Storybook's spy mock keeps re-exported type names as values, so alias the type here.
+export type EditableCatalogProductType = SharedEditableCatalogProductType;
 export {
-  type EditableCatalogProductType,
   materialCombinationSignature,
   productAliasesSchema,
   productDeletionSchema,
