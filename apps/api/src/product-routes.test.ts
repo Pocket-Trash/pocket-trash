@@ -125,7 +125,9 @@ function setup(
       feedback: {} as UserServices["feedback"],
       notifications: {} as UserServices["notifications"],
       trends: trends as unknown as UserServices["trends"],
+      search: {} as UserServices["search"],
       userSettings: {} as UserServices["userSettings"],
+      users: {} as UserServices["users"],
     },
   };
   return { app: createApp({ userRuntime: runtime }), catalog, trends };
