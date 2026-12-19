@@ -141,6 +141,7 @@ function setup(
       feedback: {} as UserServices["feedback"],
       notifications: {} as UserServices["notifications"],
       trends: trends as unknown as UserServices["trends"],
+      resources: {} as UserServices["resources"],
       search: {} as UserServices["search"],
       userSettings: {} as UserServices["userSettings"],
       users: {} as UserServices["users"],

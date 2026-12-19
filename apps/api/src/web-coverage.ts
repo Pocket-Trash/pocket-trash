@@ -15,24 +15,20 @@ import {
 } from "@package/services/feedback-input";
 import { notificationReadSchema } from "@package/services/notification-input";
 import {
-  resourceMutationSchema,
-  resourceVisibilitySchema,
-} from "@package/services/resource-input";
-import {
   productDeletionSchema,
   productFormObjectSchema,
   productFormSchema,
   productVisibilitySchema,
 } from "@package/services/product-input";
+import {
+  resourceMutationSchema,
+  resourceVisibilitySchema,
+} from "@package/services/resource-input";
 import { userSettingsPatchSchema } from "@package/services/user-settings-input";
 import ts from "typescript";
 import { z } from "zod";
 import { FeedbackSubmitBody, FeedbackTitleBody } from "./feedback-routes.js";
 import { NotificationReadBody } from "./notification-routes.js";
-import {
-  ResourceMutationBody,
-  ResourceVisibilityBody,
-} from "./resource-routes.js";
 import {
   CatalogImageReasonBody,
   ProductCreateBody,
@@ -40,6 +36,10 @@ import {
   ProductUpdateBody,
   ProductVisibilityBody,
 } from "./product-routes.js";
+import {
+  ResourceMutationBody,
+  ResourceVisibilityBody,
+} from "./resource-routes.js";
 import { SettingsPatchBody } from "./settings-routes.js";
 import {
   CollectionCoverBody,
@@ -108,8 +108,7 @@ export type WebCoverageEntry = {
 };
 
 /** Planned API work, keyed by group, with the Linear issue that tracks it. */
-export const plannedGroups = {
-} as const satisfies Record<string, string>;
+export const plannedGroups = {} as const satisfies Record<string, string>;
 
 /** An API write body and the shared schema the web app validates the same input with (rule 7). */
 export type BodyContract = {
