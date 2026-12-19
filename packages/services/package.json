@@ -42,6 +42,10 @@
       "types": "./dist/trends-input.d.ts",
       "default": "./dist/trends-input.js"
     },
+    "./product-input": {
+      "types": "./dist/product-input.d.ts",
+      "default": "./dist/product-input.js"
+    },
     "./fountain-pens": {
       "types": "./dist/fountain-pens.d.ts",
       "default": "./dist/fountain-pens.js"

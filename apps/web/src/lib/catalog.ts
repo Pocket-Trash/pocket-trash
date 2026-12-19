@@ -7,34 +7,12 @@ import {
   type DimensionMeasurement,
   measurementsEqual,
 } from "@package/services/measurements";
-import { z } from "zod";
 
+export {
+  normalizeOptionalUrl,
+  positiveDecimalSchema,
+} from "@package/services/product-input";
 export { nextAvailableSlug, slugify, slugPattern };
-
-/**
- * Trims a URL, removes trailing slashes, and maps an empty result to `null`.
- *
- * @param value - Optional URL text to normalize.
- * @returns The normalized URL or `null`.
- */
-export function normalizeOptionalUrl(value: string): string | null {
-  const normalized = value.trim().replace(/\/+$/, "");
-  return normalized || null;
-}
-
-/**
- * Schema that maps blank optional numeric input to `null` and accepts only positive finite values.
- */
-export const positiveDecimalSchema = z
-  .union([z.string(), z.number(), z.null(), z.undefined()])
-  .transform((value) =>
-    value == null || String(value).trim() === "" ? null : String(value).trim(),
-  )
-  .refine((value) => {
-    if (value === null) return true;
-    const number = Number(value);
-    return Number.isFinite(number) && number > 0;
-  }, "web.catalog.error.positive");
 
 /**
  * Returns a name-sorted copy of the material list.
