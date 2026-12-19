@@ -107,6 +107,32 @@ describe("similar product checks", () => {
           })
         ).map(({ slug }) => slug),
       ).toEqual(["blue-orbit-spinner", "orbit"]);
+      /**
+       * Lists the slugs similar to a proposed spinner name.
+       *
+       * @param name - Proposed name.
+       * @returns Matching slugs, best first.
+       */
+      const slugs = async (name: string) =>
+        (
+          await catalog.findSimilarProducts({
+            makerId: maker.id,
+            name,
+            productTypeSlug: "spinner",
+            viewer,
+          })
+        ).map(({ slug }) => slug);
+      // Half the words is enough, whichever half matches.
+      expect(await slugs("Blue Comet")).toEqual([
+        "blue-orbit-draft",
+        "blue-orbit-spinner",
+        "red-comet",
+      ]);
+      // An extra word still finds the base name.
+      expect(await slugs("Blue Orbit Titanium")).toEqual([
+        "blue-orbit-draft",
+        "blue-orbit-spinner",
+      ]);
       expect(
         await catalog.findSimilarProducts({
           makerId: maker.id,

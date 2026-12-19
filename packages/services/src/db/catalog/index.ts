@@ -5747,14 +5747,15 @@ export function createCatalogService(
         ...new Set(name.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []),
       ].slice(0, 8);
       if (words.length === 0) return [];
-      const matches = sql<number>`${sql.join(
+      // Drizzle inlines nested SQL without brackets, so wrap the sum before `* 2`.
+      const matches = sql<number>`(${sql.join(
         words.map(
           (word) => sql<number>`case when ${word} = any(regexp_split_to_array(
             lower(${schema.product.name}), '[^[:alnum:]]+'
           )) then 1 else 0 end`,
         ),
         sql` + `,
-      )}`;
+      )})`;
       return await db
         .select({
           approvalStatus: schema.product.approvalStatus,
