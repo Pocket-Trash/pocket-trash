@@ -34,7 +34,7 @@ import {
   ResourceVisibilityBody,
 } from "./resource-routes.js";
 import {
-  CatalogImageRestoreBody,
+  CatalogImageReasonBody,
   ProductCreateBody,
   ProductDeletionBody,
   ProductUpdateBody,
@@ -157,8 +157,13 @@ export const bodyContracts: Readonly<Record<string, BodyContract>> = {
     elsewhere: { productId: "path" },
     shared: productDeletionSchema,
   },
+  deleteCatalogImage: {
+    api: CatalogImageReasonBody,
+    elsewhere: { imageId: "path", targetType: "path" },
+    shared: catalogImageDeletionSchema,
+  },
   restoreCatalogImage: {
-    api: CatalogImageRestoreBody,
+    api: CatalogImageReasonBody,
     elsewhere: { imageId: "path", targetType: "path" },
     shared: catalogImageDeletionSchema,
   },
@@ -882,7 +887,7 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
     ],
   },
   updateCollectionItem: { api: ["updateCollectionItem"] },
-  softDeleteCatalogImage: { api: ["deleteStorageFile"] },
+  softDeleteCatalogImage: { api: ["deleteCatalogImage"] },
   restoreCatalogImage: { api: ["restoreCatalogImage"] },
   listCatalogImageTrash: { api: ["listCatalogImageTrash"] },
   setProductVisibility: { api: ["setProductVisibility"] },

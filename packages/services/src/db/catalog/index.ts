@@ -5742,9 +5742,10 @@ export function createCatalogService(
       productTypeSlug,
       viewer,
     }) {
+      // Eight words keep the per-row regex work bounded for very long names.
       const words = [
         ...new Set(name.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []),
-      ];
+      ].slice(0, 8);
       if (words.length === 0) return [];
       const matches = sql<number>`${sql.join(
         words.map(

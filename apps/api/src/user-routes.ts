@@ -60,6 +60,7 @@ export type UserServices = {
     | "searchProducts"
     | "selectCollectionCover"
     | "setVisibility"
+    | "softDeleteImage"
     | "updateProduct"
   >;
   /** Owner-scoped collection reads and writes. */

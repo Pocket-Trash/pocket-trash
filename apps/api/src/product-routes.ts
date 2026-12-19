@@ -63,11 +63,11 @@ export const ProductDeletionBody = productDeletionSchema
   .extend({})
   .openapi("ProductDeletion");
 
-/** Restores a deleted catalog image. */
-export const CatalogImageRestoreBody = catalogImageDeletionSchema
+/** Deletes or restores a catalog image, with an optional staff reason. */
+export const CatalogImageReasonBody = catalogImageDeletionSchema
   .omit({ imageId: true, targetType: true })
   .extend({})
-  .openapi("CatalogImageRestore");
+  .openapi("CatalogImageReason");
 
 /** Kinds of record a catalog image belongs to; rebuilt so it has `.openapi`. */
 const imageTargetType = z.enum(
@@ -99,30 +99,62 @@ const TrashImageSchema = z
 /** Path of a product. */
 const productPath = z.object({ productId: idParam("productId") });
 
+/** Path of a catalog image. */
+const imagePath = z.object({
+  imageId: idParam("imageId"),
+  targetType: imageTargetType.openapi({
+    param: { in: "path", name: "targetType" },
+  }),
+});
+
+/**
+ * Reads a Postgres error code from an error or the error it wraps.
+ *
+ * @param error - Thrown error.
+ * @returns The SQLSTATE code, if any.
+ */
+function postgresCode(error: unknown): string | undefined {
+  for (let current = error; current instanceof Error; current = current.cause) {
+    const { code } = current as Error & {
+      /** SQLSTATE code. */
+      code?: unknown;
+    };
+    if (typeof code === "string") return code;
+  }
+}
+
 /**
  * Maps a catalog failure caused by the request to a response, or rethrows anything else.
  *
  * @param context - Request context.
  * @param error - Thrown error.
+ * @param missing - Message that means the record in the path is missing or hidden.
  * @returns 404, 409, or 422 response.
  * @throws The error when the request did not cause it.
  */
-function catalogErrorResponse(context: Context<ApiEnv>, error: unknown) {
-  if (!(error instanceof Error)) throw error;
-  // shortcut: the catalog service throws plain errors, so this matches their messages as the web does; add a typed error when the service gains one.
-  if (/does not exist/i.test(error.message))
+function catalogErrorResponse(
+  context: Context<ApiEnv>,
+  error: unknown,
+  missing?: string,
+) {
+  const code = postgresCode(error);
+  if (code === "23503")
+    return context.json(
+      { error: "unprocessable", message: "invalid_reference" },
+      422,
+    );
+  if (code === "23505")
+    return context.json({ error: "conflict", message: "already_exists" }, 409);
+  // The catalog service reports rule failures as plain `Error`s; anything else is a server failure.
+  if (!(error instanceof Error) || error.constructor !== Error) throw error;
+  if (missing && error.message === missing)
     return context.json({ error: "not_found" }, 404);
   if (
     /already exists/i.test(error.message) ||
     error.message === "Product is private by an administrator."
   )
     return context.json({ error: "conflict", message: error.message }, 409);
-  if (error.message.startsWith("web."))
-    return context.json(
-      { error: "unprocessable", message: error.message },
-      422,
-    );
-  throw error;
+  return context.json({ error: "unprocessable", message: error.message }, 422);
 }
 
 /** Error responses of the product write routes. */
@@ -197,7 +229,7 @@ export function registerProductRoutes(
       path: "/catalog/products",
       operationId: "createProduct",
       summary: "Add a product to the catalog",
-      description: `New products wait for staff review before other users see them. Returns 409 with \`similar\` when products of the same type and maker share most of the name's words: send the same body with \`confirmed: true\` to add it anyway. Each user can add ${maxProductsPerDay} products a day through the API. Upload images through the storage routes after creating the product.`,
+      description: `New products wait for staff review before other users see them. Returns 409 with \`similar\` when products of the same type and maker share most of the name's words: send the same body with \`confirmed: true\` to add it anyway. Each user can add ${maxProductsPerDay} products in 24 hours, counting products added in the web app. Upload images through the storage routes after creating the product.`,
       tags,
       security,
       middleware: write,
@@ -306,7 +338,7 @@ export function registerProductRoutes(
         await services.trends.refreshPublicCollectionItemTrends();
         return context.json(await toProduct(product, services), 200);
       } catch (error) {
-        return catalogErrorResponse(context, error);
+        return catalogErrorResponse(context, error, "Product does not exist.");
       }
     },
     validationHook,
@@ -339,7 +371,7 @@ export function registerProductRoutes(
         });
         return context.body(null, 204);
       } catch (error) {
-        return catalogErrorResponse(context, error);
+        return catalogErrorResponse(context, error, "Product does not exist.");
       }
     },
     validationHook,
@@ -378,7 +410,7 @@ export function registerProductRoutes(
           ? context.body(null, 204)
           : context.json({ error: "conflict", message: "in_use" }, 409);
       } catch (error) {
-        return catalogErrorResponse(context, error);
+        return catalogErrorResponse(context, error, "Product does not exist.");
       }
     },
     validationHook,
@@ -427,6 +459,39 @@ export function registerProductRoutes(
 
   api.openapi(
     createRoute({
+      method: "delete",
+      path: "/catalog/images/{targetType}/{imageId}",
+      operationId: "deleteCatalogImage",
+      summary: "Move a catalog image to your trash",
+      description:
+        "Restore it from the trash with the restore route. Deleting through the storage routes is permanent instead.",
+      tags,
+      security,
+      middleware: write,
+      request: { body: jsonBody(CatalogImageReasonBody), params: imagePath },
+      responses: {
+        204: { description: "Moved to the trash." },
+        ...productWriteResponses,
+      },
+    }),
+    async (context) => {
+      const { services } = context.get("userRuntime");
+      try {
+        await services.catalog.softDeleteImage({
+          ...context.req.valid("json"),
+          ...context.req.valid("param"),
+          actor: context.get("userActor"),
+        });
+        return context.body(null, 204);
+      } catch (error) {
+        return catalogErrorResponse(context, error, "Image does not exist.");
+      }
+    },
+    validationHook,
+  );
+
+  api.openapi(
+    createRoute({
       method: "post",
       path: "/catalog/images/{targetType}/{imageId}/restore",
       operationId: "restoreCatalogImage",
@@ -435,13 +500,8 @@ export function registerProductRoutes(
       security,
       middleware: write,
       request: {
-        body: jsonBody(CatalogImageRestoreBody),
-        params: z.object({
-          imageId: idParam("imageId"),
-          targetType: imageTargetType.openapi({
-            param: { in: "path", name: "targetType" },
-          }),
-        }),
+        body: jsonBody(CatalogImageReasonBody),
+        params: imagePath,
       },
       responses: {
         204: { description: "Restored." },
@@ -458,7 +518,7 @@ export function registerProductRoutes(
         });
         return context.body(null, 204);
       } catch (error) {
-        return catalogErrorResponse(context, error);
+        return catalogErrorResponse(context, error, "Image does not exist.");
       }
     },
     validationHook,

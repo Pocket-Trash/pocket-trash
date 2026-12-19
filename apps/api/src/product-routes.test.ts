@@ -59,7 +59,23 @@ function setup(
 ) {
   const catalog = {
     countProductsCreatedSince: vi.fn(async () => options.createdToday ?? 0),
-    createProduct: vi.fn(async () => product),
+    createProduct: vi.fn(
+      async (input: {
+        /** Proposed name. */
+        name: string;
+      }) => {
+        if (input.name === "Bad insert")
+          throw new Error("Included insert must be a slider insert.");
+        if (input.name === "Bad maker")
+          throw new Error("Failed query.", {
+            cause: Object.assign(new Error("violates foreign key"), {
+              code: "23503",
+            }),
+          });
+        if (input.name === "Server fault") throw new TypeError("fetch failed");
+        return product;
+      },
+    ),
     deleteProduct: vi.fn(
       async (input: {
         /** Product to delete. */
@@ -87,12 +103,15 @@ function setup(
     listSlugs: vi.fn(async () => ["blue-orbit"]),
     restoreImage: vi.fn(async () => {}),
     setVisibility: vi.fn(async () => {}),
+    softDeleteImage: vi.fn(async () => {}),
     updateProduct: vi.fn(
       async (input: {
         /** Product to edit. */
         productId: number;
       }) => {
         if (input.productId === 99) throw new Error("Product does not exist.");
+        if (input.productId === 98)
+          throw new Error("Color effect does not exist.");
         return product;
       },
     ),
@@ -193,6 +212,38 @@ describe("product routes", () => {
     });
   });
 
+  it("answers request mistakes with 422 and server faults with 500", async () => {
+    const { app } = setup();
+    /**
+     * Creates a confirmed product with a name the fake reacts to.
+     *
+     * @param name - Product name.
+     * @returns The response.
+     */
+    const create = (name: string) =>
+      send(app, "POST", "/catalog/products", {
+        ...body,
+        confirmed: true,
+        name,
+      });
+    const insert = await create("Bad insert");
+    expect(insert.status).toBe(422);
+    expect(await insert.json()).toEqual({
+      error: "unprocessable",
+      message: "Included insert must be a slider insert.",
+    });
+    const maker = await create("Bad maker");
+    expect(maker.status).toBe(422);
+    expect(await maker.json()).toEqual({
+      error: "unprocessable",
+      message: "invalid_reference",
+    });
+    expect((await create("Server fault")).status).toBe(500);
+    // A missing lookup is not a missing product.
+    const lookup = await send(app, "PUT", "/catalog/products/98", body);
+    expect(lookup.status).toBe(422);
+  });
+
   it("edits a product and refreshes item trends", async () => {
     const { app, catalog, trends } = setup();
     const response = await send(app, "PUT", "/catalog/products/5", body);
@@ -239,6 +290,11 @@ describe("product routes", () => {
     expect(JSON.parse(text)).toMatchObject([
       { id: 11, targetId: 5, targetType: "product" },
     ]);
+    const deleted = await send(app, "DELETE", "/catalog/images/product/11", {});
+    expect(deleted.status).toBe(204);
+    expect(catalog.softDeleteImage).toHaveBeenCalledWith(
+      expect.objectContaining({ imageId: 11, targetType: "product" }),
+    );
     const restored = await send(
       app,
       "POST",
