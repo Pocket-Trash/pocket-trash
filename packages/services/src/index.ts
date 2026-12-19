@@ -5,7 +5,11 @@ import type {
   RemoteImageStorageConfig,
   UploadStorageConfig,
 } from "@package/storage";
-import { createUploadStorage, signResourceUrl } from "@package/storage";
+import {
+  createUploadStorage,
+  signImageUrl,
+  signResourceUrl,
+} from "@package/storage";
 import { createDbServices, type DbServices } from "./db/index.js";
 import { createStorageService, type StorageService } from "./storage/index.js";
 
@@ -330,15 +334,20 @@ export class Services {
 
       const db = createDb(config.db);
       this.#client = db;
-      this.#db = createDbServices(db, this.#logger);
+      const configStorage = config.storage;
+      this.#db = createDbServices(
+        db,
+        this.#logger,
+        configStorage &&
+          ((objectPath) => signImageUrl({ ...configStorage, objectPath })),
+      );
       this.#flags = createFeatureFlagsService(
         db,
         this.#db.users,
         this.#logger,
         this.#db.audit,
       );
-      if (config.storage) {
-        const configStorage = config.storage;
+      if (configStorage) {
         const storage = createUploadStorage(configStorage);
         this.#storage = createStorageService({
           audit: this.#db.audit,
@@ -352,6 +361,7 @@ export class Services {
           this.#logger,
           (objectPath) => signResourceUrl({ ...configStorage, objectPath }),
           this.#db.audit,
+          (objectPath) => signImageUrl({ ...configStorage, objectPath }),
         );
       }
     }
@@ -511,7 +521,7 @@ export type {
   UploadResult,
   UploadStorageConfig,
 } from "@package/storage";
-export { signResourceUrl } from "@package/storage";
+export { signImageUrl, signResourceUrl } from "@package/storage";
 export * from "./fountain-pens.js";
 export { signImages } from "./images/sign-images.js";
 export type {

@@ -1,4 +1,5 @@
 import type { Database } from "@package/database";
+import { imageDeliveryUrl } from "@package/storage";
 import { type SQL, sql } from "drizzle-orm";
 
 /** Stable search result kinds emitted by the public search index. */
@@ -214,9 +215,28 @@ function emptyCounts(): SearchCounts {
  * Creates the public full-text search service.
  *
  * @param db - Database connection used for search queries.
+ * @param signImage - Signs a stored image object path; image links stay unsigned without it.
  * @returns Public search operations.
  */
-export function createSearchService(db: Database): SearchService {
+export function createSearchService(
+  db: Database,
+  signImage?: (objectPath: string) => Promise<string>,
+): SearchService {
+  /**
+   * Signs a stored Bunny image URL; Clerk pictures and `assets/` links pass through.
+   *
+   * @param imageUrl - Image URL stored in the search index.
+   * @returns Delivery URL for the image.
+   * @rejects When signing fails.
+   */
+  async function signedImageUrl(imageUrl: string) {
+    const url = new URL(imageUrl);
+    if (!signImage || !url.pathname.startsWith("/images/")) return imageUrl;
+    return imageDeliveryUrl(
+      await signImage(decodeURIComponent(url.pathname.slice(1))),
+    );
+  }
+
   return {
     /**
      * Finds visible public records matching a web-search query.
@@ -301,19 +321,25 @@ export function createSearchService(db: Database): SearchService {
 
       return {
         counts,
-        items: (resultRows.rows as unknown as SearchRow[]).map((row) => ({
-          ...(row.context ? { context: row.context } : {}),
-          href: row.href,
-          highlights: parseSearchHighlight(row.headline),
-          id: Number(row.id),
-          ...(row.imageUrl ? { imageUrl: row.imageUrl } : {}),
-          kind: row.kind,
-          ...(row.ownerIsProfilePublic === null
-            ? {}
-            : { ownerIsProfilePublic: row.ownerIsProfilePublic }),
-          ...(row.parentId === null ? {} : { parentId: Number(row.parentId) }),
-          title: row.title,
-        })),
+        items: await Promise.all(
+          (resultRows.rows as unknown as SearchRow[]).map(async (row) => ({
+            ...(row.context ? { context: row.context } : {}),
+            href: row.href,
+            highlights: parseSearchHighlight(row.headline),
+            id: Number(row.id),
+            ...(row.imageUrl
+              ? { imageUrl: await signedImageUrl(row.imageUrl) }
+              : {}),
+            kind: row.kind,
+            ...(row.ownerIsProfilePublic === null
+              ? {}
+              : { ownerIsProfilePublic: row.ownerIsProfilePublic }),
+            ...(row.parentId === null
+              ? {}
+              : { parentId: Number(row.parentId) }),
+            title: row.title,
+          })),
+        ),
         page,
         pageSize:
           input.surface === "directory" ? resultRows.rows.length : pageSize,
