@@ -294,6 +294,8 @@ export const app = createApp({
         userSettings: services.db.userSettings,
         feedback: services.db.feedback,
         trends: services.db.trends,
+        search: services.db.search,
+        users: services.db.users,
         ...(cdnBaseUrl && tokenKey
           ? {
               /**

@@ -1,14 +1,14 @@
 # User API
 
-Signed-in users can read and change their own collections, items, and settings, read and clear their own notifications, and read, submit, and vote on feedback, through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` list every route, field, and response. This page covers the rules the schemas cannot show.
+Signed-in users can read and change their own collections, items, and settings, read and clear their own notifications, read, submit, and vote on feedback, and browse other users' public collections, makers, and materials, through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` list every route, field, and response. This page covers the rules the schemas cannot show.
 
 ## Sign-in
 
 Send the Clerk session token as `Authorization: Bearer <token>`, with the web app's origin in `Origin`. The token must be issued for that origin. An account being erased gets `401`.
 
-The collection, item, catalog, product, notification, settings, and feedback routes send no CORS headers yet, so a browser page on another origin, including the web app, cannot call them across origins.
+The collection, item, catalog, product, notification, settings, feedback, and public browsing routes send no CORS headers yet, so a browser page on another origin, including the web app, cannot call them across origins.
 
-The collection, item, catalog, product, notification, settings, and feedback routes act as a regular user, even for staff accounts: another user's collection or item returns `404`. The storage routes keep the account's real role.
+The collection, item, catalog, product, notification, settings, feedback, and public browsing routes act as a regular user, even for staff accounts: another user's private collection or item returns `404`. The storage routes keep the account's real role.
 
 ## Rate limits
 
@@ -89,3 +89,12 @@ Before `POST /feedback`, send the title to `POST /feedback/similar` and vote on 
 ## Trends
 
 `GET /trends/public/{chart}` reads one public chart; its shape depends on `chart`. `GET /trends/public/activity` and `GET /trends/public/lifecycle` need `range`. Catalog charts (`catalog-materials`, `product-types`, `pen-refills`) count products exactly. Collection charts round counts to 5 and leave out small categories, flagged by `hasSuppressedValues`, so a missing category is not zero. `activity`, `lifecycle`, `spinners`, and `sliders` show small collection counts as `null`. Snapshot charts return `null` until the first snapshot. `GET /trends/me/{chart}?range=` reads your own charts. `GET /trends/users/{username}` returns a user's public item statuses (the web page's other charts come with public browsing) only while their profile is public and they publish trends; otherwise `items` is empty.
+
+## Browsing other collectors
+
+These routes show what the web app shows you about other users, under the same privacy rules: private collections, items, notes, and prices stay hidden, and a private profile's `username` is `null`. The collection and item routes under `/collectors/{userId}/collections` also return your own private collections and items; the lists of collectors, makers, materials, and product items show public records only.
+
+`GET /collectors` lists collectors and their collections; `GET /collectors/{userId}` adds their items, and `GET /collectors/{userId}/collections/{collectionId}` and `.../items/{collectionItemId}` read one collection or item. Installed parts appear as item IDs; read each through the item route. `GET /users/{username}` turns a public username into its `userId`.
+
+`GET /makers`, `GET /makers/{makerSlug}`, `GET /materials`, and `GET /materials/{materialSlug}?specific=` read the maker and material pages. `GET /products/{typeSlug}` lists every product of a type, and `GET /products/{typeSlug}/{productSlug}/items` lists that product's items in collections you can see. `GET /search?query=` searches public records as the web search page does; `href` is the web app path of each hit.
+

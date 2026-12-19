@@ -62,6 +62,8 @@ function setup() {
       notifications: {} as UserServices["notifications"],
       trends: trends as unknown as UserServices["trends"],
       userSettings: {} as UserServices["userSettings"],
+      search: {} as UserServices["search"],
+      users: {} as UserServices["users"],
     },
   };
   return { app: createApp({ userRuntime: runtime }), collections, trends };

@@ -7,12 +7,14 @@ import {
   type CollectionsService,
   type FeedbackService,
   type NotificationsService,
+  type SearchService,
   signImages,
   type TrendsService,
   type UploadActor,
   type UserCollectionItem,
   type UserCollectionSummary,
   type UserSettingsService,
+  type UsersService,
 } from "@package/services";
 import {
   SEARCH_QUERY_MAX_LENGTH,
@@ -28,6 +30,8 @@ export type UserServices = {
   catalog: Pick<
     CatalogService,
     | "getProduct"
+    | "getPublicMakerDetail"
+    | "getPublicMaterial"
     | "listColorEffects"
     | "listColors"
     | "listFinishes"
@@ -36,8 +40,11 @@ export type UserServices = {
     | "listMaterialSpecifics"
     | "listMaterials"
     | "listPatterns"
+    | "listProducts"
     | "listProductTypes"
     | "listPublicProductTypeTrends"
+    | "listPublicMakers"
+    | "listPublicMaterials"
     | "listSliderMagnetPresets"
     | "searchProducts"
     | "selectCollectionCover"
@@ -54,9 +61,14 @@ export type UserServices = {
     | "getDeletionContext"
     | "getOwnedCollection"
     | "getOwnedItem"
+    | "getPublicCollection"
+    | "getPublicItem"
+    | "listCollectionItems"
     | "listOwned"
     | "listOwnedCollections"
     | "listOwnedStatusItems"
+    | "listOwners"
+    | "listProductItems"
     | "listPublicStatusItems"
   >;
   /** Privacy-filtered public trends and the user's own trends. */
@@ -93,6 +105,10 @@ export type UserServices = {
     | "submit"
     | "toggleVote"
   >;
+  /** Site search over public records. */
+  search: Pick<SearchService, "search">;
+  /** Public profile lookup by username. */
+  users: Pick<UsersService, "getPublicByUsername">;
   /**
    * Signs one image object path for delivery. Leave it out to return stored URLs.
    *
@@ -148,7 +164,7 @@ export const ErrorSchema = z
   .openapi("UserApiError");
 
 /** A delivered image. Signed URLs expire after 120 seconds. */
-const ImageSchema = z
+export const ImageSchema = z
   .object({
     contentType: z.string(),
     createdAt: z.iso.datetime(),
@@ -296,7 +312,7 @@ export const StatusItemSchema = z
   .openapi("CollectionItemStatus");
 
 /** Catalog product detail. */
-const ProductSchema = z
+export const ProductSchema = z
   .object({
     aliases: z.array(z.string()),
     approvalStatus: z.string(),
@@ -508,7 +524,7 @@ export function validationHook(
  * @param services - User services that may sign URLs.
  * @returns Images without deleted entries, storage paths, or account IDs.
  */
-async function toImages(
+export async function toImages(
   images: CatalogImage[],
   services: UserServices,
 ): Promise<z.infer<typeof ImageSchema>[]> {
@@ -518,7 +534,8 @@ async function toImages(
     : live;
   return signed.map((image) => ({
     contentType: image.contentType,
-    createdAt: image.createdAt.toISOString(),
+    // Raw catalog queries return Postgres text, not `Date`.
+    createdAt: new Date(image.createdAt).toISOString(),
     fileName: image.fileName,
     id: image.id,
     position: image.position,
@@ -534,7 +551,7 @@ async function toImages(
  * @param services - User services that may sign URLs.
  * @returns The product response without its owner.
  */
-async function toProduct(
+export async function toProduct(
   product: CatalogProduct,
   services: UserServices,
 ): Promise<z.infer<typeof ProductSchema>> {
