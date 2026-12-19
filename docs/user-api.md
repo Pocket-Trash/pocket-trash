@@ -1,6 +1,6 @@
 # User API
 
-Signed-in users can read and change their own collections, items, and settings, add and edit catalog products, read and clear their own notifications, read, submit, and vote on feedback, share resources, and browse other users' public collections, makers, and materials, through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` list every route, field, and response. This page covers the rules the schemas cannot show.
+Signed-in users can read and change their own collections, items, and settings, add and edit catalog products, read and clear their own notifications, read, submit, and vote on feedback, share resources, and browse other users' public collections, makers, and materials, through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` (also reachable at `/api/docs`) list every route, field, and response. The docs page hides internal webhook, log, and push routes, which carry `x-internal: true` and stay in `openapi.json`. This page covers the rules the schemas cannot show.
 
 ## Sign-in
 
