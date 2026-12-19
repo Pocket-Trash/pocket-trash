@@ -47,6 +47,8 @@ request titles only, not the individual commits already present on the branch.
 | `ci` | `.github/workflows/` and `.githooks/` |
 | `skills` | `.claude/skills/`, `.agents/skills/`, and `.claude/commands/` |
 | `scripts` | `scripts/` directory |
+| `deps` | Dependabot runtime dependency updates |
+| `deps-dev` | Dependabot development dependency updates |
 
 ## Rules
 
