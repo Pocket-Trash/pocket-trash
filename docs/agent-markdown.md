@@ -24,10 +24,10 @@ Every agent response, redirects included, sends `Cache-Control: private, no-stor
 
 ## Add Markdown to a page
 
-1. Add a formatter to `markdownPages` in `apps/web/src/lib/agent-markdown/pages.ts`, keyed by the route ID. It receives the route's `loaderData` and `params` and returns Markdown, or `undefined` for a 404.
-2. Build the Markdown from loader data only. Never fetch more data in the formatter, so the route's guards and privacy checks stay the only gate.
+1. Add a formatter to `markdownPages` in `apps/web/src/lib/agent-markdown/pages.ts`, keyed by the route ID. It receives the route's `loaderData`, `params` and `search`, and returns Markdown, or `undefined` for a 404. Large pages can keep their formatter in its own file, as the trends pages do in `trends.ts`.
+2. Build the Markdown from loader data only. Never fetch more data in the formatter, so the route's guards and privacy checks stay the only gate. When the page filters its data in the component, move that filtering into a shared function so both show the same numbers, as `apps/web/src/lib/public-trends.ts` does.
 3. Reuse existing localization keys in the default locale. Add missing keys in a `localizations` PR first.
-4. Remove the route from `pending` in `apps/web/src/lib/agent-markdown/routes.test.ts`, and add a test to `response.test.ts`.
+4. Remove the route from `pending` in `apps/web/src/lib/agent-markdown/routes.test.ts`, and add a test that formats the page through `markdownResponse`.
 
 A new route fails `routes.test.ts` until it has a formatter, a pending ticket or a named exclusion.
 
