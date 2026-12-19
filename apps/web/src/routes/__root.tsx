@@ -6,13 +6,16 @@ import {
   createRootRoute,
   Outlet,
   Scripts,
+  useRouter,
   useRouterState,
 } from "@tanstack/react-router";
 import { createIsomorphicFn } from "@tanstack/react-start";
 import type React from "react";
+import { useCallback } from "react";
 import { DocumentHead } from "@/components/document-head";
 import { PageFooter } from "@/components/page-footer";
 import { markHydrated } from "@/lib/hydration-marker";
+import { attachImageLinkRenewal } from "@/lib/image-link-renewal";
 import { logger } from "@/lib/logger";
 import { themeStorageKey } from "@/lib/theme";
 import type { ThemeBootstrapState } from "@/lib/theme-bootstrap";
@@ -190,6 +193,17 @@ function RootDocument({
 function RootContent() {
   const loaderData = Route.useLoaderData();
   const themeBootstrap = loaderData.themeBootstrap;
+  const router = useRouter();
+  const renewImageLinks = useCallback(
+    /**
+     * Watches routed content for images whose links expired.
+     *
+     * @param node - Routed content wrapper.
+     * @returns Cleanup that stops watching.
+     */
+    (node: HTMLDivElement) => attachImageLinkRenewal(node, router),
+    [router],
+  );
 
   return (
     <>
@@ -203,7 +217,10 @@ function RootContent() {
         }}
       />
       <AppProviders initialUiPreferences={loaderData.uiPreferences}>
-        <div className="flex min-h-svh flex-col bg-background text-foreground">
+        <div
+          className="flex min-h-svh flex-col bg-background text-foreground"
+          ref={renewImageLinks}
+        >
           <div className="flex flex-1 flex-col">
             <Outlet />
           </div>
