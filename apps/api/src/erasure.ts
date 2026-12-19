@@ -1,3 +1,4 @@
+import type { ClerkClient } from "@clerk/backend";
 import { isClerkAPIResponseError } from "@clerk/backend/errors";
 import {
   ErasureOperationError,
@@ -29,6 +30,9 @@ type ClerkUsers = {
   getUser(userId: string): Promise<unknown>;
 };
 
+/** Clerk API key operations needed by account erasure. */
+type ClerkApiKeys = Pick<ClerkClient["apiKeys"], "list" | "revoke">;
+
 /**
  * Creates the ordered external operations used by the erasure state machine.
  *
@@ -36,6 +40,8 @@ type ClerkUsers = {
  * @returns Erasure operations for snapshot, inaccessibility, deletion, and verification steps.
  */
 export function createErasureOperations(input: {
+  /** Clerk API key client. */
+  apiKeys: ClerkApiKeys;
   /** Clerk user client. */
   clerk: ClerkUsers;
   /** Database erasure service. */
@@ -99,14 +105,17 @@ export function createErasureOperations(input: {
       await input.erasure.eraseDatabase(targetClerkId(request.targetClerkId));
     },
     /**
-     * Deletes the Clerk identity and returns known provider retention windows.
+     * Revokes the user's API keys, deletes the Clerk identity, and returns known provider retention windows.
      *
      * @param request - Active erasure request.
      * @returns External-provider retention exceptions with expiration timestamps.
-     * @rejects When the target identity is missing or Clerk deletion fails.
+     * @rejects When the target identity is missing, an API key revoke fails, or Clerk deletion fails.
      */
     providers: async (request) => {
-      await deleteClerkUser(input.clerk, targetClerkId(request.targetClerkId));
+      const clerkId = targetClerkId(request.targetClerkId);
+      // A live key could recreate the user's row after erasure, so revoke before deleting.
+      await revokeApiKeys(input.apiKeys, clerkId);
+      await deleteClerkUser(input.clerk, clerkId);
       const deletedAt = now();
       return {
         exceptions: [
@@ -153,6 +162,55 @@ export async function drainErasureQueue(
     processed += 1;
   }
   return processed;
+}
+
+/**
+ * Revokes every valid API key a Clerk user owns, including keys created while revoking.
+ *
+ * @param apiKeys - Clerk API key client.
+ * @param clerkId - Clerk user identifier.
+ * @rejects {ErasureOperationError} When Clerk cannot list or revoke a key for a user it still has.
+ */
+async function revokeApiKeys(apiKeys: ClerkApiKeys, clerkId: string) {
+  const revoked = new Set<string>();
+  // Revoked keys leave the valid list, so re-read the first page until it is empty.
+  for (;;) {
+    const keys = await listValidApiKeys(apiKeys, clerkId);
+    if (keys.length === 0) return;
+    for (const { id } of keys) {
+      // Clerk still lists a key we revoked: fail and retry later instead of looping.
+      if (revoked.has(id)) {
+        throw new ErasureOperationError("clerk_api_key_revoke_failed");
+      }
+      try {
+        await apiKeys.revoke({
+          apiKeyId: id,
+          revocationReason: "account_erased",
+        });
+      } catch {
+        throw new ErasureOperationError("clerk_api_key_revoke_failed");
+      }
+      revoked.add(id);
+    }
+  }
+}
+
+/**
+ * Lists the first page of a Clerk user's valid API keys.
+ *
+ * @param apiKeys - Clerk API key client.
+ * @param clerkId - Clerk user identifier.
+ * @returns Valid API keys, or none when Clerk no longer has the user.
+ * @rejects {ErasureOperationError} When Clerk cannot list the keys.
+ */
+async function listValidApiKeys(apiKeys: ClerkApiKeys, clerkId: string) {
+  try {
+    return (await apiKeys.list({ limit: 100, subject: clerkId })).data;
+  } catch (error) {
+    // A user Clerk already deleted has no keys left to list.
+    if (isMissing(error)) return [];
+    throw new ErasureOperationError("clerk_api_key_revoke_failed");
+  }
 }
 
 /**
