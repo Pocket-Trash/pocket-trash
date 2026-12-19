@@ -7,10 +7,7 @@ import {
 } from "@tanstack/react-start/server";
 import { serverEnv } from "@/env/server";
 import { toMarkdownRequest } from "@/lib/agent-markdown/request";
-import {
-  markdownResponse,
-  withAgentHeaders,
-} from "@/lib/agent-markdown/response";
+import { markdownResponse, serveMarkdown } from "@/lib/agent-markdown/response";
 import { handleLogIngestionRequest } from "@/lib/log-ingestion";
 import { s } from "@/lib/services";
 
@@ -72,10 +69,19 @@ function createServerEntry(entry: Handlers): ServerEntry {
         const agent = toMarkdownRequest(request);
         if (agent) {
           const [, ...rest] = args;
-          return withAgentHeaders(
-            await entry.markdownFetch(agent.request, ...rest),
-            { mdSuffix: agent.mdSuffix, url: request.url },
-          );
+          return await serveMarkdown({
+            agent,
+            /**
+             * Runs the Markdown handler with the original server context.
+             *
+             * @param cleaned - Signed-out request.
+             * @returns Handler response.
+             */
+            fetch: async (cleaned) =>
+              await entry.markdownFetch(cleaned, ...rest),
+            logger: s.logger,
+            url: request.url,
+          });
         }
 
         const response = await entry.fetch(...args);

@@ -32,8 +32,8 @@
 const agentUserAgent =
   /^Claude-User \(claude-code\/[\d.]+|^claude-code\/[\d.]+|compatible; Claude-User\/|^Claude-User$|\bChatGPT-User\/|\bPerplexity-User\/|\bGoogle-Jetski-Antigravity\b|\bgrok-agent\//iu;
 
-/** Profiles have no `.md` address, because a username can end in `.md`. */
-const profilePath = /^\/users\//u;
+/** Profiles have no `.md` address, because a username can end in `.md`. Pages under a profile keep theirs. */
+const profilePath = /^\/users\/[^/]+\/?$/u;
 
 /** A signed-out request for a page's Markdown. */
 export type MarkdownRequest = {

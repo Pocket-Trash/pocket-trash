@@ -1,7 +1,7 @@
 import { loggerMessages } from "@package/logger";
 import { describe, expect, it, vi } from "vitest";
 import { getHelpDocuments } from "@/lib/help-content";
-import { markdownResponse, withAgentHeaders } from "./response";
+import { markdownResponse, serveMarkdown, withAgentHeaders } from "./response";
 
 /** Logger stub that records errors. */
 const logger = { error: vi.fn() };
@@ -134,5 +134,59 @@ describe("withAgentHeaders", () => {
       { mdSuffix: false, url: "https://pocket-trash.test/help/old" },
     );
     expect(response.headers.get("location")).toBe("/help");
+  });
+});
+
+describe("serveMarkdown", () => {
+  const agent = {
+    mdSuffix: true,
+    request: new Request("https://pocket-trash.test/privacy"),
+  };
+
+  it("logs a thrown failure and answers with a Markdown 500 and agent headers", async () => {
+    logger.error.mockClear();
+    const response = await serveMarkdown({
+      agent,
+      /**
+       * Fails like a formatter that throws.
+       *
+       * @returns Never resolves.
+       * @rejects Always, with a formatter error.
+       */
+      fetch: () => Promise.reject(new Error("formatter failed")),
+      logger,
+      url: "https://pocket-trash.test/privacy.md",
+    });
+    expect(response.status).toBe(500);
+    expect(response.headers.get("content-type")).toBe(
+      "text/markdown; charset=utf-8",
+    );
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.text()).toMatch(/^# /u);
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      loggerMessages.web.routeError,
+      expect.objectContaining({
+        attributes: { format: "markdown", route: "/privacy" },
+      }),
+    );
+  });
+
+  it("sends the cleaned request and keeps .md on its redirect", async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response(null, {
+          headers: { location: "/changelog" },
+          status: 307,
+        }),
+    );
+    const response = await serveMarkdown({
+      agent,
+      fetch,
+      logger,
+      url: "https://pocket-trash.test/changelog.md?page=1",
+    });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(agent.request);
+    expect(response.headers.get("location")).toBe("/changelog.md");
+    expect(response.headers.get("x-robots-tag")).toBe("noindex");
   });
 });

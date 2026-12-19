@@ -5,7 +5,7 @@ import {
   type TranslationKey,
 } from "@pocket-trash/localizations";
 import { markdownPages, type RouteId } from "./pages";
-import { markdownLocation } from "./request";
+import { type MarkdownRequest, markdownLocation } from "./request";
 
 /** Loaded route match as the router reports it. */
 type Match = {
@@ -36,6 +36,17 @@ function markdown(body: string, status: number, method: string) {
   });
 }
 
+/** Logger that records failed agent requests. */
+type ErrorLogger = {
+  /**
+   * Logs one error.
+   *
+   * @param message - Logger message.
+   * @param fields - Attributes and error.
+   */
+  error(message: string, fields: object): void;
+};
+
 /**
  * Formats a status page from its localized title and description.
  *
@@ -51,7 +62,33 @@ function statusPage(title: TranslationKey, description: TranslationKey) {
    * @returns English text.
    */
   const t = (key: TranslationKey) => formatTranslation(key, {}, DEFAULT_LOCALE);
-  return `# ${t(title)}\n\n${t(description)}\n\n[${t("web.page.notFound.returnHome")}](/index.md)\n`;
+  return `# ${t(title)}\n\n${t(description)}\n\n[${t("web.page.notFound.returnHome")}](/)\n`;
+}
+
+/**
+ * Logs a failed agent request and builds its Markdown 500.
+ *
+ * @param logger - Logger for the failure.
+ * @param route - Route ID or path that failed.
+ * @param error - The failure.
+ * @param method - Request method.
+ * @returns Markdown 500 response.
+ */
+function failure(
+  logger: ErrorLogger,
+  route: string,
+  error: unknown,
+  method: string,
+) {
+  logger.error(loggerMessages.web.routeError, {
+    attributes: { format: "markdown", route },
+    error,
+  });
+  return markdown(
+    statusPage("web.page.error.title", "web.page.error.description"),
+    500,
+    method,
+  );
 }
 
 /**
@@ -72,15 +109,7 @@ export function markdownResponse({
   status,
 }: {
   /** Logger for failed pages. */
-  logger: {
-    /**
-     * Logs one error.
-     *
-     * @param message - Logger message.
-     * @param fields - Attributes and error.
-     */
-    error(message: string, fields: object): void;
-  };
+  logger: ErrorLogger;
   /** Matched routes, outermost first. */
   matches: readonly Match[];
   /** Request method. */
@@ -89,17 +118,8 @@ export function markdownResponse({
   status: number;
 }) {
   const failed = matches.find((match) => match.status === "error");
-  if (failed || status >= 500) {
-    logger.error(loggerMessages.web.routeError, {
-      attributes: { format: "markdown", route: failed?.routeId ?? "unknown" },
-      error: failed?.error,
-    });
-    return markdown(
-      statusPage("web.page.error.title", "web.page.error.description"),
-      500,
-      method,
-    );
-  }
+  if (failed || status >= 500)
+    return failure(logger, failed?.routeId ?? "unknown", failed?.error, method);
   const notFound = markdown(
     statusPage("web.page.notFound.title", "web.page.notFound.description"),
     404,
@@ -143,4 +163,49 @@ export function withAgentHeaders(
     status: response.status,
     statusText: response.statusText,
   });
+}
+
+/**
+ * Serves an agent request through the Markdown handler. Anything it throws
+ * becomes a logged Markdown 500, and every response gets the agent headers.
+ *
+ * @param input - Agent request and handler.
+ * @param input.agent - Cleaned agent request.
+ * @param input.fetch - Markdown handler.
+ * @param input.logger - Logger for failures.
+ * @param input.url - URL the agent requested.
+ * @returns Response for the agent.
+ */
+export async function serveMarkdown({
+  agent,
+  fetch,
+  logger,
+  url,
+}: {
+  /** Cleaned agent request. */
+  agent: MarkdownRequest;
+  /**
+   * Markdown handler.
+   *
+   * @param request - Cleaned request.
+   * @returns Handler response.
+   */
+  fetch: (request: Request) => Promise<Response>;
+  /** Logger for failures. */
+  logger: ErrorLogger;
+  /** URL the agent requested. */
+  url: string;
+}) {
+  let response: Response;
+  try {
+    response = await fetch(agent.request);
+  } catch (error) {
+    response = failure(
+      logger,
+      new URL(agent.request.url).pathname,
+      error,
+      agent.request.method,
+    );
+  }
+  return withAgentHeaders(response, { mdSuffix: agent.mdSuffix, url });
 }

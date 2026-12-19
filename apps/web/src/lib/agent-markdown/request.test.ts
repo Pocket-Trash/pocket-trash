@@ -90,6 +90,12 @@ describe("toMarkdownRequest", () => {
     expect(toMarkdownRequest(request("/privacy.md"))?.mdSuffix).toBe(true);
   });
 
+  it("gives pages under a profile a .md address", () => {
+    expect(
+      toMarkdownRequest(request("/users/roy/trends.md"))?.request.url,
+    ).toBe("https://pocket-trash.test/users/roy/trends");
+  });
+
   it("gives user profiles no .md address", () => {
     expect(toMarkdownRequest(request("/users/roy.md"))).toBeNull();
     expect(
@@ -154,6 +160,7 @@ describe("markdownLocation", () => {
     ["/changelog?page=2", "/changelog.md?page=2"],
     ["https://pocket-trash.test/terms-of-service", "/terms-of-service.md"],
     ["/users/roy", "/users/roy"],
+    ["/users/roy/trends", "/users/roy/trends.md"],
     [
       "https://accounts.example.test/sign-in",
       "https://accounts.example.test/sign-in",
