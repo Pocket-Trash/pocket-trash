@@ -56,11 +56,16 @@ The pilot proved the `GITHUB_TOKEN` path: GitHub held CI on every marker head
 as `action_required` until a maintainer approved it, on #561 before and after a
 refresh. Roy chose a dedicated GitHub App instead, so CI runs on the final head
 without a click. The App has Contents write and Pull requests read on this
-repository only, and no webhook. Its client ID and private key are the
-Dependabot secrets `DEPENDABOT_CHANGESET_APP_CLIENT_ID` and
-`DEPENDABOT_CHANGESET_APP_PRIVATE_KEY`, which only Dependabot-triggered runs
-read. Only Dependabot-triggered runs mint a repository-scoped token, just before
-the writer. The App's own marker push and any human push re-run the writer with
+repository only, and no webhook. Its client ID and private key,
+`DEPENDABOT_CHANGESET_APP_CLIENT_ID` and `DEPENDABOT_CHANGESET_APP_PRIVATE_KEY`,
+are secrets of the `dependabot-changesets` environment, whose deployment
+branches are limited to `main`. The writer job names that environment, and
+`pull_request_target` runs it from `main`. A Dependabot-triggered
+`pull_request_target` run does not read Dependabot secrets: the first live run
+on #561 got empty values from them. Fork PRs cannot reach the key, because
+`pull_request_target` runs the base workflow. Only runs
+whose actor is Dependabot mint a repository-scoped token, just before the
+writer. The App's own marker push and any human push re-run the writer with
 the read-only `GITHUB_TOKEN` (`contents` and `pull-requests` read): a matching
 marker is a no-op, a human commit still fails and any needed write gets a 403.
 The workflow names the App login `pocket-trash-changesets[bot]` as the only
@@ -68,6 +73,18 @@ accepted marker author, and the writer stops if the minted App differs. A
 leftover `github-actions[bot]` marker needs a Dependabot refresh. Without App
 secrets the mint fails, no marker lands and the Changeset gate keeps the PR
 blocked.
+
+Proven on #561 on 2026-12-19: the marker `a41b83c` was authored by
+`pocket-trash-changesets[bot]`, CI, Deploy (preview) and Logger Live started and
+passed on it with no approval, and the App-triggered writer re-run skipped the
+mint and exited without a write.
+
+Exposure: as a repository Actions secret, any non-fork workflow run, including
+`push` and `pull_request` runs from branches here, could read the App key. A
+leaked key keeps minting write tokens after the leaker loses access, and its
+commits pass the marker-author check. The `main`-only environment closes that:
+branch workflows cannot deploy to it, so only workflows merged to `main` can
+read the key. Rotate the key if a `main` workflow ever exposes it.
 
 Trade-off: the approval click was also a human gate before CI, with its
 secrets, ran a dependency update. The seven-day release age, build-script
