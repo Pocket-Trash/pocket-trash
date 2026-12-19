@@ -24,6 +24,7 @@ import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { routePath } from "hono/route";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { clerkWebhookPath } from "./clerk-webhooks.js";
+import { registerFeedbackRoutes } from "./feedback-routes.js";
 import { linearWebhookPath, linearWebhookSchema } from "./linear-webhooks.js";
 import { registerNotificationRoutes } from "./notification-routes.js";
 import { registerSettingsRoutes } from "./settings-routes.js";
@@ -1335,6 +1336,7 @@ export function createApp(dependencies: AppDependencies = {}) {
   registerUserWriteRoutes(api, resolveUserRuntime);
   registerNotificationRoutes(api, resolveUserRuntime);
   registerSettingsRoutes(api, resolveUserRuntime);
+  registerFeedbackRoutes(api, resolveUserRuntime);
 
   app.route(apiPrefix, api);
   app.openAPIRegistry.registerPath({

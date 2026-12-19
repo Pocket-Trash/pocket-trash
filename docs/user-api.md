@@ -1,14 +1,14 @@
 # User API
 
-Signed-in users can read and change their own collections, items, and settings, and read and clear their own notifications, through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` list every route, field, and response. This page covers the rules the schemas cannot show.
+Signed-in users can read and change their own collections, items, and settings, read and clear their own notifications, and read, submit, and vote on feedback, through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` list every route, field, and response. This page covers the rules the schemas cannot show.
 
 ## Sign-in
 
 Send the Clerk session token as `Authorization: Bearer <token>`, with the web app's origin in `Origin`. The token must be issued for that origin. An account being erased gets `401`.
 
-The collection, item, catalog, product, notification, and settings routes send no CORS headers yet, so a browser page on another origin, including the web app, cannot call them across origins.
+The collection, item, catalog, product, notification, settings, and feedback routes send no CORS headers yet, so a browser page on another origin, including the web app, cannot call them across origins.
 
-The collection, item, catalog, product, notification, and settings routes act as a regular user, even for staff accounts: another user's collection or item returns `404`. The storage routes keep the account's real role.
+The collection, item, catalog, product, notification, settings, and feedback routes act as a regular user, even for staff accounts: another user's collection or item returns `404`. The storage routes keep the account's real role.
 
 ## Rate limits
 
@@ -31,7 +31,7 @@ Every error body is `{ "error": "<code>" }`. Validation errors add `fieldErrors`
 | 404 | The record in the path is missing or belongs to someone else |
 | 409 | The product is already owned and not confirmed, or a collection name is taken |
 | 413 | The JSON body is over 256 KB |
-| 422 | A collection rule rejects the write, or an ID in the body is not usable; `message` says which |
+| 422 | A collection rule rejects the write, an ID in the body is not usable, or the feedback limit is reached; `message` says which |
 | 429 | The rate limit was reached |
 | 500 | Anything else |
 
@@ -81,3 +81,7 @@ The API returns `400` instead of changing sale data without warning:
 ## Settings
 
 `GET /settings` returns the defaults with `hasSavedSettings: false` until the user saves something. `PATCH /settings` needs at least one field; an empty patch returns `400` with `fieldErrors` under the empty key `""`. `isProfilePublic` makes the profile public, and `publishTrends` makes trends public only while the profile is public, so change them only when the user asks. `locale: null` clears the saved language, but the web app saves the language it is showing again on the next visit. Account deletion and beta features stay in the web app.
+
+## Feedback
+
+Before `POST /feedback`, send the title to `POST /feedback/similar` and vote on a match instead of submitting a duplicate. Staff review new feedback before other users see it. A user with 60 open requests (pending, requested, planned, or in progress) gets `422` with `message: "web.feedback.new.limit"`. `GET /feedback` and `GET /feedback/completed` return at most 40 items; use `search` to narrow them. `POST /feedback/{feedbackId}/vote` toggles your vote, so a retry undoes it: read `hasVoted` in the response. The submitter's own vote stays. Only requested, planned, and in-progress feedback takes votes; others return `404`.

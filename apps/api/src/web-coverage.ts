@@ -8,10 +8,15 @@ import {
   collectionItemDeletionSchema,
   collectionWriteSchema,
 } from "@package/services/collection-input";
+import {
+  feedbackSubmitSchema,
+  feedbackTitleSchema,
+} from "@package/services/feedback-input";
 import { notificationReadSchema } from "@package/services/notification-input";
 import { userSettingsPatchSchema } from "@package/services/user-settings-input";
 import ts from "typescript";
 import { z } from "zod";
+import { FeedbackSubmitBody, FeedbackTitleBody } from "./feedback-routes.js";
 import { NotificationReadBody } from "./notification-routes.js";
 import { SettingsPatchBody } from "./settings-routes.js";
 import {
@@ -85,7 +90,6 @@ export const plannedGroups = {
   products: "ENG-731",
   trends: "ENG-732",
   resources: "ENG-733",
-  feedback: "ENG-734",
   publicBrowsing: "ENG-736",
 } as const satisfies Record<string, string>;
 
@@ -135,6 +139,8 @@ export const bodyContracts: Readonly<Record<string, BodyContract>> = {
     shared: notificationReadSchema,
   },
   updateSettings: { api: SettingsPatchBody, shared: userSettingsPatchSchema },
+  findSimilarFeedback: { api: FeedbackTitleBody, shared: feedbackTitleSchema },
+  submitFeedback: { api: FeedbackSubmitBody, shared: feedbackSubmitSchema },
 };
 
 /**
@@ -859,12 +865,15 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
     exempt: "web-only",
     why: "Permission check that shows or hides admin links.",
   },
-  submitFeedback: { planned: "feedback" },
-  findDuplicateFeedback: { planned: "feedback" },
-  hasMyFeedback: { planned: "feedback" },
-  listActiveFeedback: { planned: "feedback" },
-  listCompletedFeedback: { planned: "feedback" },
-  listMyFeedback: { planned: "feedback" },
+  submitFeedback: { api: ["submitFeedback"] },
+  findDuplicateFeedback: { api: ["findSimilarFeedback"] },
+  hasMyFeedback: {
+    exempt: "web-only",
+    why: "Shows or hides the web app's My feedback tab; GET /feedback/mine lists the same feedback.",
+  },
+  listActiveFeedback: { api: ["listActiveFeedback"] },
+  listCompletedFeedback: { api: ["listCompletedFeedback"] },
+  listMyFeedback: { api: ["listMyFeedback"] },
   listPendingFeedback: { exempt: "admin" },
   listAdminActiveFeedback: { exempt: "admin" },
   listAdminAllActiveFeedback: { exempt: "admin" },
@@ -872,9 +881,9 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   listFeedbackArchiveStatuses: { exempt: "admin" },
   listFeedbackMergeTargets: { exempt: "admin" },
   listFeedbackNotifications: { exempt: "admin" },
-  loadActiveFeedbackSnapshot: { planned: "feedback" },
-  loadCompletedFeedbackSnapshot: { planned: "feedback" },
-  loadMyFeedbackSnapshot: { planned: "feedback" },
+  loadActiveFeedbackSnapshot: { api: ["listActiveFeedback"] },
+  loadCompletedFeedbackSnapshot: { api: ["listCompletedFeedback"] },
+  loadMyFeedbackSnapshot: { api: ["listMyFeedback"] },
   loadFeedbackNotificationsSnapshot: { exempt: "admin" },
   loadAdminFeedbackSnapshot: { exempt: "admin" },
   markFeedbackNotificationRead: { exempt: "admin" },
@@ -885,7 +894,7 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   getLinearPlanOptions: { exempt: "admin" },
   planFeedback: { exempt: "admin" },
   syncFeedbackStatus: { exempt: "admin" },
-  toggleFeedbackVote: { planned: "feedback" },
+  toggleFeedbackVote: { api: ["toggleFeedbackVote"] },
   // lib/notifications.ts
   claimNotificationToasts: {
     exempt: "web-only",

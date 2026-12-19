@@ -3,12 +3,12 @@ import type {
   ListAdminFeedbackOptions,
 } from "@package/services";
 import { hasPermission } from "@package/services/authorization";
+import {
+  feedbackSubmitSchema,
+  feedbackTitleSchema,
+} from "@package/services/feedback-input";
 import { createServerFn } from "@tanstack/react-start";
 import { requirePermission } from "@/lib/authorization";
-import {
-  type FeedbackCategory,
-  feedbackCategories,
-} from "@/lib/feedback-shared";
 import type { LinearPlanningOptions } from "@/lib/linear";
 import { getResourceViewer, requireResourceUploader } from "@/lib/resources";
 import { localizedServerError } from "@/lib/server-errors";
@@ -581,11 +581,9 @@ async function getLinearToken(clerkId: string) {
  * @throws When the payload or any feedback field is invalid.
  */
 export function parseFeedbackInput(input: unknown) {
-  const value = parseRecord(input);
-  const title = parseString(value.title, 120);
-  const description = parseString(value.description, 5000);
-  const category = parseCategory(value.category);
-  return { category, description, title };
+  const result = feedbackSubmitSchema.safeParse(input);
+  if (!result.success) throw invalidFeedbackRequest();
+  return result.data;
 }
 
 /** Normalizes public feedback search and pagination input.
@@ -610,7 +608,9 @@ export function parseFeedbackListInput(input: unknown) {
  * @throws When the payload or title is invalid.
  */
 export function parseFeedbackTitleInput(input: unknown) {
-  return { title: parseString(parseRecord(input).title, 120) };
+  const result = feedbackTitleSchema.safeParse(input);
+  if (!result.success) throw invalidFeedbackRequest();
+  return result.data;
 }
 
 /** Parses editable feedback fields with a feedback identifier.
@@ -777,22 +777,6 @@ function parseRecord(input: unknown): Record<string, unknown> {
   return input as Record<string, unknown>;
 }
 
-/** Normalizes a required string within a maximum length.
- *
- * @param value - Untrusted field value.
- * @param maxLength - Maximum accepted character count.
- * @returns The trimmed non-empty string.
- * @throws When the value is missing, empty, non-string, or too long.
- */
-function parseString(value: unknown, maxLength: number) {
-  if (typeof value !== "string") throw invalidFeedbackRequest();
-  const normalized = value.trim();
-  if (!normalized || normalized.length > maxLength) {
-    throw invalidFeedbackRequest();
-  }
-  return normalized;
-}
-
 /** Parses a non-negative pagination offset.
  *
  * @param value - Untrusted offset value.
@@ -817,20 +801,6 @@ function parseSearch(value: unknown) {
   const search = value.trim();
   if (search.length > 120) throw invalidFeedbackRequest();
   return search;
-}
-
-/** Parses an optional feedback category.
- *
- * @param value - Untrusted category value.
- * @returns A supported category, or `undefined` for an empty value.
- * @throws When a non-empty category is unsupported.
- */
-function parseCategory(value: unknown): FeedbackCategory | undefined {
-  if (value === undefined || value === null || value === "") return undefined;
-  if (!feedbackCategories.includes(value as FeedbackCategory)) {
-    throw invalidFeedbackRequest();
-  }
-  return value as FeedbackCategory;
 }
 
 /** Creates the localized generic feedback validation error.
