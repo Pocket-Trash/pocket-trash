@@ -230,11 +230,16 @@ export function createSearchService(
    * @rejects When signing fails.
    */
   async function signedImageUrl(imageUrl: string) {
-    const url = new URL(imageUrl);
-    if (!signImage || !url.pathname.startsWith("/images/")) return imageUrl;
-    return imageDeliveryUrl(
-      await signImage(decodeURIComponent(url.pathname.slice(1))),
-    );
+    if (!signImage) return imageUrl;
+    let objectPath: string;
+    try {
+      const { pathname } = new URL(imageUrl);
+      if (!pathname.startsWith("/images/")) return imageUrl;
+      objectPath = decodeURIComponent(pathname.slice(1));
+    } catch {
+      return imageUrl;
+    }
+    return imageDeliveryUrl(await signImage(objectPath));
   }
 
   return {
@@ -327,8 +332,14 @@ export function createSearchService(
             href: row.href,
             highlights: parseSearchHighlight(row.headline),
             id: Number(row.id),
+            // The directory reads only IDs, so it skips signing.
             ...(row.imageUrl
-              ? { imageUrl: await signedImageUrl(row.imageUrl) }
+              ? {
+                  imageUrl:
+                    input.surface === "directory"
+                      ? row.imageUrl
+                      : await signedImageUrl(row.imageUrl),
+                }
               : {}),
             kind: row.kind,
             ...(row.ownerIsProfilePublic === null

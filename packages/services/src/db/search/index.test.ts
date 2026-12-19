@@ -138,4 +138,46 @@ describe("public search", () => {
       "https://cdn.example.test/assets/static/no-image.png",
     ]);
   });
+
+  it("passes unparseable links through and skips signing for the directory", async () => {
+    const row = {
+      context: null,
+      headline: "Bolt",
+      href: "/products/pens/bolt",
+      id: "1",
+      kind: "product",
+      ownerIsProfilePublic: null,
+      parentId: null,
+      title: "Bolt",
+    };
+    const stored = "https://cdn.example.test/images/products/1/a.jpg";
+    const execute = vi
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [
+          { ...row, imageUrl: "not a url" },
+          { ...row, imageUrl: "https://cdn.example.test/images/%zz.jpg" },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ ...row, imageUrl: stored }] })
+      .mockResolvedValueOnce({ rows: [] });
+    const signImage = vi.fn(async () => "https://cdn.example.test/signed");
+    const service = createSearchService(
+      { execute } as unknown as Database,
+      signImage,
+    );
+
+    const page = await service.search({ query: "bolt", surface: "page" });
+    expect(page.items.map((item) => item.imageUrl)).toEqual([
+      "not a url",
+      "https://cdn.example.test/images/%zz.jpg",
+    ]);
+    const directory = await service.search({
+      query: "bolt",
+      surface: "directory",
+    });
+    expect(directory.items[0]?.imageUrl).toBe(stored);
+    expect(signImage).not.toHaveBeenCalled();
+  });
 });

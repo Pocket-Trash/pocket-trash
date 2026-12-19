@@ -338,8 +338,9 @@ export class Services {
       this.#db = createDbServices(
         db,
         this.#logger,
-        configStorage &&
-          ((objectPath) => signImageUrl({ ...configStorage, objectPath })),
+        configStorage?.tokenKey
+          ? (objectPath) => signImageUrl({ ...configStorage, objectPath })
+          : undefined,
       );
       this.#flags = createFeatureFlagsService(
         db,
