@@ -78,6 +78,7 @@ import {
   writeProductAdminAudit,
   writeProductAudit,
 } from "../audit/products.js";
+import { notifyApprovalDecision } from "../notifications/index.js";
 import { searchQueryExpression } from "../search/index.js";
 import type { UsersService } from "../users/index.js";
 import { CollectionRuleError } from "./collection-rule-error.js";
@@ -419,6 +420,13 @@ export {
 export type CatalogApprovalStatus = "approved" | "pending" | "rejected";
 /** Administrative transition accepted by a catalog approval workflow. */
 export type CatalogApprovalAction = "approve" | "reject" | "reverse";
+/** Outcome of one approval decision. */
+export type ApprovalDecisionResult = {
+  /** Resulting durable approval state. */
+  approvalStatus: CatalogApprovalStatus;
+  /** Owner notified in the decision's transaction, for a push after commit; `null` when none. */
+  notifiedClerkId: string | null;
+};
 /** Product approval state retained for existing service consumers. */
 export type ProductApprovalStatus = CatalogApprovalStatus;
 /** Product approval action retained for existing service consumers. */
@@ -1599,7 +1607,7 @@ export type CatalogService = {
    * Applies one authorized product approval transition.
    *
    * @param input - Product decision, actor, and nonblank reason.
-   * @returns The resulting durable approval state.
+   * @returns The resulting approval state, and the owner it notified.
    * @rejects When authorization, validation, lookup, persistence, or auditing fails.
    */
   decideProductApproval(input: {
@@ -1611,7 +1619,7 @@ export type CatalogService = {
     productId: number;
     /** Nonblank reason for the decision. */
     reason: string;
-  }): Promise<CatalogApprovalStatus>;
+  }): Promise<ApprovalDecisionResult>;
   /**
    * Returns product.
    *
@@ -2588,7 +2596,7 @@ export type CollectionsService = {
    * Applies a serialized collection-item approval decision with transactional auditing.
    *
    * @param input - Authenticated staff action, target, and nonblank reason.
-   * @returns The resulting durable approval state.
+   * @returns The resulting approval state, and the owner it notified.
    * @rejects When authorization, validation, lookup, persistence, or auditing fails.
    */
   decideItemApproval(input: {
@@ -2600,7 +2608,7 @@ export type CollectionsService = {
     collectionItemId: number;
     /** Nonblank reason for the decision. */
     reason: string;
-  }): Promise<CatalogApprovalStatus>;
+  }): Promise<ApprovalDecisionResult>;
   /**
    * Adds one Pen or Pen-part product with its owned part snapshot.
    *
@@ -4291,7 +4299,7 @@ export function createCatalogService(
      * Applies one serialized product approval transition.
      *
      * @param input - Authorized approval decision.
-     * @returns The resulting durable approval state.
+     * @returns The resulting approval state, and the owner it notified.
      * @rejects When authorization, validation, lookup, persistence, or auditing fails.
      */
     async decideProductApproval(input) {
@@ -4312,6 +4320,7 @@ export function createCatalogService(
               .select({
                 approvalStatus: schema.product.approvalStatus,
                 approvalDecidedAt: schema.product.approvalDecidedAt,
+                name: schema.product.name,
                 ownerClerkId: schema.product.ownerClerkId,
               })
               .from(schema.product)
@@ -4368,7 +4377,16 @@ export function createCatalogService(
               reason,
               targetId: input.productId,
             });
-            return approvalStatus;
+            const notifiedClerkId = await notifyApprovalDecision(tx, {
+              actorClerkId: input.actor.clerkId,
+              name: product.name,
+              ownerClerkId: product.ownerClerkId,
+              reason,
+              sendId: `approval:product:${input.productId}:${approvalStatus}:${occurredAt.toISOString()}`,
+              status: approvalStatus,
+              target: "product",
+            });
+            return { approvalStatus, notifiedClerkId };
           }),
         actorAttributes(input.actor.clerkId, { productId: input.productId }),
       );
@@ -6669,7 +6687,7 @@ export function createCollectionsService(
      * Applies one serialized collection-item approval transition with transactional auditing.
      *
      * @param input - Authorized approval decision.
-     * @returns The resulting durable approval state.
+     * @returns The resulting approval state, and the owner it notified.
      * @rejects When authorization, validation, lookup, persistence, or auditing fails.
      */
     async decideItemApproval(input) {
@@ -6692,12 +6710,20 @@ export function createCollectionsService(
               .select({
                 approvalStatus: schema.collectionItem.approvalStatus,
                 approvalDecidedAt: schema.collectionItem.approvalDecidedAt,
+                name: sql<
+                  string | null
+                >`coalesce(${schema.collectionItem.displayName}, (select name from product where id = collection_catalog_product(${schema.collectionItem.id})))`,
                 ownerId: schema.collectionItem.ownerId,
+                ownerClerkId: schema.user.clerkId,
               })
               .from(schema.collectionItem)
+              .innerJoin(
+                schema.user,
+                eq(schema.user.id, schema.collectionItem.ownerId),
+              )
               .where(eq(schema.collectionItem.id, input.collectionItemId))
               .limit(1)
-              .for("update");
+              .for("update", { of: schema.collectionItem });
             if (!item)
               throw new CollectionRuleError(
                 "not_found",
@@ -6751,7 +6777,16 @@ export function createCollectionsService(
               reason,
               targetId: input.collectionItemId,
             });
-            return approvalStatus;
+            const notifiedClerkId = await notifyApprovalDecision(tx, {
+              actorClerkId: input.actor.clerkId,
+              name: item.name || `#${input.collectionItemId}`,
+              ownerClerkId: item.ownerClerkId,
+              reason,
+              sendId: `approval:item:${input.collectionItemId}:${approvalStatus}:${occurredAt.toISOString()}`,
+              status: approvalStatus,
+              target: "collectionItem",
+            });
+            return { approvalStatus, notifiedClerkId };
           }),
         actorAttributes(input.actor.clerkId, {
           collectionItemId: input.collectionItemId,

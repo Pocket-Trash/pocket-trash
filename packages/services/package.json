@@ -68,6 +68,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.13",
+    "@package/markdown": "workspace:*",
     "@package/tsconfig": "workspace:*",
     "@types/pg": "^8.23.1",
     "pg": "8.23.1"

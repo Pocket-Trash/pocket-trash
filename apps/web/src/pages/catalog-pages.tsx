@@ -2116,9 +2116,13 @@ export function CatalogApprovalControls({
         {approvalStatusLabel(t, status)}
       </Badge>
       <label className="text-sm font-medium" htmlFor={reasonId}>
-        {t("web.catalog.approval.reasonLabel")}
+        {t("web.catalog.approval.ownerReasonLabel")}
       </label>
+      <p className="m-0 text-sm text-muted-foreground" id={`${reasonId}-help`}>
+        {t("web.catalog.approval.ownerReasonHelp")}
+      </p>
       <textarea
+        aria-describedby={`${reasonId}-help`}
         className="min-h-20 rounded-md border border-input bg-background px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
         disabled={pending}
         id={reasonId}

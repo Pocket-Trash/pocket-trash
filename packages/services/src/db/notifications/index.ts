@@ -1,5 +1,6 @@
 import { type Database, schema } from "@package/database";
 import { type Logger, loggerMessages } from "@package/logger";
+import { formatTranslation, resolveLocale } from "@pocket-trash/localizations";
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { type Actor, hasPermission } from "../../authorization.js";
 import { hashLogIdentifier } from "../../logging.js";
@@ -152,6 +153,92 @@ export type NotificationsService = {
     recipientCount: number;
   }>;
 };
+
+/**
+ * Makes user text show exactly as typed inside a Markdown message: escapes every ASCII
+ * punctuation character and puts each typed line in its own paragraph, since the shared
+ * renderer allows no line breaks. Indentation is dropped so no line becomes a code block.
+ * Typed web addresses still render as working links.
+ *
+ * @param text - Text to show literally.
+ * @returns Markdown that renders as the text.
+ */
+export function escapeMarkdown(text: string) {
+  return text
+    .split(/\r\n?|\n/u)
+    .map((line) => line.trim().replace(/[!-/:-@[-`{-~]/gu, "\\$&"))
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** Longest target name a notification shows, so the reason always fits. */
+const approvalNameMaxLength = 200;
+
+/** Database operations a caller's transaction offers for writing one notification. */
+type NotificationTransaction = Pick<Database, "execute" | "select">;
+
+/** Where an approval notification goes and why. */
+export type ApprovalNotificationInput = {
+  /** Owner's Clerk ID; `null` sends nothing. */
+  ownerClerkId: string | null;
+  /** Staff member deciding; deciding on their own target sends nothing. */
+  actorClerkId: string;
+  /** Kind of target, which picks the text. */
+  target: "product" | "collectionItem";
+  /** Target name, shown escaped. */
+  name: string;
+  /** Resulting approval status. */
+  status: "approved" | "pending" | "rejected";
+  /** Reason staff typed, shown escaped. */
+  reason: string;
+  /** ID unique to this decision, so a replay adds nothing. */
+  sendId: string;
+};
+
+/**
+ * Saves an approval notification for the owner inside the decision's transaction, in the
+ * owner's saved language or en-US.
+ *
+ * @param tx - The decision's transaction.
+ * @param input - Owner, decision, and text values.
+ * @returns The owner's Clerk ID when a notification was saved, otherwise `null`.
+ * @rejects When the lookup or insert fails, which rolls the decision back.
+ */
+export async function notifyApprovalDecision(
+  tx: NotificationTransaction,
+  input: ApprovalNotificationInput,
+): Promise<string | null> {
+  if (!input.ownerClerkId || input.ownerClerkId === input.actorClerkId)
+    return null;
+  const [owner] = await tx
+    .select({ id: schema.user.id, locale: schema.userSettings.locale })
+    .from(schema.user)
+    .leftJoin(
+      schema.userSettings,
+      eq(schema.userSettings.userId, schema.user.id),
+    )
+    .where(eq(schema.user.clerkId, input.ownerClerkId))
+    .limit(1);
+  if (!owner) return null;
+  const locale = owner.locale ? resolveLocale(owner.locale) : "en-US";
+  const key =
+    `web.notifications.approval.${input.target}.${input.status}` as const;
+  const title = formatTranslation(`${key}.title`, {}, locale);
+  // A 200-character name and a 1,000-character reason stay well under the 5,000 limit even escaped.
+  const name = Array.from(input.name).slice(0, approvalNameMaxLength).join("");
+  const message = formatTranslation(
+    `${key}.message`,
+    { name: escapeMarkdown(name), reason: escapeMarkdown(input.reason) },
+    locale,
+  );
+  const created = await tx.execute(sql`
+    insert into user_notifications (user_id, send_id, title, message)
+    values (${owner.id}, ${input.sendId}, ${title}, ${message})
+    on conflict (send_id, user_id) do nothing
+    returning id
+  `);
+  return created.rows.length ? input.ownerClerkId : null;
+}
 
 /**
  * Trims text and enforces the stored length limit.
