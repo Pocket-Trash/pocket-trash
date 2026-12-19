@@ -15,7 +15,8 @@
     "test": "vitest run",
     "test:ci": "vitest run",
     "test:watch": "vitest",
-    "users:reconcile": "tsx ../../packages/infisical-runner/src/cli.ts api users:reconcile -- tsx src/scripts/reconcile-clerk-users.ts"
+    "users:reconcile": "tsx ../../packages/infisical-runner/src/cli.ts api users:reconcile -- tsx src/scripts/reconcile-clerk-users.ts",
+    "users:revoke-banned-keys": "tsx ../../packages/infisical-runner/src/cli.ts api users:revoke-banned-keys -- tsx src/scripts/revoke-banned-user-api-keys.ts"
   },
   "dependencies": {
     "@clerk/backend": "3.26.4",

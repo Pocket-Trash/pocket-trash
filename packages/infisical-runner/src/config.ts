@@ -83,6 +83,12 @@ export const commandSecrets = {
       paths: [cloudflareToolsSecretPath],
     },
     "users:reconcile": apiCommandSecretConfig,
+    // One-time backfill for production bans; needs only the production Clerk key.
+    "users:revoke-banned-keys": {
+      allowServerSecrets: true,
+      environmentSlug: "prod",
+      paths: [apiSecretPath],
+    },
   },
   bunny: {
     audit: {
