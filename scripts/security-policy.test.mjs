@@ -67,8 +67,26 @@ test("gates artifacts, releases, and deployments on the audit", () => {
   }
 });
 
+test("keeps security overrides as caret floors and compatibility pins exact", () => {
+  const overrides = [
+    ...workspacePolicy
+      .split("\noverrides:\n")[1]
+      .matchAll(/^ {2}"([^"]+)": "([^"]+)"$/gmu),
+  ];
+  const exact = new Set([
+    "drizzle-orm",
+    "drizzle-orm@1.0.0-rc.4>expo-sqlite",
+    "lightningcss",
+  ]);
+  assert.ok(overrides.length > exact.size);
+  for (const [, selector, target] of overrides) {
+    if (exact.has(selector)) assert.doesNotMatch(target, /^\^/u, selector);
+    else assert.match(target, /^\^\d+\.\d+\.\d+$/u, selector);
+  }
+});
+
 test("pins patched Sharp releases across transitive paths", () => {
-  assert.match(workspacePolicy, /"sharp@0\.35": "0\.35\.5"/);
+  assert.match(workspacePolicy, /"sharp@0\.35": "\^0\.35\.5"/);
   assert.match(workspaceLockfile, /sharp@0\.35\.5/);
   assert.doesNotMatch(workspaceLockfile, /sharp@0\.35\.4/);
 });
