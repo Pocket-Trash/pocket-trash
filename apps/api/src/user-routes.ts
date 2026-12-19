@@ -156,13 +156,13 @@ export type UserRuntime = {
    *
    * @param request - Incoming request.
    * @param limit - Per-user limit for the route.
-   * @returns The actor, `null` for a rejected token, origin, or account, or `"rate_limited"`.
+   * @returns The actor, `null` for a rejected credential, origin, or account, `"rate_limited"`, or `"clerk_busy"` when API key verification is throttled.
    * @rejects When authentication infrastructure fails.
    */
   authenticate(
     request: Request,
     limit?: UserLimit,
-  ): Promise<UploadActor | "rate_limited" | null>;
+  ): Promise<UploadActor | "rate_limited" | "clerk_busy" | null>;
   /**
    * Releases request-scoped resources such as the database pool.
    *
@@ -458,6 +458,18 @@ export const idParam = (name: string) =>
     .positive()
     .openapi({ param: { in: "path", name } });
 
+/**
+ * Answers a request whose API key was not verified because the shared cap or Clerk's own rate limit was reached.
+ *
+ * @param context - Request context.
+ * @returns A 503 JSON response with `retry-after`.
+ */
+export function clerkBusy(context: Context<ApiEnv>): Response {
+  // shortcut: a fixed 10 s matches Clerk's 10 s Backend API window; pass Clerk's retryAfter through if that ever differs.
+  context.header("retry-after", "10");
+  return context.json({ error: "service_unavailable" }, 503);
+}
+
 /** Responses every user route can return. */
 export const commonResponses = {
   400: {
@@ -467,11 +479,12 @@ export const commonResponses = {
   401: {
     content: { "application/json": { schema: ErrorSchema } },
     description:
-      "Missing or invalid session token, disallowed origin, or an account being erased.",
+      "Missing, invalid, or revoked session token or API key, a session token from a disallowed origin, or an account being erased or banned.",
   },
   429: {
     content: { "application/json": { schema: ErrorSchema } },
-    description: "The per-user read limit was reached. Retry after 60 seconds.",
+    description:
+      "The per-user read or write limit, or for API keys the per-IP limit, was reached. Retry after 60 seconds.",
     headers: {
       "retry-after": {
         description: "Seconds to wait before retrying.",
@@ -482,6 +495,17 @@ export const commonResponses = {
   500: {
     content: { "application/json": { schema: ErrorSchema } },
     description: "The request failed unexpectedly.",
+  },
+  503: {
+    content: { "application/json": { schema: ErrorSchema } },
+    description:
+      "API key verification is throttled, by the shared cap or by Clerk. Retry after 10 seconds.",
+    headers: {
+      "retry-after": {
+        description: "Seconds to wait before retrying.",
+        schema: { type: "string" as const, const: "10" },
+      },
+    },
   },
 };
 
@@ -527,6 +551,7 @@ export function userMiddleware(
         context.header("retry-after", "60");
         return context.json({ error: "rate_limited" }, 429);
       }
+      if (actor === "clerk_busy") return clerkBusy(context);
       if (!actor) return context.json({ error: "unauthorized" }, 401);
       // Staff tokens act as regular users here, so they cannot read other people's records.
       context.set("userActor", { ...actor, role: "user" });
