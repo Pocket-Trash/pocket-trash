@@ -243,13 +243,18 @@ describe("public trends Markdown", () => {
       expect(body).toContain(heading);
     }
     expect(body).toContain("| Product type | Catalog products |");
-    expect(body).toContain("| Spinner | 18 |");
-    expect(body).toContain("| Pen | 7 |");
+    expect(body).toContain("| [Spinner](/trends?productTypeId=1000) | 18 |");
+    expect(body).toContain("| [Pen](/trends?productTypeId=1002) | 7 |");
     expect(body).toContain("| [Titanium](/materials/titanium) | 14 |");
     expect(body).toContain(
       "| [Machine Era](/products?maker=4000&view=all) | 20 | 30 |",
     );
-    expect(body).toContain("| Grail | ≈ 25 | 1 |");
+    expect(body).toContain("| [Grail](/trends?status=grail) | ≈ 25 | 1 |");
+    // Below the threshold the app-wide total is withheld, not zero.
+    expect(body).toContain(
+      "| [Favorite](/trends?status=favorite) | Hidden | 0 |",
+    );
+    expect(body).not.toContain("Product type: ");
     expect(body).toContain("Last updated Oct 14, 2026");
     expect(body).toContain("Collection-item Trends may be out of date.");
   });
@@ -261,12 +266,19 @@ describe("public trends Markdown", () => {
       range: "30-days",
     });
     expect(body).toContain("Time range: 30 days");
-    expect(body).toContain("| Spinner | 18 |");
-    expect(body).not.toContain("| Pen | 7 |");
+    expect(body).toMatch(/^Product type: Spinner$/mu);
+    expect(body).toContain(
+      "| [Spinner](/trends?productTypeId=1000&range=30-days) | 18 |",
+    );
+    expect(body).toContain(
+      "| [Grail](/trends?productTypeId=1000&range=30-days&status=grail) |",
+    );
+    expect(body).not.toContain("[Pen]");
     expect(body).toContain("## Spinner details");
     const material = await render("/trends", trendsData(), {
       materialId: "3000",
     });
+    expect(material).toMatch(/^Material: Titanium$/mu);
     expect(material).toContain("| [6Al-4V](/materials/titanium/6al-4v) | 9 |");
     expect(material).not.toContain("| [Titanium](/materials/titanium) | 14 |");
     expect(material).not.toContain("## Spinner details");
@@ -342,7 +354,9 @@ describe("public trends Markdown", () => {
       }),
       { status: "sold" },
     );
-    expect(body).toContain("| A\\\\\\|B | 3 |");
+    expect(body).toContain(
+      "| [A\\\\\\|B](/trends?status=sold&productTypeId=1000) | 3 |",
+    );
     expect(body).toContain(
       "- Sold # Heading \\[x\\](https://example.com): Sold item; no public item page is available.",
     );
@@ -375,6 +389,60 @@ describe("public trends Markdown", () => {
     );
     expect(leading).toContain("- \\# 1 Prototype: ");
     expect(leading).toContain("- 1\\. Spare: ");
+  });
+
+  it("adds the chart's grouped rows when it groups values", async () => {
+    const weights = Array.from({ length: 9 }, (_, index) => ({
+      catalogCount: 1,
+      collectionCount: index === 0 ? null : 5,
+      key: `${40 + index}`,
+      label: `${40 + index}`,
+      numericValue: 40 + index,
+    }));
+    const formats = Array.from({ length: 9 }, (_, index) => ({
+      compatiblePenCount: 9 - index,
+      key: `${index}`,
+      label: `Format ${index}`,
+      standaloneRefillCount: 1,
+    }));
+    const data = trendsData({
+      penRefillTrends: {
+        penCoveragePercent: 80,
+        penProductTypeId: 1002,
+        refillProductTypeId: 1003,
+        values: formats,
+      },
+      spinnerTrends: {
+        catalogProductCount: 9,
+        productTypeId: 1000,
+        trends: [
+          {
+            coveragePercent: 100,
+            hasSuppressedCollectionValues: true,
+            metric: "weight",
+            unit: "g",
+            values: weights,
+          },
+          {
+            coveragePercent: 100,
+            hasSuppressedCollectionValues: false,
+            metric: "length",
+            unit: "mm",
+            values: [],
+          },
+        ],
+      },
+    });
+    const spinner = await render("/trends", data, { productTypeId: 1000 });
+    expect(spinner).toContain("| 40–41 g | 1 | Hidden |");
+    expect(spinner).toContain("#### Exact values");
+    expect(spinner).toContain("| 48 g | 1 | 5 |");
+    expect(spinner).toContain(
+      "No catalog products are available for these filters.",
+    );
+    const pens = await render("/trends", data, { productTypeId: 1002 });
+    expect(pens).toContain("| Other | 1 | 1 |");
+    expect(pens).toContain("| Format 8 | 1 | 1 |");
   });
 
   it("lists the items of the status in the address", async () => {
@@ -419,7 +487,7 @@ describe("public trends Markdown", () => {
       "Catalog records added: 0 · Added to Pocket Trash: 0",
     );
     expect(body).toContain("Acquisitions: — · Departures: —");
-    expect(body).toContain("No collection items match this status.");
+    expect(body).toContain("| [Grail](/trends?status=grail) | Hidden | 0 |");
     expect(body).not.toContain("| Product type | Catalog products |");
   });
 });
@@ -477,6 +545,31 @@ describe("personal trends Markdown", () => {
     });
     expect(body).toContain("| [Plate](/products/slider/plate) | 1 |");
     expect(body).not.toContain("| [Product](/products/slider/product) |");
+  });
+
+  it("names the filters and links each status with them", async () => {
+    const body = await render(
+      "/users/$username/trends",
+      {
+        ...owner,
+        statusItems: [
+          {
+            collectionId: 2,
+            collectionItemId: 3,
+            current: true,
+            name: "Public grail",
+            ownerUserId: 1,
+            productId: 100,
+            statuses: ["grail"],
+          },
+        ],
+      },
+      { makerId: 11 },
+    );
+    expect(body).toMatch(/^Maker: Other maker$/mu);
+    expect(body).toContain(
+      "[Grail](/users/collector/trends?makerId=11&status=grail)",
+    );
   });
 
   it("explains filters that match nothing", async () => {

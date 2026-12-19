@@ -14,6 +14,8 @@ import {
   DEFAULT_LOCALE,
   type TranslationKey,
 } from "@pocket-trash/localizations";
+import { penRefillTrendChartValues } from "@/components/pen-refill-trend-visualization";
+import { spinnerTrendChartValues } from "@/components/spinner-trend-visualization";
 import { catalogProductTypeLabel, formatCatalogCopy } from "@/lib/catalog-copy";
 import {
   type CatalogTrendsSearch,
@@ -179,6 +181,75 @@ function lastUpdated(generatedAt: Date) {
 }
 
 /**
+ * Builds a trends address with some filters changed, as the page's controls do.
+ *
+ * @param path - Trends page path.
+ * @param filters - Current filters.
+ * @param change - Filters to set or clear.
+ * @returns Address.
+ */
+function trendsHref(
+  path: string,
+  filters: CatalogTrendsSearch,
+  change: Partial<CatalogTrendsSearch>,
+) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries({ ...filters, ...change }))
+    if (value !== undefined) query.set(key, String(value));
+  const search = query.toString();
+  return search ? `${path}?${search}` : path;
+}
+
+/**
+ * Names the active filters, so scoped numbers are not read as site-wide.
+ *
+ * @param filters - Current filters.
+ * @param names - Names for the selected IDs, when the loaded data has them.
+ * @param names.productType - Product type name.
+ * @param names.material - Material name.
+ * @param names.materialSpecific - Specific material name.
+ * @param names.maker - Maker name.
+ * @param names.product - Product name.
+ * @returns One line, or `undefined` when no filter is set.
+ */
+function filterLine(
+  filters: CatalogTrendsSearch,
+  names: {
+    /** Product type name. */
+    productType?: string;
+    /** Material name. */
+    material?: string;
+    /** Specific material name. */
+    materialSpecific?: string;
+    /** Maker name. */
+    maker?: string;
+    /** Product name. */
+    product?: string;
+  },
+) {
+  const parts = (
+    [
+      ["web.trends.productType", filters.productTypeId, names.productType],
+      ["web.trends.material", filters.materialId, names.material],
+      [
+        "web.trends.materialSpecific",
+        filters.materialSpecificId,
+        names.materialSpecific,
+      ],
+      ["web.trends.maker", filters.makerId, names.maker],
+      ["web.trends.product", filters.productId, names.product],
+    ] as const
+  ).flatMap(([key, id, name]) =>
+    id === undefined ? [] : [`${t(key)}: ${name ? text(name) : `#${id}`}`],
+  );
+  if (filters.status)
+    parts.push(
+      `${t("web.collectionItemStatusTrends.status")}: ${t(statusLabelKeys[filters.status])}`,
+    );
+  return parts.length ? parts.join(" · ") : undefined;
+}
+
+/**
  * Formats a time series as a table of periods.
  *
  * @param periods - Period starts.
@@ -209,13 +280,22 @@ function timeSeries(
  * @param input.items - Public items with statuses.
  * @param input.selected - Status in the address, if any.
  * @param input.totals - App-wide totals, on the public trends page only.
+ * @param input.href - Address that selects a status.
  * @returns Markdown section.
  */
 function statusSection({
+  href,
   items,
   selected,
   totals,
 }: {
+  /**
+   * Builds the address that selects a status.
+   *
+   * @param status - Status to select.
+   * @returns Address.
+   */
+  href: (status: CollectionItemStatusSearch) => string;
   /** Public items with statuses. */
   items: CollectionItemStatusTrendItem[];
   /** Status in the address, if any. */
@@ -239,7 +319,7 @@ function statusSection({
         ? "web.collectionItemStatusTrends.privacy"
         : "web.collectionItemStatusTrends.publicOnly",
     ),
-    counts.some(({ count }) => count > 0)
+    appWide || counts.some(({ count }) => count > 0)
       ? table(
           [
             t("web.collectionItemStatusTrends.status"),
@@ -247,8 +327,11 @@ function statusSection({
             ...(appWide ? [t("web.collectionItemMetadata.public")] : []),
           ],
           counts.map((value) => [
-            t(statusLabelKeys[value.status]),
-            `${value.approximate ? "≈ " : ""}${numbers.format(value.count)}`,
+            link(t(statusLabelKeys[value.status]), href(value.status)),
+            // Below the threshold the service drops the app-wide total; the public count is not it.
+            appWide && !value.approximate
+              ? t("web.trends.suppressed")
+              : `${value.approximate ? "≈ " : ""}${numbers.format(value.count)}`,
             ...(appWide ? [numbers.format(value.publicCount)] : []),
           ]),
         )
@@ -336,20 +419,41 @@ function detailSection(
         t("web.trends.coverage", {
           coverage: decimal.format(trend.coveragePercent),
         }),
-        table(
-          [
-            t("web.trends.value"),
-            t("web.trends.catalogProducts"),
-            t("web.trends.approximateItems"),
-          ],
-          trend.values.map((value) => [
-            value.numericValue === null
-              ? text(value.label)
-              : `${measurement.format(value.numericValue)} ${trend.unit}`,
-            value.catalogCount,
-            shown(value.collectionCount),
-          ]),
-        ),
+        trend.values.length === 0 && t("web.trends.empty"),
+        // Past eight values the page's chart groups them into ranges or Other.
+        trend.values.length > 8 &&
+          table(
+            [
+              t("web.trends.value"),
+              t("web.trends.catalogProducts"),
+              t("web.trends.approximateItems"),
+            ],
+            spinnerTrendChartValues(
+              trend,
+              DEFAULT_LOCALE,
+              t("web.trends.other"),
+            ).map((value) => [
+              text(value.label),
+              value.catalogCount,
+              shown(value.collectionCount),
+            ]),
+          ),
+        trend.values.length > 8 && `#### ${t("web.trends.exactValues")}`,
+        trend.values.length > 0 &&
+          table(
+            [
+              t("web.trends.value"),
+              t("web.trends.catalogProducts"),
+              t("web.trends.approximateItems"),
+            ],
+            trend.values.map((value) => [
+              value.numericValue === null
+                ? text(value.label)
+                : `${measurement.format(value.numericValue)} ${trend.unit}`,
+              value.catalogCount,
+              shown(value.collectionCount),
+            ]),
+          ),
         trend.hasSuppressedCollectionValues && t(keys.suppressed),
       ).trimEnd(),
     ),
@@ -466,9 +570,63 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
       materialTrendHref(value),
     );
   const { penRefillTrends: pens } = data;
+  /**
+   * Formats refill formats as a table.
+   *
+   * @param values - Refill format rows.
+   * @returns Table.
+   */
+  const penTable = (values: PublicPenRefillTrends["values"]) =>
+    table(
+      [
+        t("web.trends.refillFormat"),
+        t("web.pens.refill.compatiblePens"),
+        t("web.trends.standaloneRefills"),
+      ],
+      values.map((value) => [
+        text(value.label),
+        value.compatiblePenCount,
+        value.standaloneRefillCount,
+      ]),
+    );
+  const materials = [
+    ...data.catalogMaterialTrends,
+    ...(data.collectionMaterialTrends?.itemValues ?? []),
+  ];
+  const makerProducts = [
+    ...(data.makerProductTrends?.makerValues ?? []),
+    ...(data.makerProductTrends?.productValues ?? []),
+  ];
+  const productType = [
+    ...data.catalogTrends,
+    ...(data.collectionTrends?.values ?? []),
+    ...(data.partAccessoryTrends?.values ?? []),
+  ].find((trend) => trend.productTypeId === productTypeId)?.productTypeName;
   return blocks(
     `# ${t("web.trends.title")}`,
+    filterLine(filters, {
+      maker: makerProducts.find((value) => value.makerId === filters.makerId)
+        ?.makerName,
+      material:
+        materials.find((value) => value.materialId === filters.materialId)
+          ?.materialName ?? undefined,
+      materialSpecific:
+        materials.find(
+          (value) => value.materialSpecificId === filters.materialSpecificId,
+        )?.materialSpecificName ?? undefined,
+      product:
+        makerProducts.find((value) => value.productId === filters.productId)
+          ?.productName ?? undefined,
+      productType: productType && typeLabel(productType),
+    }),
     statusSection({
+      /**
+       * Selects a status, keeping the other filters.
+       *
+       * @param status - Status to select.
+       * @returns Address.
+       */
+      href: (status) => trendsHref("/trends", filters, { status }),
       items: data.statusItems,
       selected: filters.status,
       totals: data.statusTrends,
@@ -528,7 +686,14 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
         ? table(
             [t("web.trends.productType"), t("web.trends.catalogProducts")],
             scoped.catalogTrends.map((trend) => [
-              text(typeLabel(trend.productTypeName)),
+              link(
+                typeLabel(trend.productTypeName),
+                trendsHref("/trends", filters, {
+                  makerId: undefined,
+                  productId: undefined,
+                  productTypeId: trend.productTypeId,
+                }),
+              ),
               trend.count,
             ]),
           )
@@ -564,18 +729,13 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
             maximumFractionDigits: 1,
           }).format(pens.penCoveragePercent),
         }),
-        table(
-          [
-            t("web.trends.refillFormat"),
-            t("web.pens.refill.compatiblePens"),
-            t("web.trends.standaloneRefills"),
-          ],
-          pens.values.map((value) => [
-            text(value.label),
-            value.compatiblePenCount,
-            value.standaloneRefillCount,
-          ]),
-        ),
+        // Past eight formats the page's chart groups the rest into Other.
+        pens.values.length > 8 &&
+          penTable(
+            penRefillTrendChartValues(pens.values, t("web.trends.other")),
+          ),
+        pens.values.length > 8 && `#### ${t("web.trends.exactValues")}`,
+        penTable(pens.values),
       ).trimEnd(),
     blocks(
       `## ${t("web.trends.catalogMaterials")}`,
@@ -768,7 +928,39 @@ export function personalTrendsPage({ loaderData, search }: MarkdownMatch) {
       `- ${t("web.userTrends.collectionSize" as TranslationKey)}: ${trends.itemCount}`,
       `- ${t("web.userTrends.collectionCount" as TranslationKey)}: ${trends.collectionCount}`,
     ].join("\n"),
-    statusSection({ items: owner.statusItems, selected: filters.status }),
+    filterLine(filters, {
+      maker: owner.items.find((item) => item.makerId === filters.makerId)
+        ?.makerName,
+      material: owner.items
+        .flatMap((item) => item.materials)
+        .find((material) => material.id === filters.materialId)?.name,
+      materialSpecific: owner.items
+        .flatMap((item) => item.materials)
+        .find(
+          (material) => material.specific?.id === filters.materialSpecificId,
+        )?.specific?.name,
+      product: owner.items.find((item) => item.productId === filters.productId)
+        ?.name,
+      productType: owner.items.find(
+        (item) => item.productTypeId === filters.productTypeId,
+      )?.productTypeName,
+    }),
+    statusSection({
+      /**
+       * Selects a status, keeping the other filters.
+       *
+       * @param status - Status to select.
+       * @returns Address.
+       */
+      href: (status) =>
+        trendsHref(
+          `/users/${encodeURIComponent(owner.username ?? "")}/trends`,
+          filters,
+          { status },
+        ),
+      items: owner.statusItems,
+      selected: filters.status,
+    }),
     ...(
       [
         [
