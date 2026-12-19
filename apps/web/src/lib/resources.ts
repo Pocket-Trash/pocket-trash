@@ -1,7 +1,18 @@
 import type { ResourceTrashItem } from "@package/services";
 import { hasPermission } from "@package/services/authorization";
+import {
+  maxResourceCategoryFilters,
+  resourceCategorySearchLength,
+  resourceFormInput,
+  resourceMutationSchema,
+  resourceUpdateSchema,
+  resourceUploadSchema,
+  resourceVersionUploadSchema,
+  resourceVisibilitySchema,
+} from "@package/services/resource-input";
 import { formatTranslation } from "@pocket-trash/localizations";
 import { createServerFn } from "@tanstack/react-start";
+import type { output, ZodType } from "zod";
 import { activeAuth as auth } from "@/lib/auth";
 import { getActor, requireActor, requirePermission } from "@/lib/authorization";
 
@@ -190,7 +201,7 @@ export const listResourceCategories = createServerFn({ method: "GET" })
            */
           search: string;
         }
-      ).search.slice(0, 60),
+      ).search.slice(0, resourceCategorySearchLength),
     };
   })
   .handler(async ({ data }) => {
@@ -439,7 +450,7 @@ export function parseResourceDirectoryInput(input: unknown) {
   ).categorySlugs;
   if (
     !Array.isArray(categorySlugs) ||
-    categorySlugs.length > 10 ||
+    categorySlugs.length > maxResourceCategoryFilters ||
     categorySlugs.some((slug) => typeof slug !== "string")
   ) {
     throw invalidResourceRequest();
@@ -523,34 +534,7 @@ export async function requireResourceAdmin(getAuth: typeof auth = auth) {
  */
 export function parseResourceUpload(input: unknown) {
   if (!(input instanceof FormData)) throw invalidResourceRequest();
-  const name = input.get("name");
-  const description = input.get("description");
-  const files = input.getAll("files");
-  const images = input.getAll("images");
-  const categories = input.getAll("categories");
-
-  if (
-    typeof name !== "string" ||
-    typeof description !== "string" ||
-    files.length === 0 ||
-    files.length > 10 ||
-    files.some((file) => !isFile(file)) ||
-    images.length === 0 ||
-    images.length > 10 ||
-    images.some((image) => !isFile(image)) ||
-    categories.length === 0 ||
-    categories.some((category) => typeof category !== "string")
-  ) {
-    throw invalidResourceRequest();
-  }
-
-  return {
-    categories: categories as string[],
-    description,
-    files: files as File[],
-    images: images as File[],
-    name,
-  };
+  return parseWith(resourceUploadSchema, resourceFormInput(input));
 }
 
 /**
@@ -563,40 +547,7 @@ export function parseResourceUpload(input: unknown) {
  */
 export function parseResourceUpdate(input: unknown) {
   if (!(input instanceof FormData)) throw invalidResourceRequest();
-  const resourceId = Number(input.get("resourceId"));
-  const name = input.get("name");
-  const description = input.get("description");
-  const images = input.getAll("images").filter(isFile);
-  const retainedImageIds = input.getAll("retainedImageIds").map(Number);
-  const categories = input.getAll("categories");
-  const reason = parseReason(input.get("reason"));
-
-  if (
-    !Number.isSafeInteger(resourceId) ||
-    resourceId <= 0 ||
-    typeof name !== "string" ||
-    typeof description !== "string" ||
-    images.length > 10 ||
-    retainedImageIds.some(
-      (imageId) => !Number.isSafeInteger(imageId) || imageId <= 0,
-    ) ||
-    images.length + retainedImageIds.length === 0 ||
-    images.length + retainedImageIds.length > 10 ||
-    categories.length === 0 ||
-    categories.some((category) => typeof category !== "string")
-  ) {
-    throw invalidResourceRequest();
-  }
-
-  return {
-    categories: categories as string[],
-    description,
-    images: images as File[],
-    name,
-    retainedImageIds,
-    reason,
-    resourceId,
-  };
+  return parseWith(resourceUpdateSchema, resourceFormInput(input));
 }
 
 /**
@@ -609,19 +560,7 @@ export function parseResourceUpdate(input: unknown) {
  */
 export function parseResourceVersionUpload(input: unknown) {
   if (!(input instanceof FormData)) throw invalidResourceRequest();
-  const resourceId = Number(input.get("resourceId"));
-  const files = input.getAll("files");
-  const reason = parseReason(input.get("reason"));
-  if (
-    !Number.isSafeInteger(resourceId) ||
-    resourceId <= 0 ||
-    files.length === 0 ||
-    files.length > 10 ||
-    files.some((file) => !isFile(file))
-  ) {
-    throw invalidResourceRequest();
-  }
-  return { files: files as File[], reason, resourceId };
+  return parseWith(resourceVersionUploadSchema, resourceFormInput(input));
 }
 
 /**
@@ -761,28 +700,7 @@ export function parseMarkPrivate(input: unknown) {
  * @throws When the input is invalid.
  */
 export function parseResourceVisibility(input: unknown) {
-  const { resourceId } = parseResourceId(input);
-  const isPublic = (
-    input as {
-      /**
-       * Requested public visibility.
-       */
-      isPublic?: unknown;
-    }
-  ).isPublic;
-  if (typeof isPublic !== "boolean") throw invalidResourceRequest();
-  return {
-    isPublic,
-    reason: parseReason(
-      (
-        input as {
-          /** Optional moderation reason. */
-          reason?: unknown;
-        }
-      ).reason,
-    ),
-    resourceId,
-  };
+  return parseWith(resourceVisibilitySchema, input);
 }
 
 /**
@@ -793,16 +711,7 @@ export function parseResourceVisibility(input: unknown) {
  * @throws When the input is invalid.
  */
 function parseResourceMutation(input: unknown) {
-  const { resourceId } = parseResourceId(input);
-  const reason = parseReason(
-    (
-      input as {
-        /** Optional moderation reason. */
-        reason?: unknown;
-      }
-    ).reason,
-  );
-  return { reason, resourceId };
+  return parseWith(resourceMutationSchema, input);
 }
 
 /**
@@ -816,23 +725,6 @@ function parseRequiredResourceMutation(input: unknown) {
   const { reason, resourceId } = parseResourceMutation(input);
   if (!reason) throw invalidResourceRequest();
   return { reason, resourceId };
-}
-
-/**
- * Normalizes an optional moderation reason.
- * `null`, `undefined`, and the empty string map to `undefined`; whitespace-only strings are invalid.
- * Supplied reasons may contain at most 1,000 characters before trimming.
- *
- * @param value - Untrusted reason input.
- * @returns The trimmed reason when supplied.
- * @throws When the reason is invalid.
- */
-function parseReason(value: unknown): string | undefined {
-  if (value === null || value === undefined || value === "") return undefined;
-  if (typeof value !== "string" || value.length > 1000 || !value.trim()) {
-    throw invalidResourceRequest();
-  }
-  return value.trim();
 }
 
 /**
@@ -851,13 +743,18 @@ async function toUploadInput(file: File) {
 }
 
 /**
- * Checks that a form value is a nonempty browser file.
+ * Parses input with a shared resource schema.
  *
- * @param value - Form value to inspect.
- * @returns Whether the value is a nonempty browser file.
+ * @param schema - Shared resource schema.
+ * @param input - Untrusted input.
+ * @returns The parsed input.
+ * @throws The generic localized error when the input is invalid.
+ * @template T - Schema type.
  */
-function isFile(value: FormDataEntryValue | null): value is File {
-  return typeof File !== "undefined" && value instanceof File && value.size > 0;
+function parseWith<T extends ZodType>(schema: T, input: unknown): output<T> {
+  const result = schema.safeParse(input);
+  if (!result.success) throw invalidResourceRequest();
+  return result.data;
 }
 
 /**

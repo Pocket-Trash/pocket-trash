@@ -18,6 +18,10 @@
       "types": "./dist/search-limits.d.ts",
       "default": "./dist/search-limits.js"
     },
+    "./resource-input": {
+      "types": "./dist/resource-input.d.ts",
+      "default": "./dist/resource-input.js"
+    },
     "./collection-input": {
       "types": "./dist/collection-input.d.ts",
       "default": "./dist/collection-input.js"

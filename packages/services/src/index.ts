@@ -519,6 +519,7 @@ export type {
   ResourceDirectoryItem,
   ResourceImageDetail,
   ResourceNotificationItem,
+  ResourceRuleErrorKind,
   ResourcesService,
   ResourceTrashItem,
   ResourceVersionDetail,
@@ -528,6 +529,7 @@ export type {
 export {
   createConfiguredResourcesService,
   createResourcesService,
+  ResourceRuleError,
 } from "./resources/index.js";
 export * from "./storage/index.js";
 export type { ImagesService };

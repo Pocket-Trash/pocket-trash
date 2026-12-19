@@ -40,6 +40,7 @@ import {
   cleanupObjectDeletions,
   queueObjectDeletions,
 } from "../storage/object-lifecycle.js";
+import { ResourceRuleError } from "./resource-rule-error.js";
 
 /** Input for creating a resource and its initial version. */
 export type CreateResourceInput = {
@@ -79,6 +80,11 @@ export type UpdateResourceInput = {
 
 /** Actor viewing a resource. */
 export type ResourceViewer = Actor;
+
+export {
+  ResourceRuleError,
+  type ResourceRuleErrorKind,
+} from "./resource-rule-error.js";
 
 /** Input for uploading a new resource version. */
 export type UploadResourceVersionInput = {
@@ -1496,7 +1502,10 @@ export function createResourcesService(
               returning id
             `);
             if (!result.rows[0]) {
-              throw new Error("Resource visibility update is not allowed.");
+              throw new ResourceRuleError(
+                "not_found",
+                "Resource visibility update is not allowed.",
+              );
             }
             if (audit && context) {
               const after = await loadResourceAuditContext(
@@ -1565,7 +1574,10 @@ export function createResourcesService(
               returning id
             `);
             if (!result.rows[0]) {
-              throw new Error("Resource restoration is not allowed.");
+              throw new ResourceRuleError(
+                "not_found",
+                "Resource restoration is not allowed.",
+              );
             }
             if (audit && context) {
               const after = await loadResourceAuditContext(
@@ -1633,7 +1645,11 @@ export function createResourcesService(
               returning deleted_by_role as "deletedByRole"
             `);
             const deleted = result.rows[0];
-            if (!deleted) throw new Error("Resource deletion is not allowed.");
+            if (!deleted)
+              throw new ResourceRuleError(
+                "not_found",
+                "Resource deletion is not allowed.",
+              );
             if (audit && context) {
               const after = await loadResourceAuditContext(
                 tx,
@@ -1690,7 +1706,11 @@ export function createResourcesService(
                 and ${schema.resources.deletedAt} is null`,
               )
               .limit(1);
-            if (!ownedResource) throw new Error("Resource owner is required.");
+            if (!ownedResource)
+              throw new ResourceRuleError(
+                "not_found",
+                "Resource owner is required.",
+              );
             const before = audit
               ? await loadResourceAuditContext(
                   tx,
@@ -1717,7 +1737,10 @@ export function createResourcesService(
               normalized.retainedImageIds.length + normalized.images.length >
                 maxResourceImages
             ) {
-              throw new Error("Resource images are invalid.");
+              throw new ResourceRuleError(
+                "invalid",
+                "Resource images are invalid.",
+              );
             }
 
             const images = await uploadResourceImages(
@@ -1914,7 +1937,8 @@ async function persistResourceUpdate(
       and (select count(*) from deleted_images) >= 0
   `);
   const updated = result.rows[0];
-  if (!updated) throw new Error("Resource owner is required.");
+  if (!updated)
+    throw new ResourceRuleError("not_found", "Resource owner is required.");
   return { id: Number(updated.id) };
 }
 
@@ -2013,9 +2037,10 @@ function normalizeMetadata(input: {
     ),
   ].map(([slug, categoryName]) => ({ name: categoryName, slug }));
 
-  if (!name || name.length > 120) throw new Error("Resource name is invalid.");
+  if (!name || name.length > 120)
+    throw new ResourceRuleError("invalid", "Resource name is invalid.");
   if (!description || description.length > 5000) {
-    throw new Error("Resource description is invalid.");
+    throw new ResourceRuleError("invalid", "Resource description is invalid.");
   }
   if (!uploaderClerkId) throw new Error("uploaderClerkId is required.");
   if (
@@ -2026,7 +2051,7 @@ function normalizeMetadata(input: {
         !categoryName || categoryName.length > 60 || !slug,
     )
   ) {
-    throw new Error("Resource categories are invalid.");
+    throw new ResourceRuleError("invalid", "Resource categories are invalid.");
   }
 
   return { categories, description, name, uploaderClerkId };
@@ -2045,7 +2070,10 @@ function normalizeCategorySlugs(categorySlugs: string[]): string[] {
     filters.length > 10 ||
     filters.some((slug) => !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(slug))
   ) {
-    throw new Error("Resource category filters are invalid.");
+    throw new ResourceRuleError(
+      "invalid",
+      "Resource category filters are invalid.",
+    );
   }
   return filters;
 }
@@ -2073,7 +2101,10 @@ function slugify(value: string): string {
  */
 function assertPositiveInteger(value: number, name: string): void {
   if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new Error(`${name} must be a positive integer.`);
+    throw new ResourceRuleError(
+      "invalid",
+      `${name} must be a positive integer.`,
+    );
   }
 }
 
@@ -2094,12 +2125,18 @@ function normalizeResourceImages(
     (required && images.length === 0) ||
     images.length > maxResourceImages
   ) {
-    throw new Error(`A resource requires 1–${maxResourceImages} images.`);
+    throw new ResourceRuleError(
+      "invalid",
+      `A resource requires 1–${maxResourceImages} images.`,
+    );
   }
 
   const names = images.map(({ fileName }) => fileName.trim().toLowerCase());
   if (new Set(names).size !== names.length) {
-    throw new Error("Resource image filenames must be unique.");
+    throw new ResourceRuleError(
+      "invalid",
+      "Resource image filenames must be unique.",
+    );
   }
   return images;
 }
@@ -2113,7 +2150,10 @@ function normalizeResourceImages(
 function assertCombinedUploadSize(files: UploadInput[]): void {
   const total = files.reduce((size, file) => size + file.bytes.byteLength, 0);
   if (!Number.isSafeInteger(total) || total > maxResourceSessionBytes) {
-    throw new Error("Resource upload exceeds the combined size limit.");
+    throw new ResourceRuleError(
+      "invalid",
+      "Resource upload exceeds the combined size limit.",
+    );
   }
 }
 
@@ -2149,9 +2189,12 @@ async function uploadResourceImages(
         sql`select 1 from resource_images where object_path=${target.objectPath} union all select 1 from upload_file where object_path=${target.objectPath} limit 1`,
       );
       if (existing.rows.length)
-        throw new Error("Image is already attached or reserved by an upload.");
+        throw new ResourceRuleError(
+          "invalid",
+          "Image is already attached or reserved by an upload.",
+        );
       if (uploaded.some((file) => file.objectPath === target.objectPath))
-        throw new Error("Duplicate image.");
+        throw new ResourceRuleError("invalid", "Duplicate image.");
       await storage.putImage({
         body: image.bytes,
         contentLength: image.bytes.byteLength,
