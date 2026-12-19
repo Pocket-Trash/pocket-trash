@@ -414,6 +414,9 @@ export function registerProductRoutes(
           ? context.body(null, 204)
           : context.json({ error: "conflict", message: "in_use" }, 409);
       } catch (error) {
+        // On a delete, a foreign-key violation means something still uses the product.
+        if (postgresCode(error) === "23503")
+          return context.json({ error: "conflict", message: "in_use" }, 409);
         return catalogErrorResponse(context, error, "Product does not exist.");
       }
     },

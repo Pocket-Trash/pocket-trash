@@ -85,7 +85,15 @@ function setup(
       async (input: {
         /** Product to delete. */
         productId: number;
-      }) => input.productId !== 6,
+      }) => {
+        if (input.productId === 7)
+          throw new Error("Failed query.", {
+            cause: Object.assign(new Error("violates foreign key"), {
+              code: "23503",
+            }),
+          });
+        return input.productId !== 6;
+      },
     ),
     findSimilarProducts: vi.fn(async () => options.similar ?? []),
     listImageTrash: vi.fn(async () => [
@@ -316,6 +324,15 @@ describe("product routes", () => {
       confirmed: true,
     });
     expect(referenced.status).toBe(409);
+    // A restrict foreign key the service's own check misses also means "in use".
+    const restricted = await send(app, "DELETE", "/catalog/products/7", {
+      confirmed: true,
+    });
+    expect(restricted.status).toBe(409);
+    expect(await restricted.json()).toEqual({
+      error: "conflict",
+      message: "in_use",
+    });
   });
 
   it("lists image trash without account IDs and restores an image", async () => {
