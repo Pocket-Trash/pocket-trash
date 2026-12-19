@@ -255,8 +255,9 @@ describe("public trends Markdown", () => {
   });
 
   it("applies the filters and time range in the address", async () => {
+    // The router passes search values already parsed.
     const body = await render("/trends", trendsData(), {
-      productTypeId: "1000",
+      productTypeId: 1000,
       range: "30-days",
     });
     expect(body).toContain("Time range: 30 days");
@@ -269,6 +270,83 @@ describe("public trends Markdown", () => {
     expect(material).toContain("| [6Al-4V](/materials/titanium/6al-4v) | 9 |");
     expect(material).not.toContain("| [Titanium](/materials/titanium) | 14 |");
     expect(material).not.toContain("## Spinner details");
+  });
+
+  it("shows Slider and Pen details only for their own product type", async () => {
+    const data = trendsData({
+      penRefillTrends: {
+        penCoveragePercent: 71.4,
+        penProductTypeId: 1002,
+        refillProductTypeId: 1003,
+        values: [
+          {
+            compatiblePenCount: 12,
+            key: "4000",
+            label: "Pilot G2",
+            standaloneRefillCount: 4,
+          },
+        ],
+      },
+      sliderTrends: {
+        catalogProductCount: 12,
+        productTypeId: 1001,
+        trends: [
+          {
+            coveragePercent: 75,
+            hasSuppressedCollectionValues: false,
+            metric: "magnetLayout",
+            unit: null,
+            values: [
+              {
+                catalogCount: 8,
+                collectionCount: 20,
+                key: "3",
+                label: "2×4",
+                numericValue: null,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const slider = await render("/trends", data, { productTypeId: 1001 });
+    expect(slider).toContain("## Slider details");
+    expect(slider).toContain("| 2×4 | 8 | 20 |");
+    expect(slider).not.toContain("## Spinner details");
+    for (const productTypeId of [1002, 1003]) {
+      const pens = await render("/trends", data, { productTypeId });
+      expect(pens).toContain("| Pilot G2 | 12 | 4 |");
+      expect(pens).not.toContain("## Slider details");
+    }
+    expect(await render("/trends", data)).not.toContain("Pilot G2");
+  });
+
+  it("keeps stored names from adding Markdown structure", async () => {
+    const body = await render(
+      "/trends",
+      trendsData({
+        catalogTrends: [
+          { count: 3, productTypeId: 1000, productTypeName: "A\\|B" },
+        ],
+        statusItems: [
+          {
+            collectionId: 2,
+            collectionItemId: 3,
+            current: false,
+            name: "Sold\r\n# Heading [x](https://example.com)",
+            ownerUserId: 1,
+            productId: 5000,
+            statuses: ["sold"],
+          },
+        ],
+      }),
+      { status: "sold" },
+    );
+    expect(body).toContain("| A\\\\\\|B | 3 |");
+    expect(body).toContain(
+      "- Sold # Heading \\[x\\](https://example.com): Sold item; no public item page is available.",
+    );
+    expect(body).not.toMatch(/^# Heading/mu);
   });
 
   it("lists the items of the status in the address", async () => {
@@ -296,6 +374,7 @@ describe("public trends Markdown", () => {
       trendsData({
         catalogTrends: [],
         collectionTrends: null,
+        activityTrends: { granularity: "day", range: "week", values: [] },
         lifecycleTrends: { ...trendsData().lifecycleTrends, values: [] },
         statusItems: [],
         statusTrends: null,
@@ -308,7 +387,10 @@ describe("public trends Markdown", () => {
     expect(body).toContain(
       "Parts and Accessories Trends are hidden until the privacy threshold is met.",
     );
-    expect(body).toContain("No collection items match these filters.");
+    expect(body).toContain(
+      "Catalog records added: 0 · Added to Pocket Trash: 0",
+    );
+    expect(body).toContain("Acquisitions: 0 · Departures: 0");
     expect(body).toContain("No collection items match this status.");
     expect(body).not.toContain("| Product type | Catalog products |");
   });

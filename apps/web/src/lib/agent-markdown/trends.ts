@@ -101,7 +101,17 @@ const numbers = new Intl.NumberFormat(DEFAULT_LOCALE);
 function cell(value: string | number) {
   return String(value)
     .replace(/\|/gu, "\\|")
-    .replace(/\s*\n\s*/gu, " ");
+    .replace(/\s*[\r\n]+\s*/gu, " ");
+}
+
+/**
+ * Keeps a stored name from adding Markdown structure: one line, with link and HTML characters escaped.
+ *
+ * @param value - Name from the catalog or a collection.
+ * @returns Literal Markdown text.
+ */
+function text(value: string) {
+  return value.replace(/\s*[\r\n]+\s*/gu, " ").replace(/[\\[\]<>]/gu, "\\$&");
 }
 
 /**
@@ -127,7 +137,7 @@ function table(headings: string[], rows: (string | number)[][]) {
  * @returns Markdown link or plain text.
  */
 function link(label: string, href: string | undefined) {
-  return href ? `[${label.replace(/[[\]]/gu, "\\$&")}](${href})` : label;
+  return href ? `[${text(label)}](${href})` : text(label);
 }
 
 /**
@@ -169,13 +179,15 @@ function lastUpdated(generatedAt: Date) {
  *
  * @param periods - Period starts.
  * @param series - Column name and counts per period.
- * @returns Table, or the empty message when there are no periods.
+ * @returns Table, or zero totals when there are no periods.
  */
 function timeSeries(
   periods: Date[],
   series: [name: string, counts: (number | null)[]][],
 ) {
-  if (periods.length === 0) return t("web.userTrends.empty");
+  // No rows means nothing was recorded: withheld periods still arrive as null.
+  if (periods.length === 0)
+    return series.map(([name]) => `${name}: 0`).join(" · ");
   return table(
     [t("web.trends.activityDate"), ...series.map(([name]) => name)],
     periods.map((start, index) => [
@@ -253,7 +265,7 @@ function statusSection({
               .map((item) =>
                 item.current
                   ? `- ${link(item.name, `/collections/${item.ownerUserId}/${item.collectionId}/${item.collectionItemId}`)}`
-                  : `- ${item.name}: ${t("web.collectionItemStatusTrends.soldNoPublicPage")}`,
+                  : `- ${text(item.name)}: ${t("web.collectionItemStatusTrends.soldNoPublicPage")}`,
               )
               .join("\n")
           : t("web.collectionItemStatusTrends.empty"),
@@ -267,7 +279,7 @@ function statusSection({
                     "web.collectionItemStatusTrends.anonymousProductCount",
                     {
                       count: numbers.format(product.approximateItemCount),
-                      product: product.productName,
+                      product: text(product.productName),
                     },
                   )} ${t("web.trends.collectors")}: ${numbers.format(product.contributorCountBand)}–${numbers.format(product.contributorCountBand + 4)}`,
               )
@@ -327,7 +339,7 @@ function detailSection(
           ],
           trend.values.map((value) => [
             value.numericValue === null
-              ? value.label
+              ? text(value.label)
               : `${measurement.format(value.numericValue)} ${trend.unit}`,
             value.catalogCount,
             shown(value.collectionCount),
@@ -507,7 +519,7 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
         ? table(
             [t("web.trends.productType"), t("web.trends.catalogProducts")],
             scoped.catalogTrends.map((trend) => [
-              typeLabel(trend.productTypeName),
+              text(typeLabel(trend.productTypeName)),
               trend.count,
             ]),
           )
@@ -550,7 +562,7 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
             t("web.trends.standaloneRefills"),
           ],
           pens.values.map((value) => [
-            value.label,
+            text(value.label),
             value.compatiblePenCount,
             value.standaloneRefillCount,
           ]),
@@ -667,7 +679,7 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
           table(
             [t("web.trends.productType"), t("web.trends.approximateItems")],
             scoped.collectionTrends.map((trend) => [
-              typeLabel(trend.productTypeName),
+              text(typeLabel(trend.productTypeName)),
               trend.count,
             ]),
           ),
@@ -678,7 +690,7 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
               t("web.trends.approximateCollectors"),
             ],
             scoped.collectionTrends.map((trend) => [
-              typeLabel(trend.productTypeName),
+              text(typeLabel(trend.productTypeName)),
               trend.collectorCount,
             ]),
           ),
@@ -705,7 +717,7 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
         table(
           [t("web.trends.productType"), t("web.trends.approximateItems")],
           scoped.partAccessoryTrends.map((trend) => [
-            typeLabel(trend.productTypeName),
+            text(typeLabel(trend.productTypeName)),
             trend.count,
           ]),
         ),
@@ -741,7 +753,7 @@ export function personalTrendsPage({ loaderData, search }: MarkdownMatch) {
     filters,
   );
   return blocks(
-    `# ${owner.username ?? ""} · ${t("web.userTrends.title" as TranslationKey)}`,
+    `# ${text(owner.username ?? "")} · ${t("web.userTrends.title" as TranslationKey)}`,
     t("web.userTrends.description" as TranslationKey),
     [
       `- ${t("web.userTrends.collectionSize" as TranslationKey)}: ${trends.itemCount}`,
