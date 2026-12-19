@@ -786,6 +786,9 @@ importers:
       '@electric-sql/pglite':
         specifier: 0.5.13
         version: 0.5.13
+      '@package/markdown':
+        specifier: workspace:*
+        version: link:../markdown
       '@package/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig

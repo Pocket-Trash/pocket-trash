@@ -3,6 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import type { Database } from "@package/database";
 import { schema } from "@package/database";
 import { createNoopLogger } from "@package/logger";
+import { markdownToHtml } from "@package/markdown";
 import { formatTranslation } from "@pocket-trash/localizations";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
@@ -13,12 +14,24 @@ import { createDbServices } from "../index.js";
 import { escapeMarkdown } from "./index.js";
 
 describe("escapeMarkdown", () => {
-  it("escapes every Markdown control character so text shows as typed", () => {
-    expect(
-      escapeMarkdown("**bold** [link](https://x.test) <b> # 1. _a_ `c` \\"),
-    ).toBe(
-      "\\*\\*bold\\*\\* \\[link\\]\\(https://x\\.test\\) \\<b\\> \\# 1\\. \\_a\\_ \\`c\\` \\\\",
+  it("puts each typed line in its own paragraph and drops indentation", () => {
+    expect(escapeMarkdown("a.b\nc\n\n    d")).toBe("a\\.b\n\nc\n\nd");
+  });
+
+  it("renders exactly as typed through the shared Markdown renderer", () => {
+    const html = markdownToHtml(
+      `Reason: ${escapeMarkdown(
+        "Fix **photo** <b>x</b> [l](u) _i_ `c`\n===\nSee https://example.com/help.\n\n    1. indented",
+      )}`,
     );
+    expect(html).not.toMatch(/<h1|<strong|<em|<b>|<pre|<code|<ol|<li/u);
+    expect(html).not.toContain("\\");
+    expect(html).toContain(
+      "<p>Reason: Fix **photo** &#x3C;b>x&#x3C;/b> [l](u) _i_ `c`</p>",
+    );
+    expect(html).toContain("<p>===</p>");
+    expect(html).toContain('<a href="https://example.com/help" ');
+    expect(html).toContain("<p>1. indented</p>");
   });
 });
 

@@ -2735,21 +2735,25 @@ export const setProductVisibility = createServerFn({ method: "POST" })
  */
 async function pushOwnerRefetch(clerkId: string | null) {
   if (!clerkId) return;
-  const [{ s }, { serverEnv }, { clientEnv }, { pushNotificationRefetch }] =
-    await Promise.all([
-      import("@/lib/services"),
-      import("@/env/server"),
-      import("@/env/client"),
-      import("@/lib/notifications-push"),
-    ]);
-  await pushNotificationRefetch(
-    { clerkIds: [clerkId], type: "users" },
-    {
-      apiUrl: clientEnv.VITE_API_URL,
-      logger: s.logger,
-      secret: serverEnv.NOTIFICATION_PUSH_SECRET,
-    },
-  );
+  try {
+    const [{ s }, { serverEnv }, { clientEnv }, { pushNotificationRefetch }] =
+      await Promise.all([
+        import("@/lib/services"),
+        import("@/env/server"),
+        import("@/env/client"),
+        import("@/lib/notifications-push"),
+      ]);
+    await pushNotificationRefetch(
+      { clerkIds: [clerkId], type: "users" },
+      {
+        apiUrl: clientEnv.VITE_API_URL,
+        logger: s.logger,
+        secret: serverEnv.NOTIFICATION_PUSH_SECRET,
+      },
+    );
+  } catch {
+    // The decision already committed; the owner still sees it on their next load.
+  }
 }
 
 /** Applies an authorized product approval transition. */

@@ -4299,7 +4299,7 @@ export function createCatalogService(
      * Applies one serialized product approval transition.
      *
      * @param input - Authorized approval decision.
-     * @returns The resulting durable approval state.
+     * @returns The resulting approval state, and the owner it notified.
      * @rejects When authorization, validation, lookup, persistence, or auditing fails.
      */
     async decideProductApproval(input) {
@@ -4382,7 +4382,7 @@ export function createCatalogService(
               name: product.name,
               ownerClerkId: product.ownerClerkId,
               reason,
-              sendId: `approval:product:${input.productId}:${occurredAt.toISOString()}`,
+              sendId: `approval:product:${input.productId}:${approvalStatus}:${occurredAt.toISOString()}`,
               status: approvalStatus,
               target: "product",
             });
@@ -6687,7 +6687,7 @@ export function createCollectionsService(
      * Applies one serialized collection-item approval transition with transactional auditing.
      *
      * @param input - Authorized approval decision.
-     * @returns The resulting durable approval state.
+     * @returns The resulting approval state, and the owner it notified.
      * @rejects When authorization, validation, lookup, persistence, or auditing fails.
      */
     async decideItemApproval(input) {
@@ -6701,13 +6701,6 @@ export function createCollectionsService(
       if (!reason || reason.length > 1000) {
         throw new Error("A decision reason is required.");
       }
-      // Read outside the lock: only the notification text uses the name.
-      const [named] = await queryOwnedItems(
-        db,
-        undefined,
-        input.collectionItemId,
-        { includeDeparted: true, includePrivate: true, viewerCanManage: true },
-      );
       return await loggedMutation(
         logger,
         loggerMessages.database.collections.updateItem,
@@ -6717,7 +6710,9 @@ export function createCollectionsService(
               .select({
                 approvalStatus: schema.collectionItem.approvalStatus,
                 approvalDecidedAt: schema.collectionItem.approvalDecidedAt,
-                displayName: schema.collectionItem.displayName,
+                name: sql<
+                  string | null
+                >`coalesce(${schema.collectionItem.displayName}, (select name from product where id = collection_catalog_product(${schema.collectionItem.id})))`,
                 ownerId: schema.collectionItem.ownerId,
                 ownerClerkId: schema.user.clerkId,
               })
@@ -6784,13 +6779,10 @@ export function createCollectionsService(
             });
             const notifiedClerkId = await notifyApprovalDecision(tx, {
               actorClerkId: input.actor.clerkId,
-              name:
-                item.displayName ||
-                named?.displayName ||
-                `#${input.collectionItemId}`,
+              name: item.name || `#${input.collectionItemId}`,
               ownerClerkId: item.ownerClerkId,
               reason,
-              sendId: `approval:item:${input.collectionItemId}:${occurredAt.toISOString()}`,
+              sendId: `approval:item:${input.collectionItemId}:${approvalStatus}:${occurredAt.toISOString()}`,
               status: approvalStatus,
               target: "collectionItem",
             });

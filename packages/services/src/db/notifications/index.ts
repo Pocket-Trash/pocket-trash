@@ -155,14 +155,24 @@ export type NotificationsService = {
 };
 
 /**
- * Backslash-escapes Markdown control characters, so user text shows exactly as typed.
+ * Makes user text show exactly as typed inside a Markdown message: escapes every ASCII
+ * punctuation character and puts each typed line in its own paragraph, since the shared
+ * renderer allows no line breaks. Indentation is dropped so no line becomes a code block.
+ * Typed web addresses still render as working links.
  *
- * @param text - Text to show literally inside a Markdown message.
- * @returns The escaped text.
+ * @param text - Text to show literally.
+ * @returns Markdown that renders as the text.
  */
 export function escapeMarkdown(text: string) {
-  return text.replace(/[\\`*_{}[\]()#+\-.!|<>~&]/gu, "\\$&");
+  return text
+    .split(/\r\n?|\n/u)
+    .map((line) => line.trim().replace(/[!-/:-@[-`{-~]/gu, "\\$&"))
+    .filter(Boolean)
+    .join("\n\n");
 }
+
+/** Longest target name a notification shows, so the reason always fits. */
+const approvalNameMaxLength = 200;
 
 /** Database operations a caller's transaction offers for writing one notification. */
 type NotificationTransaction = Pick<Database, "execute" | "select">;
@@ -214,17 +224,20 @@ export async function notifyApprovalDecision(
   const key =
     `web.notifications.approval.${input.target}.${input.status}` as const;
   const title = formatTranslation(`${key}.title`, {}, locale);
+  // A 200-character name and a 1,000-character reason stay well under the 5,000 limit even escaped.
+  const name = Array.from(input.name).slice(0, approvalNameMaxLength).join("");
   const message = formatTranslation(
     `${key}.message`,
-    { name: escapeMarkdown(input.name), reason: escapeMarkdown(input.reason) },
+    { name: escapeMarkdown(name), reason: escapeMarkdown(input.reason) },
     locale,
   );
-  await tx.execute(sql`
+  const created = await tx.execute(sql`
     insert into user_notifications (user_id, send_id, title, message)
-    values (${owner.id}, ${input.sendId}, ${title.slice(0, schema.userNotificationTitleMaxLength)}, ${message.slice(0, schema.userNotificationMessageMaxLength)})
+    values (${owner.id}, ${input.sendId}, ${title}, ${message})
     on conflict (send_id, user_id) do nothing
+    returning id
   `);
-  return input.ownerClerkId;
+  return created.rows.length ? input.ownerClerkId : null;
 }
 
 /**
