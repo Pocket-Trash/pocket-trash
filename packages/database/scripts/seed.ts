@@ -1622,7 +1622,7 @@ export async function seedSliderFixtures(
  * @rejects When availability checks, cache verification, or upload fails.
  */
 async function ensureSeedImage(input: {
-  /** Bunny settings used to read the import cache. */
+  /** Bunny settings used to check storage and read the import cache. */
   config: SeedBunnyConfig;
   /** Product name used in verification errors. */
   productName: string;
@@ -1636,16 +1636,19 @@ async function ensureSeedImage(input: {
   target: UploadTarget;
 }): Promise<void> {
   if (!input.storageOwned) {
-    const url = new URL(input.target.url);
-    url.search = "";
+    // Bunny Storage, not the CDN, because the CDN rejects image requests without a token.
     const response = await bunnySeedRequest(
       "shared image availability check",
       async () =>
-        await fetch(url, {
-          method: "HEAD",
+        await fetch(storageObjectUrl(input.config, input.target.objectPath), {
+          headers: { AccessKey: input.config.accessKey },
+          method: "GET",
           signal: AbortSignal.timeout(30_000),
         }),
-      async (response) => response,
+      async (response) => {
+        await response.body?.cancel();
+        return response;
+      },
     );
     if (response.ok) return;
     if (response.status !== 404)
@@ -1732,17 +1735,13 @@ async function downloadCacheObject(
 ): Promise<Uint8Array> {
   if (!/^imports\/kapedc\/\d+\/[a-zA-Z0-9._-]+$/u.test(objectPath))
     throw new Error("Invalid KAP image cache path.");
-  const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
   const result = await bunnySeedRequest(
     "image cache download",
     async () =>
-      await fetch(
-        `${config.endpoint.replace(/\/+$/u, "")}/${encodeURIComponent(config.zoneName)}/${encodedPath}`,
-        {
-          headers: { AccessKey: config.accessKey },
-          signal: AbortSignal.timeout(30_000),
-        },
-      ),
+      await fetch(storageObjectUrl(config, objectPath), {
+        headers: { AccessKey: config.accessKey },
+        signal: AbortSignal.timeout(30_000),
+      }),
     async (response) => ({
       bytes: response.ok ? new Uint8Array(await response.arrayBuffer()) : null,
       response,
@@ -1754,6 +1753,18 @@ async function downloadCacheObject(
     );
   if (!result.bytes) throw new Error("Bunny image cache download was empty.");
   return result.bytes;
+}
+
+/**
+ * Builds the Bunny Storage API URL for one object.
+ *
+ * @param config - Bunny storage endpoint and zone.
+ * @param objectPath - Zone-relative object path.
+ * @returns Storage API URL with each path segment encoded.
+ */
+function storageObjectUrl(config: SeedBunnyConfig, objectPath: string) {
+  const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
+  return `${config.endpoint.replace(/\/+$/u, "")}/${encodeURIComponent(config.zoneName)}/${encodedPath}`;
 }
 
 /**
