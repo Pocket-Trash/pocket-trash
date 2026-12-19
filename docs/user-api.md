@@ -4,11 +4,23 @@ Signed-in users can read and change their own collections, items, and settings, 
 
 ## Sign-in
 
-Send the Clerk session token as `Authorization: Bearer <token>`, with the web app's origin in `Origin`. The token must be issued for that origin. An account being erased gets `401`.
+Send one of these as `Authorization: Bearer <credential>`:
 
-The collection, item, catalog, product, notification, settings, feedback, resource, and public browsing routes send no CORS headers yet, so a browser page on another origin, including the web app, cannot call them across origins.
+- **API key.** Create a Clerk user API key (it starts with `ak_`). The API ignores `Origin` for keys. This is the credential for agents and scripts.
+- **Session token.** The web app's Clerk session token, with the web app's origin in `Origin`. The token must be issued for that origin.
 
-The collection, item, catalog, product, notification, settings, feedback, resource, and public browsing routes act as a regular user, even for staff accounts: another user's private collection or item returns `404`. The storage routes keep the account's real role.
+```sh
+curl https://api.pocket-trash.app/api/v0/collections \
+  -H "Authorization: Bearer ak_..."
+```
+
+A key acts as its user, with full access to everything that user can read, change, or delete; keys have no scopes. The API checks every key with Clerk on every request, so a revoked key fails on the next call. Organization keys are rejected. The live notifications socket accepts session tokens only.
+
+A missing, invalid, revoked, or expired credential, a session token from another origin, an account being erased, or an API key of a banned account gets `401`.
+
+The collection, item, catalog, product, notification, settings, feedback, resource, and public browsing routes send no CORS headers, so a browser page cannot call them across origins, including the web app. Agents, scripts, and servers are not affected: CORS only applies in browsers.
+
+The collection, item, catalog, product, notification, settings, feedback, resource, and public browsing routes act as a regular user, even for staff accounts: another user's private collection or item returns `404`. The storage routes keep a session token's real role; an API key always acts as a regular user.
 
 ## Rate limits
 
@@ -16,6 +28,8 @@ The collection, item, catalog, product, notification, settings, feedback, resour
 | --- | --- |
 | `GET` routes | 300 requests per user per 60 seconds |
 | Writes, upload sessions, and file deletion | 120 requests per user per 60 seconds |
+| Requests with an API key | 300 per IP address per 60 seconds, checked before Clerk verifies the key |
+| All API key verifications | A shared cap per Cloudflare location, below Clerk's own limit. Over it, the API returns `503` with `Retry-After: 10` |
 | `GET /notifications/live` socket connects | 10 per user per 60 seconds, because each connect spends a Durable Object request from the account's shared daily allowance. The realtime hub also refuses a 101st open socket for one account with an empty `429`, and returns an empty `503` when it holds 32,768 sockets |
 
 Over the limit, the API returns `429` with `Retry-After: 60`. Counts are kept separately in each Cloudflare location, so treat the limits as approximate.
@@ -27,13 +41,14 @@ Every error body is `{ "error": "<code>" }`. Validation errors add `fieldErrors`
 | Status | When |
 | --- | --- |
 | 400 | The path, query, or body is not valid |
-| 401 | Missing or invalid token, a disallowed origin, or an account being erased |
+| 401 | Missing, invalid, or revoked credential, a session token from a disallowed origin, an account being erased, or an API key of a banned account |
 | 404 | The record in the path is missing or belongs to someone else |
 | 409 | The product is already owned and not confirmed, or a collection name is taken |
 | 413 | The JSON body is over 256 KB |
 | 422 | A collection rule rejects the write, an ID in the body is not usable, or the feedback limit is reached; `message` says which |
 | 429 | The rate limit was reached |
-| 500 | Anything else |
+| 500 | Anything else, including a Clerk outage while verifying an API key |
+| 503 | Too many API key verifications across all callers, or Clerk rate-limited them; retry after `Retry-After` (10) seconds |
 
 ## Image links
 

@@ -1,5 +1,5 @@
 import { ClerkAPIResponseError } from "@clerk/backend/errors";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, type Mock, vi } from "vitest";
 import { createErasureOperations, drainErasureQueue } from "./erasure.js";
 
 /** Reusable self-service erasure request fixture. */
@@ -11,7 +11,7 @@ const request = {
 };
 
 describe("erasure runtime", () => {
-  it("deletes Clerk last, accepts an absent user, and verifies absence", async () => {
+  it("deletes Clerk last, accepts an absent user and its keys, and verifies absence", async () => {
     const deleteUser = vi.fn().mockRejectedValue(missingClerkUser());
     const getUser = vi.fn().mockRejectedValue(missingClerkUser());
     const eraseDatabase = vi.fn();
@@ -19,6 +19,10 @@ describe("erasure runtime", () => {
     const eraseAccountObjects = vi.fn();
     const snapshotErasureTargets = vi.fn();
     const operations = createErasureOperations({
+      apiKeys: {
+        list: vi.fn().mockRejectedValue(missingClerkUser()),
+        revoke: vi.fn(),
+      },
       clerk: { deleteUser, getUser },
       erasure: { eraseDatabase, makeAccountInaccessible },
       /**
@@ -66,6 +70,7 @@ describe("erasure runtime", () => {
       status: 503,
     });
     const operations = createErasureOperations({
+      apiKeys: noApiKeys(),
       clerk: {
         deleteUser: vi.fn().mockRejectedValue(clerkFailure),
         getUser: vi.fn().mockRejectedValue(clerkFailure),
@@ -87,7 +92,104 @@ describe("erasure runtime", () => {
       code: "clerk_verification_failed",
     });
   });
+
+  it("revokes every API key page before deleting the Clerk user", async () => {
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [{ id: "ak_0" }, { id: "ak_1" }] })
+      .mockResolvedValueOnce({ data: [{ id: "ak_2" }] })
+      .mockResolvedValueOnce({ data: [] });
+    const revoke = vi.fn().mockResolvedValue({});
+    const deleteUser = vi.fn().mockResolvedValue({});
+
+    await operationsWith(list, revoke, deleteUser).providers(request);
+
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ subject: "user_123" }),
+    );
+    expect(revoke.mock.calls).toEqual(
+      ["ak_0", "ak_1", "ak_2"].map((apiKeyId) => [
+        expect.objectContaining({ apiKeyId }),
+      ]),
+    );
+    expect(Math.max(...revoke.mock.invocationCallOrder)).toBeLessThan(
+      deleteUser.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it("keeps the user when a revoke fails and finishes on retry", async () => {
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [{ id: "ak_0" }, { id: "ak_1" }] })
+      .mockResolvedValueOnce({ data: [{ id: "ak_1" }] })
+      .mockResolvedValueOnce({ data: [] });
+    const revoke = vi
+      .fn()
+      .mockRejectedValueOnce(missingClerkUser())
+      .mockResolvedValue({});
+    const deleteUser = vi.fn().mockResolvedValue({});
+    const operations = operationsWith(list, revoke, deleteUser);
+
+    await expect(operations.providers(request)).rejects.toMatchObject({
+      code: "clerk_api_key_revoke_failed",
+      retryable: true,
+    });
+    expect(deleteUser).not.toHaveBeenCalled();
+
+    revoke.mockClear();
+    await operations.providers(request);
+    expect(revoke).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ apiKeyId: "ak_1" }),
+    );
+    expect(revoke.mock.invocationCallOrder[0] ?? Infinity).toBeLessThan(
+      deleteUser.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it("fails instead of looping when Clerk still lists a revoked key", async () => {
+    const list = vi.fn().mockResolvedValue({ data: [{ id: "ak_0" }] });
+    const deleteUser = vi.fn();
+
+    await expect(
+      operationsWith(list, vi.fn().mockResolvedValue({}), deleteUser).providers(
+        request,
+      ),
+    ).rejects.toMatchObject({ code: "clerk_api_key_revoke_failed" });
+    expect(deleteUser).not.toHaveBeenCalled();
+  });
 });
+
+/**
+ * Creates erasure operations around test Clerk API key and user clients.
+ *
+ * @param list - Clerk API key list double.
+ * @param revoke - Clerk API key revoke double.
+ * @param deleteUser - Clerk user deletion double.
+ * @returns Erasure operations under test.
+ */
+function operationsWith(list: Mock, revoke: Mock, deleteUser: Mock) {
+  return createErasureOperations({
+    apiKeys: { list, revoke } as never,
+    clerk: { deleteUser: deleteUser as never, getUser: vi.fn() },
+    erasure: { eraseDatabase: vi.fn(), makeAccountInaccessible: vi.fn() },
+    storage: {
+      eraseAccountObjects: vi.fn(),
+      snapshotErasureTargets: vi.fn(),
+    },
+  });
+}
+
+/**
+ * Creates a Clerk API key client for a user with no keys.
+ *
+ * @returns API key client double with an empty list.
+ */
+function noApiKeys() {
+  return {
+    list: vi.fn().mockResolvedValue({ data: [] }),
+    revoke: vi.fn(),
+  };
+}
 
 /**
  * Creates the Clerk SDK error returned for an absent user.

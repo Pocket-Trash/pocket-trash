@@ -1,6 +1,7 @@
 /** Stable structured logger message names. */
 export const loggerMessages = {
   api: {
+    apiKeyVerificationFailed: "api.apiKey.verificationFailed",
     clerkWebhookDelivery: "api.clerkWebhook.delivery",
     linearWebhookDelivery: "api.linearWebhook.delivery",
     notificationsPushFailed: "api.notifications.push.failed",

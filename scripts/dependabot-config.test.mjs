@@ -59,6 +59,7 @@ test("writer uses a trusted base checkout and a narrow App token for its marker"
     workflow.jobs.marker.if,
     "github.event.pull_request.user.login == 'dependabot[bot]'",
   );
+  assert.equal(workflow.jobs.marker.environment, "dependabot-changesets");
   assert.equal(workflow.concurrency["cancel-in-progress"], true);
   const steps = workflow.jobs.marker.steps;
   assert.equal(steps[0].with.ref, "${{ github.event.pull_request.base.sha }}");
