@@ -13,8 +13,6 @@ import type {
   PublicProductTypeTrend,
   PublicSliderTrends,
   PublicSpinnerTrends,
-  SliderTrendMetricId,
-  SpinnerTrendMetricId,
 } from "@package/services";
 import {
   formatTranslation,
@@ -36,7 +34,14 @@ import {
 } from "@/components/ui/select";
 import { catalogProductTypeLabel, useCatalogCopy } from "@/lib/catalog-copy";
 import type { CatalogTrendsSearch } from "@/lib/catalog-filters";
-import { filterCatalogTrends } from "@/lib/catalog-filters";
+import {
+  makerProductHref,
+  materialTrendHref,
+  materialTrendLabel,
+  scopePublicTrends,
+  sliderMetricLabelKeys,
+  spinnerMetricLabelKeys,
+} from "@/lib/public-trends";
 import { useLocale } from "@/providers/locale-provider";
 
 /** Translation keys supplied by the companion lifecycle localizations change. */
@@ -124,35 +129,29 @@ export function TrendsPage({
     key: TrendsTranslationKey,
     values: Record<string, string | number> = {},
   ) => formatTranslation(key as TranslationKey, values, locale);
-  const spinnerMetricLabels: Record<SpinnerTrendMetricId, string> = {
-    bearing: t("web.catalog.field.bearing"),
-    bodyMaterial: t("web.trends.material"),
-    buttonDiameter: t("web.catalog.field.buttonDiameter"),
-    length: t("web.archive.spec.length"),
-    maker: t("web.trends.maker"),
-    spinDiameter: t("web.catalog.field.spinDiameter"),
-    thickness: t("web.catalog.field.thickness"),
-    thicknessWithButton: t("web.catalog.field.thicknessWithButton"),
-    weight: t("web.archive.spec.weight"),
-    width: t("web.catalog.field.width"),
-  };
-  const sliderMetricLabels: Record<SliderTrendMetricId, string> = {
-    bodyMaterial: t("web.trends.sliderBodyMaterial"),
-    length: t("web.archive.spec.length"),
-    magnetLayout: t("web.slider.layout.label"),
-    maker: t("web.trends.maker"),
-    plateMaterial: t("web.trends.sliderPlateMaterial"),
-    positionCount: t("web.slider.setup.clickCount"),
-    thickness: t("web.catalog.field.thickness"),
-    weight: t("web.archive.spec.weight"),
-    width: t("web.catalog.field.width"),
-  };
   const { makerId, materialId, materialSpecificId, productId, productTypeId } =
     search;
-  const visibleTrends = filterCatalogTrends(trends, productTypeId);
-  const visibleCollectionTrends = filterCatalogTrends(
-    collectionTrends?.values ?? [],
-    productTypeId,
+  const {
+    catalogMaterials: visibleCatalogMaterials,
+    catalogTrends: visibleTrends,
+    collectionMaterials: visibleCollectionMaterials,
+    collectionTrends: visibleCollectionTrends,
+    collectorMaterials: visibleCollectorMaterials,
+    makers: visibleMakerValues,
+    partAccessoryTrends: visiblePartAccessoryTrends,
+    products: visibleProductValues,
+    scopedMakers: scopedMakerValues,
+    scopedProducts: scopedProductValues,
+  } = scopePublicTrends(
+    {
+      catalogMaterialTrends,
+      collectionMaterialTrends,
+      collectionTrends,
+      makerProductTrends,
+      partAccessoryTrends,
+      trends,
+    },
+    search,
   );
   const collectionChartTrends =
     visibleCollectionTrends.length > 8
@@ -170,10 +169,6 @@ export function TrendsPage({
   const largestCollectionCount = Math.max(
     ...collectionChartTrends.map(({ count }) => count),
     1,
-  );
-  const visiblePartAccessoryTrends = filterCatalogTrends(
-    partAccessoryTrends?.values ?? [],
-    productTypeId,
   );
   const partAccessoryChartTrends =
     visiblePartAccessoryTrends.length > 8
@@ -258,65 +253,16 @@ export function TrendsPage({
     ),
   ).sort((left, right) => left[1].localeCompare(right[1], locale));
   /**
-   * Returns the current stable URL-filtered material rows.
-   *
-   * @param values - Material rows across all supported scopes.
-   * @returns Rows matching the current URL filters.
-   */
-  const filterMaterials = (values: PublicMaterialTrend[]) =>
-    values
-      .filter(
-        (value) =>
-          value.productTypeId === (productTypeId ?? null) &&
-          value.isSpecificBreakdown === Boolean(materialId) &&
-          (materialSpecificId
-            ? value.materialSpecificId === materialSpecificId
-            : materialId
-              ? value.materialId === materialId
-              : value.materialSpecificId === null),
-      )
-      .sort((left, right) => right.count - left.count);
-  /**
    * Resolves a general, specific, or Unspecified material label.
    *
    * @param value - Material row being rendered.
    * @returns Localized label for the active material scope.
    */
   const materialLabel = (value: PublicMaterialTrend) =>
-    materialId
-      ? (value.materialSpecificName ?? t("web.trends.generalMaterial"))
-      : (value.materialName ?? t("web.trends.unspecifiedMaterial"));
-  const visibleCatalogMaterials = filterMaterials(catalogMaterialTrends);
-  const visibleCollectionMaterials = filterMaterials(
-    collectionMaterialTrends?.itemValues ?? [],
-  );
-  const visibleCollectorMaterials = filterMaterials(
-    collectionMaterialTrends?.collectorValues ?? [],
-  );
-  /**
-   * Matches one maker or product result to the active overview filters.
-   *
-   * @param value - Privacy-safe maker or product result.
-   * @returns Whether the row belongs to the selected product-type and material scope.
-   */
-  const matchesMakerProductScope = (value: PublicMakerProductTrend) =>
-    value.productTypeId === (productTypeId ?? null) &&
-    value.materialId === (materialId ?? null) &&
-    value.materialSpecificId === (materialSpecificId ?? null);
-  const scopedMakerValues = (makerProductTrends?.makerValues ?? []).filter(
-    matchesMakerProductScope,
-  );
-  const scopedProductValues = (makerProductTrends?.productValues ?? []).filter(
-    matchesMakerProductScope,
-  );
-  const visibleMakerValues = makerId
-    ? scopedMakerValues.filter((value) => value.makerId === makerId)
-    : scopedMakerValues;
-  const visibleProductValues = scopedProductValues.filter(
-    (value) =>
-      (!makerId || value.makerId === makerId) &&
-      (!productId || value.productId === productId),
-  );
+    materialTrendLabel(value, materialId, {
+      general: t("web.trends.generalMaterial"),
+      unspecified: t("web.trends.unspecifiedMaterial"),
+    });
   const makerOptions = Array.from(
     new Map(
       scopedMakerValues.map(
@@ -740,7 +686,7 @@ export function TrendsPage({
               </p>
             </div>
             {spinnerTrends.trends.map((trend) => {
-              const label = spinnerMetricLabels[trend.metric];
+              const label = t(spinnerMetricLabelKeys[trend.metric]);
               return (
                 <section className="space-y-3" key={trend.metric}>
                   <div className="space-y-1">
@@ -789,7 +735,7 @@ export function TrendsPage({
               </p>
             </div>
             {sliderTrends.trends.map((trend) => {
-              const label = sliderMetricLabels[trend.metric];
+              const label = t(sliderMetricLabelKeys[trend.metric]);
               return (
                 <section className="space-y-3" key={trend.metric}>
                   <div className="space-y-1">
@@ -1442,11 +1388,7 @@ function MaterialTrendVisualization(props: {
         count: value.count,
         key: rowKey(value),
         label: getLabel(value),
-        productsHref: value.materialSlug
-          ? value.materialSpecificSlug
-            ? `/materials/${value.materialSlug}/${value.materialSpecificSlug}`
-            : `/materials/${value.materialSlug}`
-          : undefined,
+        productsHref: materialTrendHref(value),
       }))}
       viewProductsLabel={viewProductsLabel}
     />
@@ -1519,25 +1461,6 @@ function MakerProductTrendVisualization(props: {
     ...chartValues.map(({ collectorCount }) => collectorCount),
     1,
   );
-  /**
-   * Builds a catalog destination that preserves representable chart filters.
-   *
-   * @param value - Maker or product row being linked.
-   * @returns Product detail or filterable catalog URL.
-   */
-  const productsHref = (value: PublicMakerProductTrend) => {
-    if (value.productSlug && value.productTypeSlug) {
-      return `/products/${value.productTypeSlug}/${value.productSlug}`;
-    }
-    const query = new URLSearchParams({
-      maker: value.makerId.toString(),
-      view: "all",
-    });
-    if (value.materialId !== null)
-      query.set("material", value.materialId.toString());
-    if (value.productTypeSlug) query.set("type", value.productTypeSlug);
-    return `/products?${query.toString()}`;
-  };
   return (
     <>
       <ol
@@ -1603,7 +1526,7 @@ function MakerProductTrendVisualization(props: {
                 <td className="px-3 py-2 text-right">
                   <a
                     className="font-medium underline underline-offset-4"
-                    href={productsHref(value)}
+                    href={makerProductHref(value)}
                   >
                     {viewProductsLabel}
                   </a>
