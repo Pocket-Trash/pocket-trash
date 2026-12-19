@@ -588,7 +588,7 @@ describe("catalog product persistence", () => {
           productId: created.id,
           reason: "Ready for the catalog",
         }),
-      ).resolves.toBe("approved");
+      ).resolves.toMatchObject({ approvalStatus: "approved" });
       const sharedPreviewUrl =
         "https://cdn.example.test/images/preview/products/1000/shared.png?format=webp&quality=85";
       await db.insert(schema.productImage).values({
@@ -624,7 +624,7 @@ describe("catalog product persistence", () => {
           productId: created.id,
           reason: "Needs another review",
         }),
-      ).resolves.toBe("pending");
+      ).resolves.toMatchObject({ approvalStatus: "pending" });
       await expect(
         service.decideProductApproval({
           action: "reject",
@@ -632,7 +632,7 @@ describe("catalog product persistence", () => {
           productId: created.id,
           reason: "Not suitable",
         }),
-      ).resolves.toBe("rejected");
+      ).resolves.toMatchObject({ approvalStatus: "rejected" });
 
       const productLink = created.productLinks[0];
       const secondProductLink = created.productLinks[1];

@@ -1,5 +1,6 @@
 import { type Database, schema } from "@package/database";
 import { type Logger, loggerMessages } from "@package/logger";
+import { formatTranslation, resolveLocale } from "@pocket-trash/localizations";
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { type Actor, hasPermission } from "../../authorization.js";
 import { hashLogIdentifier } from "../../logging.js";
@@ -152,6 +153,79 @@ export type NotificationsService = {
     recipientCount: number;
   }>;
 };
+
+/**
+ * Backslash-escapes Markdown control characters, so user text shows exactly as typed.
+ *
+ * @param text - Text to show literally inside a Markdown message.
+ * @returns The escaped text.
+ */
+export function escapeMarkdown(text: string) {
+  return text.replace(/[\\`*_{}[\]()#+\-.!|<>~&]/gu, "\\$&");
+}
+
+/** Database operations a caller's transaction offers for writing one notification. */
+type NotificationTransaction = Pick<Database, "execute" | "select">;
+
+/** Where an approval notification goes and why. */
+export type ApprovalNotificationInput = {
+  /** Owner's Clerk ID; `null` sends nothing. */
+  ownerClerkId: string | null;
+  /** Staff member deciding; deciding on their own target sends nothing. */
+  actorClerkId: string;
+  /** Kind of target, which picks the text. */
+  target: "product" | "collectionItem";
+  /** Target name, shown escaped. */
+  name: string;
+  /** Resulting approval status. */
+  status: "approved" | "pending" | "rejected";
+  /** Reason staff typed, shown escaped. */
+  reason: string;
+  /** ID unique to this decision, so a replay adds nothing. */
+  sendId: string;
+};
+
+/**
+ * Saves an approval notification for the owner inside the decision's transaction, in the
+ * owner's saved language or en-US.
+ *
+ * @param tx - The decision's transaction.
+ * @param input - Owner, decision, and text values.
+ * @returns The owner's Clerk ID when a notification was saved, otherwise `null`.
+ * @rejects When the lookup or insert fails, which rolls the decision back.
+ */
+export async function notifyApprovalDecision(
+  tx: NotificationTransaction,
+  input: ApprovalNotificationInput,
+): Promise<string | null> {
+  if (!input.ownerClerkId || input.ownerClerkId === input.actorClerkId)
+    return null;
+  const [owner] = await tx
+    .select({ id: schema.user.id, locale: schema.userSettings.locale })
+    .from(schema.user)
+    .leftJoin(
+      schema.userSettings,
+      eq(schema.userSettings.userId, schema.user.id),
+    )
+    .where(eq(schema.user.clerkId, input.ownerClerkId))
+    .limit(1);
+  if (!owner) return null;
+  const locale = owner.locale ? resolveLocale(owner.locale) : "en-US";
+  const key =
+    `web.notifications.approval.${input.target}.${input.status}` as const;
+  const title = formatTranslation(`${key}.title`, {}, locale);
+  const message = formatTranslation(
+    `${key}.message`,
+    { name: escapeMarkdown(input.name), reason: escapeMarkdown(input.reason) },
+    locale,
+  );
+  await tx.execute(sql`
+    insert into user_notifications (user_id, send_id, title, message)
+    values (${owner.id}, ${input.sendId}, ${title.slice(0, schema.userNotificationTitleMaxLength)}, ${message.slice(0, schema.userNotificationMessageMaxLength)})
+    on conflict (send_id, user_id) do nothing
+  `);
+  return input.ownerClerkId;
+}
 
 /**
  * Trims text and enforces the stored length limit.

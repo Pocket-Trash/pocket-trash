@@ -324,14 +324,14 @@ describe("collection-item approval", () => {
           action: "reverse",
           reason: "Needs another review",
         }),
-      ).resolves.toBe("pending");
+      ).resolves.toMatchObject({ approvalStatus: "pending" });
       await expect(
         services.collections.decideItemApproval({
           ...decision,
           action: "reject",
           reason: "Not suitable",
         }),
-      ).resolves.toBe("rejected");
+      ).resolves.toMatchObject({ approvalStatus: "rejected" });
       await expect(
         services.collections.getPublicItem(target),
       ).resolves.toBeNull();

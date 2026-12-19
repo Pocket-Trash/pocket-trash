@@ -468,7 +468,9 @@ export const ProductApproval: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(
-      canvas.getAllByLabelText("Decision reason")[0] as HTMLTextAreaElement,
+      canvas.getAllByLabelText(
+        "Reason for the owner",
+      )[0] as HTMLTextAreaElement,
       "Ready for the catalog",
     );
     await userEvent.click(
@@ -518,24 +520,31 @@ export const CollectionItemApproval: Story = {
     await expect(
       pending.getByRole("button", { name: "Approve collection item" }),
     ).toBeDisabled();
-    await userEvent.type(pending.getByLabelText("Decision reason"), "   ");
+    await expect(
+      pending.getByLabelText("Reason for the owner"),
+    ).toHaveAccessibleDescription(
+      "The owner sees this reason in their notification.",
+    );
+    await userEvent.type(pending.getByLabelText("Reason for the owner"), "   ");
     await expect(
       pending.getByRole("button", { name: "Reject collection item" }),
     ).toBeDisabled();
     await userEvent.type(
-      pending.getByLabelText("Decision reason"),
+      pending.getByLabelText("Reason for the owner"),
       "Needs changes",
     );
     await userEvent.click(
       pending.getByRole("button", { name: "Reject collection item" }),
     );
     await expect(pending.getByText("Rejected")).toBeVisible();
-    await expect(pending.getByLabelText("Decision reason")).toHaveValue("");
+    await expect(pending.getByLabelText("Reason for the owner")).toHaveValue(
+      "",
+    );
 
     for (const group of groups.slice(1, 3)) {
       const decided = within(group);
       await userEvent.type(
-        decided.getByLabelText("Decision reason"),
+        decided.getByLabelText("Reason for the owner"),
         "Review again",
       );
       await userEvent.click(
@@ -544,13 +553,16 @@ export const CollectionItemApproval: Story = {
       await expect(decided.getByText("Pending review")).toBeVisible();
     }
     const failure = within(groups[3] as HTMLElement);
-    await userEvent.type(failure.getByLabelText("Decision reason"), "Ready");
+    await userEvent.type(
+      failure.getByLabelText("Reason for the owner"),
+      "Ready",
+    );
     await userEvent.click(
       failure.getByRole("button", { name: "Approve collection item" }),
     );
     await expect(failure.getByRole("alert")).toBeVisible();
     await expect(failure.getByText("Pending review")).toBeVisible();
-    await expect(failure.getByLabelText("Decision reason")).toHaveValue(
+    await expect(failure.getByLabelText("Reason for the owner")).toHaveValue(
       "Ready",
     );
     await expect(

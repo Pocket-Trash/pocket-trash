@@ -183,7 +183,9 @@ describe("approval audit adoption", () => {
           ["reverse", "pending", "approval_reversed"],
         ] as const) {
           const reason = `${domain} ${action} explanation`;
-          await expect(decide(action, ` ${reason} `)).resolves.toBe(status);
+          await expect(decide(action, ` ${reason} `)).resolves.toMatchObject({
+            approvalStatus: status,
+          });
           const current = await state();
           const ledger = await events();
           const event = ledger.at(-1);
