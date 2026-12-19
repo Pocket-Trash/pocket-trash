@@ -58,6 +58,45 @@ describe("api", () => {
       ),
     ).toEqual(["default", "owned", "none"]);
   });
+  it("hides internal routes from the reference and redirects /api/docs", async () => {
+    const app = createApp();
+    const redirect = await app.request("/api/docs");
+    expect(redirect.status).toBe(302);
+    expect(redirect.headers.get("location")).toBe(apiDocsPath);
+
+    const document = (await (await app.request(openApiJsonPath)).json()) as {
+      /** OpenAPI operations keyed by route path and method. */
+      paths: Record<
+        string,
+        Record<
+          string,
+          {
+            /** Operation description. */
+            description?: string;
+            /** Whether the reference page hides the operation. */
+            "x-internal"?: boolean;
+          }
+        >
+      >;
+    };
+    const internal = Object.entries(document.paths)
+      .filter(([, operations]) =>
+        Object.values(operations).some((operation) => operation["x-internal"]),
+      )
+      .map(([path]) => path)
+      .sort();
+    expect(internal).toEqual([
+      "/api/v0/logs",
+      "/api/v0/notifications/push",
+      "/api/v0/webhooks/clerk",
+      "/api/v0/webhooks/clerk/{initials}",
+      "/api/v0/webhooks/linear",
+      "/api/v0/webhooks/linear/{initials}",
+    ]);
+    expect(document.paths[notificationsLivePath]?.get?.description).toMatch(
+      /^Session token only\./,
+    );
+  });
   it("serves only the restored API shell", async () => {
     const app = createApp();
     const healthResponse = await app.request(healthPath);
