@@ -37,6 +37,15 @@ const body = {
   width: null,
 };
 
+/** A valid spinner edit: an edit names every field it would otherwise clear. */
+const edit: Record<string, unknown> = {
+  ...body,
+  aliases: [],
+  compatiblePartProductIds: [],
+  magnetConfiguration: null,
+  refillCompatibility: [],
+};
+
 /**
  * Builds the app with fake catalog and trends services.
  *
@@ -281,13 +290,29 @@ describe("product routes", () => {
     // The product was saved; a 422 would invite a duplicate retry.
     expect((await create("Saved")).status).toBe(500);
     // A missing lookup is not a missing product.
-    const lookup = await send(app, "PUT", "/catalog/products/98", body);
+    const lookup = await send(app, "PUT", "/catalog/products/98", edit);
     expect(lookup.status).toBe(422);
+  });
+
+  it("requires the fields an edit would otherwise clear", async () => {
+    const { app, catalog } = setup();
+    for (const field of [
+      "aliases",
+      "compatiblePartProductIds",
+      "magnetConfiguration",
+      "refillCompatibility",
+    ]) {
+      const partial = { ...edit };
+      delete partial[field];
+      const response = await send(app, "PUT", "/catalog/products/5", partial);
+      expect(response.status, field).toBe(400);
+    }
+    expect(catalog.updateProduct).not.toHaveBeenCalled();
   });
 
   it("edits a product and refreshes item trends", async () => {
     const { app, catalog, trends } = setup();
-    const response = await send(app, "PUT", "/catalog/products/5", body);
+    const response = await send(app, "PUT", "/catalog/products/5", edit);
     expect(response.status).toBe(200);
     // Clients read back what an edit must resend.
     expect(await response.json()).toMatchObject({
@@ -299,7 +324,7 @@ describe("product routes", () => {
     );
     expect(catalog.findSimilarProducts).not.toHaveBeenCalled();
     expect(trends.refreshPublicCollectionItemTrends).toHaveBeenCalled();
-    const missing = await send(app, "PUT", "/catalog/products/99", body);
+    const missing = await send(app, "PUT", "/catalog/products/99", edit);
     expect(missing.status).toBe(404);
   });
 

@@ -45,10 +45,23 @@ export const ProductCreateBody = productFormObjectSchema
   )
   .openapi("ProductCreate");
 
+/** Fields an edit replaces even when left out, so the edit body requires them. */
+const {
+  aliases,
+  compatiblePartProductIds,
+  magnetConfiguration,
+  refillCompatibility,
+} = productFormObjectSchema.shape;
+
 /** Edits a product named in the path; `confirmed` is ignored. */
 export const ProductUpdateBody = productFormObjectSchema
   .omit({ productId: true })
-  .extend({})
+  .extend({
+    aliases: aliases.unwrap(),
+    compatiblePartProductIds: compatiblePartProductIds.unwrap(),
+    magnetConfiguration: magnetConfiguration.unwrap(),
+    refillCompatibility: refillCompatibility.unwrap(),
+  })
   .superRefine(refineProductForm)
   .openapi("ProductUpdate");
 
@@ -315,7 +328,7 @@ export function registerProductRoutes(
       operationId: "updateProduct",
       summary: "Edit a product you added",
       description:
-        "Replaces the product's fields with the body: some fields you leave out are cleared, so send back every field from the product response, including `magnetConfiguration`, `aliases`, `productLinks`, and the Pen part IDs. The product type cannot change. A product you cannot edit returns `404`.",
+        "Replaces the product's fields with the body, which has the create fields. `aliases`, `compatiblePartProductIds`, `magnetConfiguration`, and `refillCompatibility` are required, because the edit replaces them; send the current values to keep them. Build the body from `GET /products/{typeSlug}/{productSlug}`: see the user API guide for how response fields map to body fields. `productTypeSlug` must match the product's type. A product you cannot edit returns `404`.",
       tags,
       security,
       middleware: write,
