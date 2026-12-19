@@ -955,7 +955,11 @@ export function createResourcesService(
             from resource_categories
             order by name
           `);
-          const categories = categoryResult.rows;
+          // Raw queries return `bigint` IDs as strings.
+          const categories = categoryResult.rows.map((category) => ({
+            ...category,
+            id: Number(category.id),
+          }));
           const knownSlugs = new Set(categories.map(({ slug }) => slug));
           const invalidFilters = filters.filter(
             (slug) => !knownSlugs.has(slug),
@@ -1068,6 +1072,7 @@ export function createResourcesService(
               resourceResult.rows.map(
                 async ({ coverImageObjectPath, ...resource }) => ({
                   ...resource,
+                  id: Number(resource.id),
                   coverImageUrl: coverImageObjectPath
                     ? ((
                         await signImages(
@@ -1973,7 +1978,8 @@ async function listTrash(
     where resources.deleted_at is not null and ${filter}
     order by resources.deleted_at desc, resources.id desc
   `);
-  return result.rows;
+  // Raw queries return `bigint` IDs as strings.
+  return result.rows.map((item) => ({ ...item, id: Number(item.id) }));
 }
 
 /**
