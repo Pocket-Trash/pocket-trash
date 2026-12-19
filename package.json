@@ -69,6 +69,7 @@
     "typecheck": "turbo run typecheck && pnpm typecheck:railway",
     "typecheck:railway": "tsc -p .railway/tsconfig.json --noEmit",
     "users:reconcile": "pnpm --filter @app/api users:reconcile",
+    "users:revoke-banned-keys": "pnpm --filter @app/api users:revoke-banned-keys",
     "validate:pr": "node scripts/validate-pr.mjs"
   },
   "devDependencies": {

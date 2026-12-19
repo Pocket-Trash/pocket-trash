@@ -208,6 +208,7 @@ keys.
 | `pnpm logger:axiom:map-fields` | Configures the Axiom field mapping used by the logger. |
 | `pnpm resources:reconcile-storage` | Reconciles database resource records with object storage. |
 | `pnpm users:reconcile` | Reconciles Clerk users into the application database. |
+| `pnpm users:revoke-banned-keys` | Revokes the Clerk API keys of every banned production user (one-time backfill). |
 
 ## AI commands
 

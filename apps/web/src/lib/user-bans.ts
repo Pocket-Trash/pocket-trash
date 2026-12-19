@@ -1,4 +1,8 @@
 import type { Actor, UserBanState } from "@package/services";
+import {
+  type ApiKeyRevoker,
+  revokeUserApiKeys,
+} from "@package/services/api-keys";
 import { hasPermission } from "@package/services/authorization";
 import { createServerFn } from "@tanstack/react-start";
 import { getActor, requirePermission } from "@/lib/authorization";
@@ -108,11 +112,11 @@ export const setAdminUserBanState = createServerFn({ method: "POST" })
         import("@clerk/tanstack-react-start/server"),
         import("@/lib/services"),
       ]);
-      const users = clerkClient().users;
+      const { apiKeys, users } = clerkClient();
       return await s.db.users.setBanState(
         { actor, ...data },
         async (clerkId, banned) =>
-          await reconcileClerkBanState(users, clerkId, banned),
+          await reconcileClerkBanState(users, apiKeys, clerkId, banned),
       );
     } catch {
       throw localizedServerError("error.generic");
@@ -139,22 +143,28 @@ export function parseUserBanInput(input: unknown) {
 }
 
 /**
- * Reconciles Clerk with the requested ban state without repeating mutations.
+ * Reconciles Clerk with the requested ban state without repeating mutations, and revokes a banned user's API keys.
  *
  * @param users - Clerk user API methods used by the workflow.
+ * @param apiKeys - Clerk API key methods used to revoke a banned user's keys.
  * @param clerkId - Target Clerk user identifier.
  * @param banned - Desired provider ban state.
  * @returns Completion after Clerk matches the desired state.
+ * @rejects When Clerk cannot update the ban or revoke a key, so staff can retry.
  */
 export async function reconcileClerkBanState(
   users: ClerkBanUsersApi,
+  apiKeys: ApiKeyRevoker,
   clerkId: string,
   banned: boolean,
 ): Promise<void> {
   const current = await users.getUser(clerkId);
-  if (current.banned === banned) return;
-  if (banned) await users.banUser(clerkId);
-  else await users.unbanUser(clerkId);
+  if (current.banned !== banned) {
+    if (banned) await users.banUser(clerkId);
+    else await users.unbanUser(clerkId);
+  }
+  // Revoke on every ban attempt so a retry finishes a partial revoke; unbanning never restores keys.
+  if (banned) await revokeUserApiKeys(apiKeys, clerkId, "user_banned");
 }
 
 /**
