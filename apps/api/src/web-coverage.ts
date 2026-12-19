@@ -89,7 +89,6 @@ export type WebCoverageEntry = {
 export const plannedGroups = {
   products: "ENG-731",
   resources: "ENG-733",
-  publicBrowsing: "ENG-736",
 } as const satisfies Record<string, string>;
 
 /** An API write body and the shared schema the web app validates the same input with (rule 7). */
@@ -768,23 +767,25 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   listTrendsProductTypeConfigurations: { exempt: "admin" },
   setProductTypeTrendsInclusion: { exempt: "admin" },
   setProductTypePartOrAccessory: { exempt: "admin" },
-  listCatalogProducts: { api: ["searchProducts"], planned: "publicBrowsing" },
-  getCatalogProduct: { api: ["getProduct"], planned: "publicBrowsing" },
-  getCatalogProductDetail: { api: ["getProduct"], planned: "publicBrowsing" },
+  listCatalogProducts: { api: ["listProductsOfType", "searchProducts"] },
+  getCatalogProduct: { api: ["getProduct"] },
+  getCatalogProductDetail: {
+    api: ["getProduct", "listProductCollectionItems"],
+  },
   createCatalogMaker: { exempt: "admin" },
   canManageMakers: {
     exempt: "web-only",
     why: "Permission check that shows or hides admin links.",
   },
   listAdminMakers: { exempt: "admin" },
-  listPublicMakers: { planned: "publicBrowsing" },
-  getPublicMakerDetail: { planned: "publicBrowsing" },
+  listPublicMakers: { api: ["listPublicMakers"] },
+  getPublicMakerDetail: { api: ["getPublicMaker"] },
   getAdminMaker: { exempt: "admin" },
   saveAdminMaker: { exempt: "admin" },
   createCatalogMaterial: { exempt: "admin" },
   listAdminMaterials: { exempt: "admin" },
-  listPublicMaterials: { planned: "publicBrowsing" },
-  getPublicMaterial: { planned: "publicBrowsing" },
+  listPublicMaterials: { api: ["listPublicMaterials"] },
+  getPublicMaterial: { api: ["getPublicMaterial"] },
   getAdminMaterial: { exempt: "admin" },
   saveAdminMaterial: { exempt: "admin" },
   saveAdminMaterialSpecific: { exempt: "admin" },
@@ -797,13 +798,10 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   saveCatalogProduct: { planned: "products" },
   authorCatalogPensData: { exempt: "admin" },
   addCollectionProduct: { api: ["createCollectionItem"] },
-  getPublicCollectionOwners: { planned: "publicBrowsing" },
-  getPublicCollectionOwner: { planned: "publicBrowsing" },
-  getPublishedUserTrends: {
-    api: ["getPublishedUserTrends"],
-    planned: "publicBrowsing",
-  },
-  getPublicCollectionItem: { planned: "publicBrowsing" },
+  getPublicCollectionOwners: { api: ["listCollectors"] },
+  getPublicCollectionOwner: { api: ["getCollector"] },
+  getPublishedUserTrends: { api: ["getPublishedUserTrends"] },
+  getPublicCollectionItem: { api: ["getPublicCollectionItem"] },
   getUserCollectionStatusItems: { api: ["listCollectionItemStatuses"] },
   getUserCollection: { api: ["listCollectionItems"] },
   getUserCollections: { api: ["listCollections"] },
@@ -814,7 +812,7 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   getCollectionDeletionContext: { api: ["getCollectionDeletionContext"] },
   deleteUserCollection: { api: ["deleteCollection"] },
   deleteCollectionItem: { api: ["deleteCollectionItem"] },
-  getPublicCollection: { planned: "publicBrowsing" },
+  getPublicCollection: { api: ["getPublicCollection"] },
   selectCollectionCover: { api: ["setCollectionCover"] },
   saveCollection: { api: ["createCollection", "updateCollection"] },
   getUserCollectionSummary: { api: ["getCollection"] },
@@ -931,7 +929,7 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   downloadResourceFile: { planned: "resources" },
   downloadResourceVersion: { planned: "resources" },
   // lib/search.ts
-  searchPublic: { planned: "publicBrowsing" },
+  searchPublic: { api: ["searchPublic"] },
   // lib/user-bans.ts
   canManageUsers: {
     exempt: "web-only",
@@ -941,7 +939,7 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   getAdminUserAccess: { exempt: "admin" },
   setAdminUserBanState: { exempt: "admin" },
   // lib/user-profiles.ts
-  getPublicUserProfile: { planned: "publicBrowsing" },
+  getPublicUserProfile: { api: ["getPublicUserProfile"] },
   // lib/user-settings.ts
   getCurrentUserSettingsState: { api: ["getSettings"] },
   patchCurrentUserSettings: { api: ["updateSettings"] },
