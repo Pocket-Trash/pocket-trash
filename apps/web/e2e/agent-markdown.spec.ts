@@ -8,9 +8,9 @@ test("browsers still get HTML", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
-test("agents get Markdown at the same address and at .md", async ({
-  request,
-}) => {
+test("agents get Markdown at the same address and at .md", async ({ page }) => {
+  // page.request carries the Vercel preview bypass cookie.
+  const { request } = page;
   for (const response of [
     await request.get("/privacy", { headers: { accept: "text/markdown" } }),
     await request.get("/privacy.md"),
@@ -28,7 +28,8 @@ test("agents get Markdown at the same address and at .md", async ({
   }
 });
 
-test("agents get a Markdown 404 for a missing page", async ({ request }) => {
+test("agents get a Markdown 404 for a missing page", async ({ page }) => {
+  const { request } = page;
   const response = await request.get("/help/no-such-topic.md");
 
   expect(response.status()).toBe(404);
@@ -38,8 +39,10 @@ test("agents get a Markdown 404 for a missing page", async ({ request }) => {
 });
 
 test("agents that send browser headers still get Markdown without a sign-in redirect", async ({
-  request,
+  page,
 }) => {
+  // page.request carries the Vercel preview bypass cookie.
+  const { request } = page;
   const response = await request.get("/privacy", {
     headers: {
       accept: "text/html,application/xhtml+xml",
@@ -54,7 +57,8 @@ test("agents that send browser headers still get Markdown without a sign-in redi
   expect(await response.text()).toMatch(/^# Privacy/u);
 });
 
-test("agent redirects keep .md and the agent headers", async ({ request }) => {
+test("agent redirects keep .md and the agent headers", async ({ page }) => {
+  const { request } = page;
   const response = await request.get("/user/account.md", { maxRedirects: 0 });
 
   expect(response.status()).toBeGreaterThanOrEqual(300);
