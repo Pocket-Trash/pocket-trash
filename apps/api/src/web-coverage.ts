@@ -13,19 +13,20 @@ import {
   feedbackTitleSchema,
 } from "@package/services/feedback-input";
 import { notificationReadSchema } from "@package/services/notification-input";
-import { userSettingsPatchSchema } from "@package/services/user-settings-input";
+import {
   resourceMutationSchema,
   resourceVisibilitySchema,
 } from "@package/services/resource-input";
+import { userSettingsPatchSchema } from "@package/services/user-settings-input";
 import ts from "typescript";
 import { z } from "zod";
 import { FeedbackSubmitBody, FeedbackTitleBody } from "./feedback-routes.js";
 import { NotificationReadBody } from "./notification-routes.js";
-import { SettingsPatchBody } from "./settings-routes.js";
 import {
   ResourceMutationBody,
   ResourceVisibilityBody,
 } from "./resource-routes.js";
+import { SettingsPatchBody } from "./settings-routes.js";
 import {
   CollectionCoverBody,
   CollectionCreateBody,

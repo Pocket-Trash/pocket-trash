@@ -79,6 +79,10 @@ function setup() {
       catalog: {} as UserServices["catalog"],
       collections: {} as UserServices["collections"],
       resources: resources as unknown as UserServices["resources"],
+      feedback: {} as UserServices["feedback"],
+      notifications: {} as UserServices["notifications"],
+      trends: {} as UserServices["trends"],
+      userSettings: {} as UserServices["userSettings"],
     },
   };
   return {

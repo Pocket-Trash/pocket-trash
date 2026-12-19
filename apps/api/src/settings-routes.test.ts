@@ -38,6 +38,7 @@ function setup(stored: typeof saved | null = saved) {
       users: {} as UserServices["users"],
       notifications: {} as UserServices["notifications"],
       userSettings: userSettings as unknown as UserServices["userSettings"],
+      resources: {} as UserServices["resources"],
       trends: {} as UserServices["trends"],
     },
   };
