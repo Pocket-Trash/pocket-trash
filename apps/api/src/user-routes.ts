@@ -8,6 +8,7 @@ import {
   type FeedbackService,
   type NotificationsService,
   type SearchService,
+  type ResourcesService,
   signImages,
   type TrendsService,
   type UploadActor,
@@ -109,6 +110,22 @@ export type UserServices = {
   search: Pick<SearchService, "search">;
   /** Public profile lookup by username. */
   users: Pick<UsersService, "getPublicByUsername">;
+  /** Resources; needs upload storage, so the worker builds it on first use. */
+  resources: Pick<
+    ResourcesService,
+    | "addVersion"
+    | "create"
+    | "downloadFile"
+    | "downloadVersion"
+    | "getDetail"
+    | "listCategories"
+    | "listDirectory"
+    | "listOwnerTrash"
+    | "restore"
+    | "setVisibility"
+    | "softDelete"
+    | "update"
+  >;
   /**
    * Signs one image object path for delivery. Leave it out to return stored URLs.
    *

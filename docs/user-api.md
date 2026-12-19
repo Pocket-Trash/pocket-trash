@@ -98,3 +98,11 @@ These routes show what the web app shows you about other users, under the same p
 
 `GET /makers`, `GET /makers/{makerSlug}`, `GET /materials`, and `GET /materials/{materialSlug}?specific=` read the maker and material pages. `GET /products/{typeSlug}` lists every product of a type, and `GET /products/{typeSlug}/{productSlug}/items` lists that product's items in collections you can see. `GET /search?query=` searches public records as the web search page does; `href` is the web app path of each hit.
 
+## Resources
+
+`GET /resources` lists the resources you can see; repeat `category` (a slug, up to 10) to filter. `GET /resources/mine` and `GET /resources/trash` list your own. `POST /resources/{resourceId}/files/{fileId}/download` and `.../versions/{versionId}/download` return a signed link that expires, and count one download, so they use the write limit.
+
+Uploads are `multipart/form-data` with repeated fields: `POST /resources` takes `name`, `description`, `categories`, 1 to 10 `files`, and 1 to 10 `images`. `PUT /resources/{resourceId}` replaces the details and images: list kept images in `retainedImageIds` and send new ones as `images`. `POST /resources/{resourceId}/versions` takes new `files`. A whole upload request may be at most 100 MB. Field errors use the key `error.generic`; a service rejection returns `422` with the reason in `message`.
+
+A resource you cannot see or change returns `404`. Deleting moves it to your trash; `POST /resources/{resourceId}/restore` brings it back.
+

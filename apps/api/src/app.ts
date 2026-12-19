@@ -30,6 +30,7 @@ import { registerNotificationRoutes } from "./notification-routes.js";
 import { registerPublicRoutes } from "./public-routes.js";
 import { registerSettingsRoutes } from "./settings-routes.js";
 import { registerTrendsRoutes } from "./trends-routes.js";
+import { registerResourceRoutes } from "./resource-routes.js";
 import { registerUserRoutes, type UserRuntime } from "./user-routes.js";
 import { registerUserWriteRoutes } from "./user-write-routes.js";
 
@@ -1341,6 +1342,7 @@ export function createApp(dependencies: AppDependencies = {}) {
   registerFeedbackRoutes(api, resolveUserRuntime);
   registerTrendsRoutes(api, resolveUserRuntime);
   registerPublicRoutes(api, resolveUserRuntime);
+  registerResourceRoutes(api, resolveUserRuntime);
 
   app.route(apiPrefix, api);
   app.openAPIRegistry.registerPath({

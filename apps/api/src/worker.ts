@@ -260,7 +260,9 @@ export const app = createApp({
    * @returns Configured user-route runtime.
    */
   getUserRuntime(bindings) {
-    const { logger, services } = createApiServices(bindings);
+    const { logger, services } = createApiServices(bindings, {
+      storage: hasUploadBindings(bindings),
+    });
     const cdnBaseUrl = bindings.BUNNY_CDN_BASE_URL;
     const tokenKey = bindings.BUNNY_CDN_TOKEN_KEY;
     return {
@@ -296,6 +298,14 @@ export const app = createApp({
         trends: services.db.trends,
         search: services.db.search,
         users: services.db.users,
+        /**
+         * Returns the resource service, which throws when upload storage is not configured.
+         *
+         * @returns Resource service.
+         */
+        get resources() {
+          return services.resources;
+        },
         ...(cdnBaseUrl && tokenKey
           ? {
               /**
@@ -361,6 +371,21 @@ export function validateApiBindings(env: ApiBindings) {
 
   if (invalidVariables.length > 0) {
     throw new ApiEnvValidationError(invalidVariables);
+  }
+}
+
+/**
+ * Reports whether every binding upload storage needs is set.
+ *
+ * @param env - Worker environment bindings.
+ * @returns Whether upload storage can be configured.
+ */
+function hasUploadBindings(env: ApiBindings) {
+  try {
+    validateUploadBindings(env);
+    return true;
+  } catch {
+    return false;
   }
 }
 

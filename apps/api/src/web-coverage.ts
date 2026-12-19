@@ -14,11 +14,18 @@ import {
 } from "@package/services/feedback-input";
 import { notificationReadSchema } from "@package/services/notification-input";
 import { userSettingsPatchSchema } from "@package/services/user-settings-input";
+  resourceMutationSchema,
+  resourceVisibilitySchema,
+} from "@package/services/resource-input";
 import ts from "typescript";
 import { z } from "zod";
 import { FeedbackSubmitBody, FeedbackTitleBody } from "./feedback-routes.js";
 import { NotificationReadBody } from "./notification-routes.js";
 import { SettingsPatchBody } from "./settings-routes.js";
+import {
+  ResourceMutationBody,
+  ResourceVisibilityBody,
+} from "./resource-routes.js";
 import {
   CollectionCoverBody,
   CollectionCreateBody,
@@ -88,7 +95,6 @@ export type WebCoverageEntry = {
 /** Planned API work, keyed by group, with the Linear issue that tracks it. */
 export const plannedGroups = {
   products: "ENG-731",
-  resources: "ENG-733",
 } as const satisfies Record<string, string>;
 
 /** An API write body and the shared schema the web app validates the same input with (rule 7). */
@@ -103,6 +109,21 @@ export type BodyContract = {
 
 /** API write bodies by operation ID, with the shared schema each must match. */
 export const bodyContracts: Readonly<Record<string, BodyContract>> = {
+  deleteResource: {
+    api: ResourceMutationBody,
+    elsewhere: { resourceId: "path" },
+    shared: resourceMutationSchema,
+  },
+  restoreResource: {
+    api: ResourceMutationBody,
+    elsewhere: { resourceId: "path" },
+    shared: resourceMutationSchema,
+  },
+  setResourceVisibility: {
+    api: ResourceVisibilityBody,
+    elsewhere: { resourceId: "path" },
+    shared: resourceVisibilitySchema,
+  },
   createCollection: {
     api: CollectionCreateBody,
     shared: collectionWriteSchema,
@@ -908,26 +929,26 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
     exempt: "web-only",
     why: "Permission check that shows or hides admin links.",
   },
-  createResource: { planned: "resources" },
-  getResourceDetail: { planned: "resources" },
-  getEditableResourceDetail: { planned: "resources" },
-  getOwnedResourceDetail: { planned: "resources" },
-  listResourceCategories: { planned: "resources" },
-  listResourceDirectory: { planned: "resources" },
-  listOwnedResources: { planned: "resources" },
-  listOwnerResourceTrash: { planned: "resources" },
+  createResource: { api: ["createResource"] },
+  getResourceDetail: { api: ["getResource"] },
+  getEditableResourceDetail: { api: ["getResource"] },
+  getOwnedResourceDetail: { api: ["getResource"] },
+  listResourceCategories: { api: ["listResourceCategories"] },
+  listResourceDirectory: { api: ["listResources"] },
+  listOwnedResources: { api: ["listMyResources"] },
+  listOwnerResourceTrash: { api: ["listMyResourceTrash"] },
   listAdminResourceTrash: { exempt: "admin" },
   listResourceNotifications: { exempt: "admin" },
   markResourceNotificationRead: { exempt: "admin" },
   markResourcePrivate: { exempt: "admin" },
-  setResourceVisibility: { planned: "resources" },
-  softDeleteResource: { planned: "resources" },
+  setResourceVisibility: { api: ["setResourceVisibility"] },
+  softDeleteResource: { api: ["deleteResource"] },
   permanentlyDeleteResource: { exempt: "admin" },
-  restoreResource: { planned: "resources" },
-  updateResource: { planned: "resources" },
-  uploadResourceVersion: { planned: "resources" },
-  downloadResourceFile: { planned: "resources" },
-  downloadResourceVersion: { planned: "resources" },
+  restoreResource: { api: ["restoreResource"] },
+  updateResource: { api: ["updateResource"] },
+  uploadResourceVersion: { api: ["uploadResourceVersion"] },
+  downloadResourceFile: { api: ["downloadResourceFile"] },
+  downloadResourceVersion: { api: ["downloadResourceVersion"] },
   // lib/search.ts
   searchPublic: { api: ["searchPublic"] },
   // lib/user-bans.ts
