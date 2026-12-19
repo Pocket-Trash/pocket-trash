@@ -1,4 +1,5 @@
 import type { FeedbackListItem, SubmitFeedbackInput } from "@package/services";
+import { feedbackInputCategories } from "@package/services/feedback-input";
 import type { TranslationKey } from "@pocket-trash/localizations";
 
 /** Category accepted for a feedback submission. */
@@ -12,12 +13,8 @@ export type VisibleFeedbackStatus = Exclude<
 type FeedbackStatus = FeedbackListItem["status"];
 
 /** Feedback categories in their shared display order. */
-export const feedbackCategories: FeedbackCategory[] = [
-  "product_type",
-  "feature",
-  "improvement",
-  "bug",
-];
+export const feedbackCategories: readonly FeedbackCategory[] =
+  feedbackInputCategories;
 
 /** Resolves the translation key for a feedback category.
  *
