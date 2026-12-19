@@ -77,6 +77,12 @@ Proven on #561 on 2026-12-19: the marker `a41b83c` was authored by
 passed on it with no approval, and the App-triggered writer re-run skipped the
 mint and exited without a write.
 
+Exposure: as a repository Actions secret, any workflow run in this repository
+that is not from a fork can read the App key, including `push` and
+`pull_request` runs from branches here. Anyone who can push such a branch can
+already push to the repository, which is all the App can do. An environment
+limited to `main` would narrow the key to the writer.
+
 Trade-off: the approval click was also a human gate before CI, with its
 secrets, ran a dependency update. The seven-day release age, build-script
 allow-list and audit gates remain the controls for that code.
