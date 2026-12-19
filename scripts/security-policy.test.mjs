@@ -70,11 +70,7 @@ test("gates artifacts, releases, and deployments on the audit", () => {
 
 test("keeps security overrides as caret floors and compatibility pins exact", () => {
   const overrides = Object.entries(parseYaml(workspacePolicy).overrides);
-  const exact = new Set([
-    "drizzle-orm",
-    "drizzle-orm@1.0.0-rc.4>expo-sqlite",
-    "lightningcss",
-  ]);
+  const exact = new Set(["drizzle-orm", "drizzle-orm@1.0.0-rc.4>expo-sqlite"]);
   assert.ok(overrides.length > exact.size);
   for (const [selector, target] of overrides) {
     if (exact.has(selector)) assert.doesNotMatch(target, /^\^/u, selector);
