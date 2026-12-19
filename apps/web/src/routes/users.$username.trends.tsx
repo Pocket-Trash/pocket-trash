@@ -26,6 +26,9 @@ export const Route = createFileRoute("/users/$username/trends")({
    * @rejects With not-found for absent and private profiles.
    */
   loader: async ({ params }) => {
+    // A username the lookup would reject can't be published; answer it like a missing one.
+    const username = params.username.trim();
+    if (!username || username.length > 256) throw notFound();
     const owner = await getPublishedUserTrends({
       data: { username: params.username },
     });

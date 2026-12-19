@@ -95,6 +95,18 @@ describe("published user Trends route", () => {
     ).rejects.toEqual(expect.objectContaining({ isNotFound: true }));
     expect(getPublishedUserTrends).toHaveBeenCalledTimes(2);
   });
+  it("answers a username the lookup would reject as not found", async () => {
+    const loader = Route.options.loader;
+    if (!loader) throw new Error("Published Trends route loader is missing.");
+    for (const username of [" ", "x".repeat(257)]) {
+      await expect(
+        (loader as (context: unknown) => Promise<unknown>)({
+          params: { username },
+        }),
+      ).rejects.toEqual(expect.objectContaining({ isNotFound: true }));
+    }
+    expect(getPublishedUserTrends).not.toHaveBeenCalled();
+  });
   it("normalizes public status URLs and restores selection through Back and Forward", async () => {
     const validateSearch = Route.options.validateSearch;
     if (typeof validateSearch !== "function")
