@@ -8,6 +8,10 @@ export const helpTopics = [
     slug: "image-size-and-resolution-guide",
     title: "Image size and resolution guide",
   },
+  {
+    slug: "using-the-api",
+    title: "Using the API",
+  },
 ] as const;
 
 /** Slugs offered by the installed English help documents. */
