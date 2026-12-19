@@ -2,11 +2,9 @@ import type {
   NotificationPage,
   NotificationToastClaim,
 } from "@package/services";
+import { notificationReadSchema } from "@package/services/notification-input";
 import { createServerFn } from "@tanstack/react-start";
 import { activeAuth as auth } from "@/lib/auth";
-
-/** Most IDs one mark-read request accepts: one page, as `notificationPageSize` in services. */
-const maxIdsPerRequest = 20;
 
 /** Notifications page loaded for the account that authorized the request. */
 export type NotificationsSnapshot = NotificationPage & {
@@ -18,12 +16,6 @@ export type NotificationsSnapshot = NotificationPage & {
 export type NotificationsPageRequest = {
   /** One-based page number. */
   page: number;
-};
-
-/** Request to mark viewed notifications read. */
-export type MarkNotificationsReadRequest = {
-  /** Notification IDs shown to the user. */
-  ids: number[];
 };
 
 /**
@@ -40,27 +32,6 @@ export function parseNotificationsPage(
   if (typeof page !== "number" || !Number.isSafeInteger(page) || page < 1)
     throw new Error("Notification page must be a positive integer.");
   return { page };
-}
-
-/**
- * Validates the notification IDs a page reports as viewed.
- *
- * @param input - Untrusted request payload.
- * @returns At most one page of positive integer IDs.
- * @throws When the IDs are missing, too many, or not positive safe integers.
- */
-export function parseNotificationIds(
-  input: unknown,
-): MarkNotificationsReadRequest {
-  const ids = (input as Partial<Record<"ids", unknown>> | null)?.ids;
-  if (
-    !Array.isArray(ids) ||
-    ids.length < 1 ||
-    ids.length > maxIdsPerRequest ||
-    !ids.every((id) => Number.isSafeInteger(id) && id > 0)
-  )
-    throw new Error("Notification IDs must be one page of positive integers.");
-  return { ids };
 }
 
 /** Counts the signed-in user's unread notifications.
@@ -101,7 +72,7 @@ export const loadNotificationsPage = createServerFn({ method: "GET" })
  * @rejects When validation, authentication, or the update fails.
  */
 export const markNotificationsRead = createServerFn({ method: "POST" })
-  .validator(parseNotificationIds)
+  .validator(notificationReadSchema)
   .handler(async ({ data }): Promise<number | null> => {
     const { isAuthenticated, userId } = await auth();
     if (!isAuthenticated || !userId) return null;

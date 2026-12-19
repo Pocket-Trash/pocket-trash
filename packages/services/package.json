@@ -22,6 +22,10 @@
       "types": "./dist/collection-input.d.ts",
       "default": "./dist/collection-input.js"
     },
+    "./notification-input": {
+      "types": "./dist/notification-input.d.ts",
+      "default": "./dist/notification-input.js"
+    },
     "./fountain-pens": {
       "types": "./dist/fountain-pens.d.ts",
       "default": "./dist/fountain-pens.js"

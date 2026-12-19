@@ -1,14 +1,14 @@
 # User API
 
-Signed-in users can read and change their own collections and items through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` list every route, field, and response. This page covers the rules the schemas cannot show.
+Signed-in users can read and change their own collections and items, and read and clear their own notifications, through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` list every route, field, and response. This page covers the rules the schemas cannot show.
 
 ## Sign-in
 
 Send the Clerk session token as `Authorization: Bearer <token>`, with the web app's origin in `Origin`. The token must be issued for that origin. An account being erased gets `401`.
 
-The collection, item, catalog, and product routes send no CORS headers yet, so a browser page on another origin, including the web app, cannot call them across origins.
+The collection, item, catalog, product, and notification routes send no CORS headers yet, so a browser page on another origin, including the web app, cannot call them across origins.
 
-The collection, item, catalog, and product routes act as a regular user, even for staff accounts: another user's collection or item returns `404`. The storage routes keep the account's real role.
+The collection, item, catalog, product, and notification routes act as a regular user, even for staff accounts: another user's collection or item returns `404`. The storage routes keep the account's real role.
 
 ## Rate limits
 
@@ -73,3 +73,7 @@ The API returns `400` instead of changing sale data without warning:
 ## Reading items
 
 `GET /collection-items` leaves out sold, gifted, and lost items unless you pass `includeDeparted=true`; each item's `current` says whether you still own it. Deleting a departed item returns `404`.
+
+## Notifications
+
+`GET /notifications/unread-count` returns the badge count as `unreadCount`. `GET /notifications?page=1` lists 20 per page, newest first; reading a page does not mark it read. Send the IDs you showed to `POST /notifications/read`, up to 20 at a time. It ignores IDs that are not yours and returns the unread count that is left. `message` is Markdown: sanitize it before rendering it as HTML.

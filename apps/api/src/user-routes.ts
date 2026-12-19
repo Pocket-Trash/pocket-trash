@@ -5,6 +5,7 @@ import {
   type CatalogProduct,
   type CatalogService,
   type CollectionsService,
+  type NotificationsService,
   signImages,
   type UploadActor,
   type UserCollectionItem,
@@ -52,6 +53,11 @@ export type UserServices = {
     | "listOwned"
     | "listOwnedCollections"
     | "listOwnedStatusItems"
+  >;
+  /** The signed-in user's own notifications. */
+  notifications: Pick<
+    NotificationsService,
+    "countUnreadForClerkId" | "listForClerkId" | "markReadForClerkId"
   >;
   /**
    * Signs one image object path for delivery. Leave it out to return stored URLs.
