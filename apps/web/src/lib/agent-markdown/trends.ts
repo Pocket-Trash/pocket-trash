@@ -136,6 +136,31 @@ function table(headings: string[], rows: (string | number)[][]) {
 }
 
 /**
+ * Builds a table, preceded by the page chart's rows when the chart groups the rows after the eighth into Other.
+ *
+ * @param headings - Column headings.
+ * @param rows - Rows, largest first, with the charted count in the second column.
+ * @returns Markdown.
+ */
+function withChart(headings: string[], rows: (string | number)[][]) {
+  if (rows.length <= 8) return table(headings, rows);
+  const other = rows
+    .slice(8)
+    .reduce<number>((sum, row) => sum + Number(row[1]), 0);
+  return [
+    table(
+      [headings[0] ?? "", headings[1] ?? ""],
+      [
+        ...rows.slice(0, 8).map((row) => [row[0] ?? "", row[1] ?? ""]),
+        [t("web.trends.other"), other],
+      ],
+    ),
+    `#### ${t("web.trends.exactValues")}`,
+    table(headings, rows),
+  ].join("\n\n");
+}
+
+/**
  * Links a label when it has a destination.
  *
  * @param label - Link text.
@@ -181,7 +206,7 @@ function lastUpdated(generatedAt: Date) {
 }
 
 /**
- * Builds a trends address with some filters changed, as the page's controls do.
+ * Builds a trends Markdown address with some filters changed, as the page's controls do.
  *
  * @param path - Trends page path.
  * @param filters - Current filters.
@@ -197,7 +222,8 @@ function trendsHref(
   for (const [key, value] of Object.entries({ ...filters, ...change }))
     if (value !== undefined) query.set(key, String(value));
   const search = query.toString();
-  return search ? `${path}?${search}` : path;
+  // `.md` keeps agents that rely on the suffix in Markdown.
+  return search ? `${path}.md?${search}` : `${path}.md`;
 }
 
 /**
@@ -336,6 +362,7 @@ function statusSection({
           ]),
         )
       : t("web.collectionItemStatusTrends.empty"),
+    totals === null && t("web.trends.collectionItemsError"),
     totals && lastUpdated(totals.generatedAt),
     totals?.stale && t("web.trends.collectionItemsStale"),
     selected &&
@@ -413,13 +440,13 @@ function detailSection(
   return blocks(
     `## ${t(keys.title)}`,
     t(keys.description),
+    trends.trends.length === 0 && t("web.trends.empty"),
     ...trends.trends.map((trend) =>
       blocks(
         `### ${t(keys.metrics[trend.metric] as TranslationKey)}`,
         t("web.trends.coverage", {
           coverage: decimal.format(trend.coveragePercent),
         }),
-        trend.values.length === 0 && t("web.trends.empty"),
         // Past eight values the page's chart groups them into ranges or Other.
         trend.values.length > 8 &&
           table(
@@ -683,7 +710,7 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
     blocks(
       `## ${t("web.trends.catalogProducts")}`,
       scoped.catalogTrends.length
-        ? table(
+        ? withChart(
             [t("web.trends.productType"), t("web.trends.catalogProducts")],
             scoped.catalogTrends.map((trend) => [
               link(
@@ -740,7 +767,7 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
     blocks(
       `## ${t("web.trends.catalogMaterials")}`,
       scoped.catalogMaterials.length
-        ? table(
+        ? withChart(
             [t("web.trends.material"), t("web.trends.catalogProducts")],
             scoped.catalogMaterials.map((value) => [
               material(value),
@@ -757,7 +784,7 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
        */
       body: () =>
         blocks(
-          table(
+          withChart(
             [t("web.trends.material"), t("web.trends.approximateItems")],
             scoped.collectionMaterials.map((value) => [
               material(value),
@@ -765,7 +792,7 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
             ]),
           ),
           `### ${t("web.trends.collectorMaterials")}`,
-          table(
+          withChart(
             [t("web.trends.material"), t("web.trends.approximateCollectors")],
             scoped.collectorMaterials.map((value) => [
               material(value),
@@ -794,7 +821,7 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
       body: () =>
         blocks(
           scoped.makers.length
-            ? table(
+            ? withChart(
                 [
                   t("web.trends.maker"),
                   t("web.trends.approximateCollectors"),
@@ -809,7 +836,7 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
             : t("web.trends.makerProductsEmpty"),
           `### ${t("web.trends.products")}`,
           scoped.products.length
-            ? table(
+            ? withChart(
                 [
                   t("web.trends.product"),
                   t("web.trends.approximateCollectors"),
@@ -845,7 +872,7 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
        */
       body: () =>
         blocks(
-          table(
+          withChart(
             [t("web.trends.productType"), t("web.trends.approximateItems")],
             scoped.collectionTrends.map((trend) => [
               text(typeLabel(trend.productTypeName)),
@@ -853,7 +880,7 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
             ]),
           ),
           `### ${t("web.trends.collectors")}`,
-          table(
+          withChart(
             [
               t("web.trends.productType"),
               t("web.trends.approximateCollectors"),
@@ -883,7 +910,7 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
        * @returns Tables.
        */
       body: () =>
-        table(
+        withChart(
           [t("web.trends.productType"), t("web.trends.approximateItems")],
           scoped.partAccessoryTrends.map((trend) => [
             text(typeLabel(trend.productTypeName)),
@@ -916,6 +943,9 @@ export function personalTrendsPage({ loaderData, search }: MarkdownMatch) {
   const filters = parseCatalogTrendsSearch(
     (search ?? {}) as Record<string, unknown>,
   );
+  const productTypeName = owner.items.find(
+    (item) => item.productTypeId === filters.productTypeId,
+  )?.productTypeName;
   const trends = summarizeUserTrends(
     owner.items,
     owner.collections.length,
@@ -941,9 +971,7 @@ export function personalTrendsPage({ loaderData, search }: MarkdownMatch) {
         )?.specific?.name,
       product: owner.items.find((item) => item.productId === filters.productId)
         ?.name,
-      productType: owner.items.find(
-        (item) => item.productTypeId === filters.productTypeId,
-      )?.productTypeName,
+      productType: productTypeName && typeLabel(productTypeName),
     }),
     statusSection({
       /**
@@ -987,7 +1015,7 @@ export function personalTrendsPage({ loaderData, search }: MarkdownMatch) {
       blocks(
         `## ${t(title)}`,
         values.length
-          ? table(
+          ? withChart(
               [t(column), t("web.userTrends.items" as TranslationKey)],
               values.map((value) => [
                 link(value.label, value.productsHref),

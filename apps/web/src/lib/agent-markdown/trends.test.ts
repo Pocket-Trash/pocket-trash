@@ -243,16 +243,16 @@ describe("public trends Markdown", () => {
       expect(body).toContain(heading);
     }
     expect(body).toContain("| Product type | Catalog products |");
-    expect(body).toContain("| [Spinner](/trends?productTypeId=1000) | 18 |");
-    expect(body).toContain("| [Pen](/trends?productTypeId=1002) | 7 |");
+    expect(body).toContain("| [Spinner](/trends.md?productTypeId=1000) | 18 |");
+    expect(body).toContain("| [Pen](/trends.md?productTypeId=1002) | 7 |");
     expect(body).toContain("| [Titanium](/materials/titanium) | 14 |");
     expect(body).toContain(
       "| [Machine Era](/products?maker=4000&view=all) | 20 | 30 |",
     );
-    expect(body).toContain("| [Grail](/trends?status=grail) | ≈ 25 | 1 |");
+    expect(body).toContain("| [Grail](/trends.md?status=grail) | ≈ 25 | 1 |");
     // Below the threshold the app-wide total is withheld, not zero.
     expect(body).toContain(
-      "| [Favorite](/trends?status=favorite) | Hidden | 0 |",
+      "| [Favorite](/trends.md?status=favorite) | Hidden | 0 |",
     );
     expect(body).not.toContain("Product type: ");
     expect(body).toContain("Last updated Oct 14, 2026");
@@ -268,10 +268,10 @@ describe("public trends Markdown", () => {
     expect(body).toContain("Time range: 30 days");
     expect(body).toMatch(/^Product type: Spinner$/mu);
     expect(body).toContain(
-      "| [Spinner](/trends?productTypeId=1000&range=30-days) | 18 |",
+      "| [Spinner](/trends.md?productTypeId=1000&range=30-days) | 18 |",
     );
     expect(body).toContain(
-      "| [Grail](/trends?productTypeId=1000&range=30-days&status=grail) |",
+      "| [Grail](/trends.md?productTypeId=1000&range=30-days&status=grail) |",
     );
     expect(body).not.toContain("[Pen]");
     expect(body).toContain("## Spinner details");
@@ -355,7 +355,7 @@ describe("public trends Markdown", () => {
       { status: "sold" },
     );
     expect(body).toContain(
-      "| [A\\\\\\|B](/trends?status=sold&productTypeId=1000) | 3 |",
+      "| [A\\\\\\|B](/trends.md?status=sold&productTypeId=1000) | 3 |",
     );
     expect(body).toContain(
       "- Sold # Heading \\[x\\](https://example.com): Sold item; no public item page is available.",
@@ -423,13 +423,6 @@ describe("public trends Markdown", () => {
             unit: "g",
             values: weights,
           },
-          {
-            coveragePercent: 100,
-            hasSuppressedCollectionValues: false,
-            metric: "length",
-            unit: "mm",
-            values: [],
-          },
         ],
       },
     });
@@ -437,12 +430,35 @@ describe("public trends Markdown", () => {
     expect(spinner).toContain("| 40–41 g | 1 | Hidden |");
     expect(spinner).toContain("#### Exact values");
     expect(spinner).toContain("| 48 g | 1 | 5 |");
-    expect(spinner).toContain(
-      "No catalog products are available for these filters.",
+    const none = await render(
+      "/trends",
+      trendsData({
+        sliderTrends: {
+          catalogProductCount: 0,
+          productTypeId: 1001,
+          trends: [],
+        },
+      }),
+      { productTypeId: 1001 },
+    );
+    expect(none).toMatch(
+      /## Slider details\n\n[^\n]+\n\nNo catalog products are available for these filters\./u,
     );
     const pens = await render("/trends", data, { productTypeId: 1002 });
     expect(pens).toContain("| Other | 1 | 1 |");
     expect(pens).toContain("| Format 8 | 1 | 1 |");
+    const types = await render(
+      "/trends",
+      trendsData({
+        catalogTrends: Array.from({ length: 10 }, (_, index) => ({
+          count: 10 - index,
+          productTypeId: 2000 + index,
+          productTypeName: `Type ${index}`,
+        })),
+      }),
+    );
+    expect(types).toContain("| Other | 3 |");
+    expect(types).toContain("| [Type 9](/trends.md?productTypeId=2009) | 1 |");
   });
 
   it("lists the items of the status in the address", async () => {
@@ -487,7 +503,10 @@ describe("public trends Markdown", () => {
       "Catalog records added: 0 · Added to Pocket Trash: 0",
     );
     expect(body).toContain("Acquisitions: — · Departures: —");
-    expect(body).toContain("| [Grail](/trends?status=grail) | Hidden | 0 |");
+    expect(body).toContain("| [Grail](/trends.md?status=grail) | Hidden | 0 |");
+    expect(
+      body.match(/Collection-item Trends are unavailable right now\./gu),
+    ).toHaveLength(2);
     expect(body).not.toContain("| Product type | Catalog products |");
   });
 });
@@ -568,7 +587,7 @@ describe("personal trends Markdown", () => {
     );
     expect(body).toMatch(/^Maker: Other maker$/mu);
     expect(body).toContain(
-      "[Grail](/users/collector/trends?makerId=11&status=grail)",
+      "[Grail](/users/collector/trends.md?makerId=11&status=grail)",
     );
   });
 

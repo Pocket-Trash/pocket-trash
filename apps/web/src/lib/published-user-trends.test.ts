@@ -14,6 +14,8 @@ const listPublicStatusItems = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/services", () => ({
   s: { db: { collections: { listOwners, listPublicStatusItems } } },
 }));
+// No CDN credentials: image links stay unsigned.
+vi.mock("@/env/server", () => ({ serverEnv: {} }));
 vi.mock("@tanstack/react-start", () => ({
   /**
    * Exposes validated server handlers directly for unit tests.
@@ -65,7 +67,13 @@ import { getPublishedUserTrends } from "./catalog-api";
  * @returns Owner.
  */
 function owner(username: string, publishTrends: boolean) {
-  return { collections: [], items: [], publishTrends, username };
+  // Owners are listed from their public collections, so each has one.
+  return {
+    collections: [{ coverImage: null, coverImages: [], id: 1 }],
+    items: [],
+    publishTrends,
+    username,
+  };
 }
 
 describe("getPublishedUserTrends", () => {
