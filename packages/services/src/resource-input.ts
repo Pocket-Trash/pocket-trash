@@ -1,15 +1,17 @@
 import {
   maxResourceFiles,
   maxResourceImages,
-  maxResourceSessionBytes,
 } from "@package/storage/constants";
 import { z } from "zod";
 
 /** Message for every invalid resource request; the web app shows the generic error. */
 const message = "error.generic";
 
-/** Largest multipart resource request, files and images together. */
-export const maxResourceRequestBytes = maxResourceSessionBytes;
+/**
+ * Largest multipart resource request, files and images together. The API buffers the
+ * whole request in a Worker's 128 MB of memory, so this stays well under it.
+ */
+export const maxResourceRequestBytes = 32 * 1024 * 1024;
 
 /** Most category filters one directory request may use. */
 export const maxResourceCategoryFilters = 10;
@@ -57,6 +59,11 @@ export const resourceUploadSchema = z.object(
       .array(upload, message)
       .min(1, message)
       .max(maxResourceImages, message),
+    // Form fields are text; only `"true"` makes the new resource private.
+    isPrivate: z
+      .enum(["true", "false"], message)
+      .optional()
+      .transform((value) => value === "true"),
     name: z.string(message),
   },
   message,
@@ -118,6 +125,7 @@ export function resourceFormInput(form: FormData) {
     description: one("description"),
     files: form.getAll("files"),
     images: form.getAll("images"),
+    isPrivate: one("isPrivate"),
     name: one("name"),
     reason: one("reason"),
     resourceId: one("resourceId"),

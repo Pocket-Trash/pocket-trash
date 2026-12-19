@@ -56,6 +56,8 @@ export type CreateResourceInput = {
   images: UploadInput[];
   /** Resource name. */
   name: string;
+  /** Whether only the uploader can see the new resource. */
+  isPrivate?: boolean;
 };
 
 /** Input for editing resource metadata and gallery images. */
@@ -624,6 +626,7 @@ export function createResourcesService(
               name: input.name,
               description: input.description,
               categories: input.categories,
+              isPrivate: input.isPrivate ?? false,
             },
             audit,
           );

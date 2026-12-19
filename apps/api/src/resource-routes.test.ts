@@ -4,11 +4,11 @@ import { createApp } from "./app.js";
 import { staff } from "./user-routes.fixtures.js";
 import type { UserRuntime, UserServices } from "./user-routes.js";
 
-/** A resource card as the service returns it, with the uploader's Clerk ID. */
+/** A resource card as the service returns it: raw-query dates are Postgres text. */
 const card = {
   categories: [{ id: 1, name: "Guides", slug: "guides" }],
   coverImageUrl: null,
-  createdAt: new Date("2026-12-01T00:00:00.000Z"),
+  createdAt: "2026-12-01 00:00:00.123456+00",
   currentVersion: {
     fileCount: 1,
     fileId: 4,
@@ -39,12 +39,29 @@ function setup() {
     downloadVersion: vi.fn(async () => null),
     getDetail: vi.fn(async () => null),
     listCategories: vi.fn(async () => []),
-    listDirectory: vi.fn(async () => ({
-      categories: [],
-      invalidFilters: [],
-      resources: [card],
-    })),
-    listOwnerTrash: vi.fn(async () => []),
+    listDirectory: vi.fn(async (slugs: string[]) => {
+      if (slugs.includes("Guides"))
+        throw new ResourceRuleError(
+          "invalid",
+          "Resource category filters are invalid.",
+        );
+      return {
+        categories: [],
+        invalidFilters: [],
+        resources: [card],
+      };
+    }),
+    listOwnerTrash: vi.fn(async () => [
+      {
+        deletedAt: "2026-12-02 10:00:00+00",
+        deletedByRole: "owner",
+        deletedByUsername: "me",
+        id: 9,
+        isPrivate: false,
+        name: "Guide",
+        uploaderUsername: "me",
+      },
+    ]),
     restore: vi.fn(async () => undefined),
     setVisibility: vi.fn(async () => {
       throw new ResourceRuleError(
@@ -97,13 +114,25 @@ describe("resource routes", () => {
     expect(body.resources[0]).not.toHaveProperty("uploaderClerkId");
     expect(body.resources[0]).toMatchObject({
       canEdit: false,
-      createdAt: "2026-12-01T00:00:00.000Z",
+      createdAt: "2026-12-01T00:00:00.123Z",
       uploaderUsername: null,
     });
     expect(resources.listDirectory).toHaveBeenCalledWith(
       ["guides", "maps"],
       expect.objectContaining({ clerkId: "user_staff", role: "user" }),
     );
+  });
+
+  it("returns trash dates as ISO and rejects a category name as a filter", async () => {
+    const { app } = setup();
+    const trash = await app.request("/api/v0/resources/trash", { headers });
+    expect(await trash.json()).toMatchObject([
+      { deletedAt: "2026-12-02T10:00:00.000Z", id: 9 },
+    ]);
+    const filtered = await app.request("/api/v0/resources?category=Guides", {
+      headers,
+    });
+    expect(filtered.status).toBe(422);
   });
 
   it("returns 404 for a hidden resource or a missing download", async () => {
@@ -152,6 +181,7 @@ describe("resource routes", () => {
     form.append("categories", "Guides");
     form.append("files", file("guide.pdf"));
     form.append("images", file("cover.png"));
+    form.append("isPrivate", "true");
     const response = await app.request("/api/v0/resources", {
       body: form,
       headers,
@@ -165,6 +195,7 @@ describe("resource routes", () => {
         categories: ["Guides"],
         files: [{ contentType: "text/plain", fileName: "guide.pdf" }],
         images: [{ fileName: "cover.png" }],
+        isPrivate: true,
         name: "Guide",
       },
     ]);

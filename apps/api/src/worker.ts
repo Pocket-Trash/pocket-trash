@@ -260,9 +260,7 @@ export const app = createApp({
    * @returns Configured user-route runtime.
    */
   getUserRuntime(bindings) {
-    const { logger, services } = createApiServices(bindings, {
-      storage: hasUploadBindings(bindings),
-    });
+    const { logger, services } = createUserServices(bindings);
     const cdnBaseUrl = bindings.BUNNY_CDN_BASE_URL;
     const tokenKey = bindings.BUNNY_CDN_TOKEN_KEY;
     return {
@@ -372,6 +370,24 @@ export function validateApiBindings(env: ApiBindings) {
   if (invalidVariables.length > 0) {
     throw new ApiEnvValidationError(invalidVariables);
   }
+}
+
+/**
+ * Creates user-route services, with upload storage when its bindings are usable.
+ * A bad storage binding then breaks only the resource routes, not every user route.
+ *
+ * @param bindings - Worker environment bindings.
+ * @returns API logger and service registry.
+ */
+function createUserServices(bindings: ApiBindings) {
+  if (hasUploadBindings(bindings)) {
+    try {
+      return createApiServices(bindings, { storage: true });
+    } catch {
+      // Fall through: `services.resources` then throws on the resource routes only.
+    }
+  }
+  return createApiServices(bindings);
 }
 
 /**

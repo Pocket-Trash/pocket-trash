@@ -156,6 +156,16 @@ function publicFields<T extends z.ZodType>(
 }
 
 /**
+ * Converts a timestamp to ISO 8601; raw queries return Postgres text, not `Date`.
+ *
+ * @param value - Timestamp as a `Date` or Postgres text.
+ * @returns ISO 8601 timestamp.
+ */
+function iso(value: Date | string): string {
+  return new Date(value).toISOString();
+}
+
+/**
  * Masks the uploader's username while their profile is private.
  *
  * @param resource - Resource with uploader fields.
@@ -233,7 +243,7 @@ const multipartFields = {
     .openapi({ description: "Category names; repeat the field." }),
   description: z.string(),
   files: z.array(z.string().openapi({ format: "binary" })).openapi({
-    description: "1 to 10 files; repeat the field.",
+    description: "1 to 10 files of up to 20 MB each; repeat the field.",
   }),
   images: z.array(z.string().openapi({ format: "binary" })).openapi({
     description: "1 to 10 images; repeat the field.",
@@ -251,16 +261,17 @@ const multipartResponses = {
   ...notFoundResponse,
   409: {
     content: { "application/json": { schema: ErrorSchema } },
-    description: "An image is already attached or reserved by an upload.",
+    description:
+      "An earlier upload of this resource has not finished (`upload_in_progress`); a failed upload holds it for up to an hour. `message` gives the code.",
   },
   413: {
     content: { "application/json": { schema: ErrorSchema } },
-    description: "The request is over 100 MB.",
+    description: "The request is over 32 MB.",
   },
   422: {
     content: { "application/json": { schema: ErrorSchema } },
     description:
-      "The service rejected the upload: duplicate file names, too many images, a file over its size limit, or invalid categories. `message` says which.",
+      "The service rejected the upload: duplicate file names, too many images, a file over 20 MB, an image already in use, or invalid categories. `message` is a service message or `invalid_request`.",
   },
 };
 
@@ -291,7 +302,7 @@ export function registerResourceRoutes(
       operationId: "listResources",
       summary: "List resources",
       description:
-        "Resources you can see, filtered by category slug. Repeat `category` to match any of several.",
+        "Resources you can see, filtered by category slug (`guides`, not `Guides`). Repeat `category` to match any of several.",
       tags,
       security,
       middleware: [read],
@@ -318,16 +329,31 @@ export function registerResourceRoutes(
           "Matching resources, every category, and any unknown filters.",
         ),
         ...commonResponses,
+        422: {
+          content: { "application/json": { schema: ErrorSchema } },
+          description: "A `category` is not a lowercase slug such as `guides`.",
+        },
       },
     }),
     async (context) => {
       const { services } = context.get("userRuntime");
       const actor = context.get("userActor");
       const { category } = context.req.valid("query");
-      const directory = await services.resources.listDirectory(
-        [category ?? []].flat(),
-        actor,
-      );
+      let directory: Awaited<
+        ReturnType<typeof services.resources.listDirectory>
+      >;
+      try {
+        directory = await services.resources.listDirectory(
+          [category ?? []].flat(),
+          actor,
+        );
+      } catch (error) {
+        if (!(error instanceof ResourceRuleError)) throw error;
+        return context.json(
+          { error: "unprocessable", message: error.message },
+          422,
+        );
+      }
       return context.json(
         {
           categories: publicFields(z.array(Category), directory.categories),
@@ -338,6 +364,7 @@ export function registerResourceRoutes(
               maskUploader({
                 ...resource,
                 canEdit: resource.uploaderClerkId === actor.clerkId,
+                createdAt: iso(resource.createdAt),
               }),
             ),
           ),
@@ -409,7 +436,11 @@ export function registerResourceRoutes(
           z.array(ResourceCard),
           directory.resources
             .filter((resource) => resource.uploaderClerkId === actor.clerkId)
-            .map((resource) => ({ ...resource, canEdit: true })),
+            .map((resource) => ({
+              ...resource,
+              canEdit: true,
+              createdAt: iso(resource.createdAt),
+            })),
         ),
         200,
       );
@@ -437,7 +468,13 @@ export function registerResourceRoutes(
       const trash = await services.resources.listOwnerTrash(
         context.get("userActor").clerkId,
       );
-      return context.json(publicFields(z.array(TrashItem), trash), 200);
+      return context.json(
+        publicFields(
+          z.array(TrashItem),
+          trash.map((item) => ({ ...item, deletedAt: iso(item.deletedAt) })),
+        ),
+        200,
+      );
     },
     validationHook,
   );
@@ -472,7 +509,9 @@ export function registerResourceRoutes(
       return context.json(
         publicFields(
           ResourceDetail,
-          maskUploader({ ...detail, canEdit: isOwner, isOwner }),
+          isOwner
+            ? { ...detail, canEdit: true, isOwner }
+            : maskUploader({ ...detail, canEdit: false, isOwner }),
         ),
         200,
       );
@@ -519,7 +558,8 @@ export function registerResourceRoutes(
       path: "/resources/{resourceId}/versions/{versionId}/download",
       operationId: "downloadResourceVersion",
       summary: "Get a download link for a version's files as a ZIP",
-      description: "Counts one download. The link expires.",
+      description:
+        "Counts one download. The link expires. A version with one file has no ZIP and returns `404`; download the file instead.",
       tags,
       security,
       middleware: write,
@@ -673,6 +713,10 @@ export function registerResourceRoutes(
               description: multipartFields.description,
               files: multipartFields.files,
               images: multipartFields.images,
+              isPrivate: z.enum(["true", "false"]).optional().openapi({
+                description:
+                  "`true` makes the new resource visible only to you.",
+              }),
               name: multipartFields.name,
             }),
           },

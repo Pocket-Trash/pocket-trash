@@ -120,6 +120,7 @@ describe("resource server functions", () => {
       description: "A useful clip.",
       files: [expect.any(File)],
       images: [expect.any(File)],
+      isPrivate: false,
       name: "Pocket clip",
     });
 

@@ -100,9 +100,9 @@ These routes show what the web app shows you about other users, under the same p
 
 ## Resources
 
-`GET /resources` lists the resources you can see; repeat `category` (a slug, up to 10) to filter. `GET /resources/mine` and `GET /resources/trash` list your own. `POST /resources/{resourceId}/files/{fileId}/download` and `.../versions/{versionId}/download` return a signed link that expires, and count one download, so they use the write limit.
+`GET /resources` lists the resources you can see; repeat `category` (a slug, up to 10) to filter. `GET /resources/mine` and `GET /resources/trash` list your own. `POST /resources/{resourceId}/files/{fileId}/download` and `.../versions/{versionId}/download` return a signed link that expires, and count one download, so they use the write limit. A version with one file has no ZIP; download the file instead. Category filters are slugs such as `guides`.
 
-Uploads are `multipart/form-data` with repeated fields: `POST /resources` takes `name`, `description`, `categories`, 1 to 10 `files`, and 1 to 10 `images`. `PUT /resources/{resourceId}` replaces the details and images: list kept images in `retainedImageIds` and send new ones as `images`. `POST /resources/{resourceId}/versions` takes new `files`. A whole upload request may be at most 100 MB. Field errors use the key `error.generic`; a service rejection returns `422` with the reason in `message`.
+Uploads are `multipart/form-data` with repeated fields: `POST /resources` takes `name`, `description`, `categories`, 1 to 10 `files`, 1 to 10 `images`, and `isPrivate=true` to keep it to yourself from the start. `PUT /resources/{resourceId}` replaces the details and images: list kept images in `retainedImageIds` and send new ones as `images`. `POST /resources/{resourceId}/versions` takes new `files`. The API holds the whole request in memory, so an upload request may be at most 32 MB, and each file at most 20 MB. Field errors use the key `error.generic`; a service rejection returns `422` with a service message or `invalid_request` in `message`. If an upload fails partway, the resource stays locked for new uploads (`409 upload_in_progress`) for up to an hour.
 
 A resource you cannot see or change returns `404`. Deleting moves it to your trash; `POST /resources/{resourceId}/restore` brings it back.
 
