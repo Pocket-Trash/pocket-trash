@@ -734,7 +734,7 @@ export function registerResourceRoutes(
       ...multipartResponses,
     },
   });
-  api.post("/resources", uploadLimit, uploadAuth, async (context) => {
+  api.post("/resources", uploadAuth, uploadLimit, async (context) => {
     const input = await readForm(context, resourceUploadSchema);
     if (input instanceof Response) return input;
     const { services } = context.get("userRuntime");
@@ -785,8 +785,8 @@ export function registerResourceRoutes(
   });
   api.put(
     "/resources/:resourceId",
-    uploadLimit,
     uploadAuth,
+    uploadLimit,
     async (context) => {
       const input = await readForm(context, resourceUpdateSchema);
       if (input instanceof Response) return input;
@@ -842,8 +842,8 @@ export function registerResourceRoutes(
   });
   api.post(
     "/resources/:resourceId/versions",
-    uploadLimit,
     uploadAuth,
+    uploadLimit,
     async (context) => {
       const input = await readForm(context, resourceVersionUploadSchema);
       if (input instanceof Response) return input;

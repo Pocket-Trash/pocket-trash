@@ -104,5 +104,5 @@ These routes show what the web app shows you about other users, under the same p
 
 Uploads are `multipart/form-data` with repeated fields: `POST /resources` takes `name`, `description`, `categories`, 1 to 10 `files`, 1 to 10 `images`, and `isPrivate=true` to keep it to yourself from the start. `PUT /resources/{resourceId}` replaces the details and images: list kept images in `retainedImageIds` and send new ones as `images`. `POST /resources/{resourceId}/versions` takes new `files`. The API holds the whole request in memory, so an upload request may be at most 32 MB, and each file at most 20 MB. Field errors use the key `error.generic`; a service rejection returns `422` with a service message or `invalid_request` in `message`. If an upload fails partway, the resource stays locked for new uploads (`409 upload_in_progress`) for up to an hour.
 
-A resource you cannot see or change returns `404`. Deleting moves it to your trash; `POST /resources/{resourceId}/restore` brings it back.
+A resource you cannot see or change returns `404`, and so does changing the visibility of one staff made private (`isAdminPrivate: true`). Deleting moves it to your trash; `POST /resources/{resourceId}/restore` brings it back.
 
