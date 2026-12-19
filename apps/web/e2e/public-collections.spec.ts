@@ -139,6 +139,14 @@ test("@mutation public collection browsing preserves effective privacy", async (
     ).toHaveCount(0);
 
     await signInAs("regular");
+    // Agents are signed out, so the owner's own private collection is missing.
+    const agentResponse = await page.request.get(
+      `/collections/${fixture.ownerId}/${fixture.privateCollection.id}.md`,
+    );
+    expect(agentResponse.status()).toBe(404);
+    expect(await agentResponse.text()).not.toContain(
+      fixture.privateCollection.name,
+    );
     await page.goto("/user/collections");
     await expect(
       page.getByText(fixture.privateCollection.name, { exact: true }),
