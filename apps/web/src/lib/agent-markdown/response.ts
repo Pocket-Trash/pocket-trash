@@ -17,6 +17,8 @@ type Match = {
   params: Record<string, unknown>;
   /** Route ID from the route tree. */
   routeId: string;
+  /** Parsed URL search values. */
+  search?: unknown;
   /** Load state, such as `success`, `error` or `notFound`. */
   status: string;
 };

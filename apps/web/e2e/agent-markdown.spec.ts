@@ -66,3 +66,21 @@ test("agent redirects keep .md and the agent headers", async ({ page }) => {
   expect(response.headers().location).toMatch(/\/sign-in\.md$/u);
   expect(response.headers()["cache-control"]).toBe("private, no-store");
 });
+
+test("agents get trends as Markdown, and an unknown profile's trends as a 404", async ({
+  page,
+}) => {
+  const { request } = page;
+  const trends = await request.get("/trends.md?range=30-days");
+
+  expect(trends.status()).toBe(200);
+  const body = await trends.text();
+  expect(body).toMatch(/^# Trends\n/u);
+  expect(body).toContain("Time range: 30 days");
+
+  const missing = await request.get("/users/no-such-collector-e2e/trends.md");
+  expect(missing.status()).toBe(404);
+  expect(missing.headers()["content-type"]).toBe(
+    "text/markdown; charset=utf-8",
+  );
+});

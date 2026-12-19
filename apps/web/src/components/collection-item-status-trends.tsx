@@ -14,17 +14,8 @@ import {
 import { useId } from "react";
 import { CatalogTrendsChart } from "@/components/catalog-trends-chart";
 import { Button } from "@/components/ui/button";
+import { statusLabelKeys, statusTrendCounts } from "@/lib/public-trends";
 import { useLocale } from "@/providers/locale-provider";
-
-/** Status labels reuse metadata copy; unstatused describes current items without assignments. */
-const labelKeys: Record<CollectionItemStatusSearch, TranslationKey> = {
-  grail: "web.collectionItemMetadata.grail",
-  favorite: "web.collectionItemMetadata.favorite",
-  "want-to-sell": "web.collectionItemMetadata.wantToSell",
-  "want-to-trade": "web.collectionItemMetadata.wantToTrade",
-  sold: "web.collectionItemMetadata.sold",
-  unstatused: "web.collectionItemStatusTrends.unstatused",
-};
 
 /**
  * Renders authorized status assignments with equivalent pie/table selection and inline items.
@@ -69,22 +60,11 @@ export function CollectionItemStatusTrends({
   ) => formatTranslation(key, values, locale);
   const numbers = new Intl.NumberFormat(locale);
   const appWide = totals !== undefined;
-  const values = collectionItemStatusSearches.map((status, index) => {
-    const publicCount = items.filter((item) =>
-      item.statuses.includes(status),
-    ).length;
-    const anonymous = totals?.find((value) => value.status === status);
-    return {
-      status,
-      publicCount,
-      approximate: Boolean(anonymous),
-      count: anonymous
-        ? Math.max(anonymous.approximateItemCount, publicCount)
-        : publicCount,
-      productTypeId: index + 1,
-      productTypeName: t(labelKeys[status]),
-    };
-  });
+  const values = statusTrendCounts(items, totals).map((value, index) => ({
+    ...value,
+    productTypeId: index + 1,
+    productTypeName: t(statusLabelKeys[value.status]),
+  }));
   const assignments = values.reduce((sum, value) => sum + value.count, 0);
   const results = items.filter(
     (item) => selected && item.statuses.includes(selected),
@@ -218,7 +198,7 @@ export function CollectionItemStatusTrends({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="font-semibold" id={`${id}-results`}>
               {t("web.collectionItemStatusTrends.results", {
-                status: t(labelKeys[selected]),
+                status: t(statusLabelKeys[selected]),
               })}
             </h3>
             <Button onClick={() => onSelect(undefined)} variant="outline">
