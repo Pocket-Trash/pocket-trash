@@ -67,6 +67,8 @@ export type UserServices = {
     | "listOwned"
     | "listOwnedCollections"
     | "listOwnedStatusItems"
+    | "listOwners"
+    | "listProductItems"
     | "listPublicStatusItems"
   >;
   /** Privacy-filtered public trends and the user's own trends. */
@@ -85,8 +87,6 @@ export type UserServices = {
     | "getPublicSpinnerTrends"
     | "getUserActivityTrends"
     | "getUserCollectionHistoryTrends"
-    | "listOwners"
-    | "listProductItems"
   >;
   /** The signed-in user's own notifications. */
   notifications: Pick<

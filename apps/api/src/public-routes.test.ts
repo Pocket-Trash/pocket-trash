@@ -87,6 +87,8 @@ function setup() {
       notifications: {} as UserServices["notifications"],
       search: search as unknown as UserServices["search"],
       userSettings: {} as UserServices["userSettings"],
+      feedback: {} as UserServices["feedback"],
+      trends: {} as UserServices["trends"],
       users: users as unknown as UserServices["users"],
     },
   };
