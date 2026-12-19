@@ -101,17 +101,21 @@ const numbers = new Intl.NumberFormat(DEFAULT_LOCALE);
 function cell(value: string | number) {
   return String(value)
     .replace(/\|/gu, "\\|")
-    .replace(/\s*[\r\n]+\s*/gu, " ");
+    .replace(/[\r\n]+/gu, " ");
 }
 
 /**
- * Keeps a stored name from adding Markdown structure: one line, with link and HTML characters escaped.
+ * Keeps a stored name from adding Markdown structure: one line, with link, HTML and leading block markers escaped.
  *
  * @param value - Name from the catalog or a collection.
  * @returns Literal Markdown text.
  */
 function text(value: string) {
-  return value.replace(/\s*[\r\n]+\s*/gu, " ").replace(/[\\[\]<>]/gu, "\\$&");
+  return value
+    .replace(/[\r\n]+/gu, " ")
+    .replace(/[\\[\]<>]/gu, "\\$&")
+    .replace(/^([#>+*-])/u, "\\$1")
+    .replace(/^(\d+)([.)])/u, "$1\\$2");
 }
 
 /**
@@ -179,15 +183,16 @@ function lastUpdated(generatedAt: Date) {
  *
  * @param periods - Period starts.
  * @param series - Column name and counts per period.
- * @returns Table, or zero totals when there are no periods.
+ * @param empty - What each column shows when there are no periods.
+ * @returns Table, or one line of `empty` values when there are no periods.
  */
 function timeSeries(
   periods: Date[],
   series: [name: string, counts: (number | null)[]][],
+  empty: string,
 ) {
-  // No rows means nothing was recorded: withheld periods still arrive as null.
   if (periods.length === 0)
-    return series.map(([name]) => `${name}: 0`).join(" · ");
+    return series.map(([name]) => `${name}: ${empty}`).join(" · ");
   return table(
     [t("web.trends.activityDate"), ...series.map(([name]) => name)],
     periods.map((start, index) => [
@@ -485,6 +490,8 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
             ),
           ],
         ],
+        // Activity filters on event times, so no rows means nothing was added.
+        "0",
       ),
       t("web.trends.activityPrivacy"),
     ).trimEnd(),
@@ -508,6 +515,8 @@ export function publicTrendsPage({ loaderData, search }: MarkdownMatch) {
               ),
             ],
           ],
+          // The lifecycle reader drops a partly covered first period, so no rows is not proof of zero.
+          "—",
         ),
         t("web.trends.lifecyclePrivacy" as TranslationKey),
         data.lifecycleTrends.stale &&

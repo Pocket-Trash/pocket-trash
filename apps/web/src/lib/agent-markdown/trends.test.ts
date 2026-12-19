@@ -347,6 +347,34 @@ describe("public trends Markdown", () => {
       "- Sold # Heading \\[x\\](https://example.com): Sold item; no public item page is available.",
     );
     expect(body).not.toMatch(/^# Heading/mu);
+    const leading = await render(
+      "/trends",
+      trendsData({
+        statusItems: [
+          {
+            collectionId: 2,
+            collectionItemId: 3,
+            current: false,
+            name: "# 1 Prototype",
+            ownerUserId: 1,
+            productId: 5000,
+            statuses: ["sold"],
+          },
+          {
+            collectionId: 2,
+            collectionItemId: 4,
+            current: false,
+            name: "1. Spare",
+            ownerUserId: 1,
+            productId: 5000,
+            statuses: ["sold"],
+          },
+        ],
+      }),
+      { status: "sold" },
+    );
+    expect(leading).toContain("- \\# 1 Prototype: ");
+    expect(leading).toContain("- 1\\. Spare: ");
   });
 
   it("lists the items of the status in the address", async () => {
@@ -390,7 +418,7 @@ describe("public trends Markdown", () => {
     expect(body).toContain(
       "Catalog records added: 0 · Added to Pocket Trash: 0",
     );
-    expect(body).toContain("Acquisitions: 0 · Departures: 0");
+    expect(body).toContain("Acquisitions: — · Departures: —");
     expect(body).toContain("No collection items match this status.");
     expect(body).not.toContain("| Product type | Catalog products |");
   });
@@ -459,7 +487,7 @@ describe("personal trends Markdown", () => {
     expect(body).not.toContain("| Product type | Items |");
   });
 
-  it("answers an unpublished profile with the same 404 as a missing page", async () => {
+  it("answers a not-found trends page with the same Markdown 404 as any missing page", async () => {
     /**
      * Formats a not-found match.
      *
