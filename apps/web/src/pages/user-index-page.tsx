@@ -8,6 +8,7 @@ import {
   faMessage,
   faMessagePlus,
   faUser,
+  faUserLock,
 } from "@awesome.me/kit-64c2f1f813/icons/classic/light";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -43,6 +44,11 @@ export function UserIndexPage({
       icon: faUser,
       label: t("web.navigation.account"),
       to: "/user/account" as const,
+    },
+    {
+      icon: faUserLock,
+      label: t("web.navigation.apiKeys"),
+      to: "/user/api-keys" as const,
     },
     {
       icon: faFiles,

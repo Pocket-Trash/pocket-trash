@@ -91,6 +91,7 @@ const excluded = [
   // Signed-in user pages.
   "/user/",
   "/user/account",
+  "/user/api-keys",
   "/user/collections",
   "/user/collections_/$collectionId",
   "/user/collections_/$collectionId_/edit",

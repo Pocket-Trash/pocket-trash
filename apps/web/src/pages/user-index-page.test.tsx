@@ -50,6 +50,7 @@ describe("UserIndexPage", () => {
 
     for (const href of [
       "/user/account",
+      "/user/api-keys",
       "/user/resources",
       "/user/collections",
       "/user/trends",

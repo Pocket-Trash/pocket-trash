@@ -20,7 +20,7 @@
     "@hono/node-server": "^2.1.11",
     "@package/logger": "workspace:*",
     "@package/queue": "workspace:*",
-    "@pocket-trash/localizations": "^0.62.0",
+    "@pocket-trash/localizations": "^0.64.0",
     "discord.js": "^14.24.2",
     "hono": "^4.13.24",
     "ioredis": "6.0.0",
