@@ -452,7 +452,7 @@ export function registerTrendsRoutes(
       operationId: "getPublicTrends",
       summary: "Read one public trends chart",
       description:
-        "Counts across all public collections, privacy-filtered: small counts are hidden. Snapshot charts return `null` before the first snapshot.",
+        "`catalog-materials`, `product-types`, and `pen-refills` count catalog products exactly. Collection charts round counts to 5 and leave out small categories, flagged by `hasSuppressedValues`; `spinners` and `sliders` show small collection counts as `null`. `status-items` lists public items. Snapshot charts return `null` before the first snapshot.",
       tags,
       security,
       middleware: [read],
@@ -529,7 +529,7 @@ export function registerTrendsRoutes(
       method: "get",
       path: "/trends/users/{username}",
       operationId: "getPublishedUserTrends",
-      summary: "Read a user's published trends",
+      summary: "Read a user's published status items",
       description:
         "Live item statuses in the user's public collections. Empty when the user is unknown, the profile is private, or the user has not published trends.",
       tags,

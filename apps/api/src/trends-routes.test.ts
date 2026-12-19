@@ -34,6 +34,15 @@ function setup() {
       ],
     })),
     getPublicCollectionLifecycleTrends: vi.fn(async () => null),
+    getUserCollectionHistoryTrends: vi.fn(
+      async (_clerkId: string, range: string) => ({
+        exactDateCount: 1,
+        granularity: "week",
+        imputedDateCount: 0,
+        range,
+        values: [],
+      }),
+    ),
     getPublicSpinnerTrends: vi.fn(async () => null),
     getUserActivityTrends: vi.fn(async (_clerkId: string, range: string) => ({
       granularity: "month",
@@ -120,6 +129,38 @@ describe("trends routes", () => {
     expect(trends.getUserActivityTrends).toHaveBeenCalledWith(
       "user_staff",
       "all",
+    );
+  });
+
+  it("reads lifecycle trends with filters, not as a chart name", async () => {
+    const { app, trends } = setup();
+    const response = await app.request(
+      "/api/v0/trends/public/lifecycle?range=year&makerId=5",
+      { headers },
+    );
+    expect(response.status).toBe(200);
+    expect(trends.getPublicCollectionLifecycleTrends).toHaveBeenCalledWith(
+      "year",
+      { makerId: 5 },
+    );
+  });
+
+  it("reads the signed-in user's collection history", async () => {
+    const { app, trends } = setup();
+    const response = await app.request(
+      "/api/v0/trends/me/collection-history?range=6-months",
+      { headers },
+    );
+    expect(await response.json()).toEqual({
+      exactDateCount: 1,
+      granularity: "week",
+      imputedDateCount: 0,
+      range: "6-months",
+      values: [],
+    });
+    expect(trends.getUserCollectionHistoryTrends).toHaveBeenCalledWith(
+      "user_staff",
+      "6-months",
     );
   });
 

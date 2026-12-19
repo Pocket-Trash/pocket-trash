@@ -799,7 +799,10 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   addCollectionProduct: { api: ["createCollectionItem"] },
   getPublicCollectionOwners: { planned: "publicBrowsing" },
   getPublicCollectionOwner: { planned: "publicBrowsing" },
-  getPublishedUserTrends: { api: ["getPublishedUserTrends"] },
+  getPublishedUserTrends: {
+    api: ["getPublishedUserTrends"],
+    planned: "publicBrowsing",
+  },
   getPublicCollectionItem: { planned: "publicBrowsing" },
   getUserCollectionStatusItems: { api: ["listCollectionItemStatuses"] },
   getUserCollection: { api: ["listCollectionItems"] },
