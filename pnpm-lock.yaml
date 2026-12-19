@@ -196,8 +196,6 @@ overrides:
   fast-uri@3: 3.1.9
   hono@4: 4.13.24
   '@hono/node-server@2': 2.1.11
-  image-size: 2.0.4
-  js-yaml@3: 3.15.2
   js-yaml@4: 4.3.2
   lightningcss: 1.30.1
   nanoid@3: 3.3.19
@@ -213,7 +211,6 @@ overrides:
   undici@6: 6.29.2
   undici@7: 7.30.5
   undici@8: 8.14.1
-  utf-8-validate: 5.0.10
   ws@8: 8.23.1
   zod@4: 4.6.7
   '@eslint/config-array@0.23>minimatch': 11.0.9
@@ -802,8 +799,8 @@ importers:
   packages/storage:
     dependencies:
       image-size:
-        specifier: 2.0.4
-        version: 2.0.4
+        specifier: ^2.0.4
+        version: 2.3.0
     devDependencies:
       '@package/tsconfig':
         specifier: workspace:*
@@ -5852,9 +5849,9 @@ packages:
     resolution: {integrity: sha512-HpbUakT7xp5miBUywCHf36ZEuAJNklBJDDsGpUIjMzOSmM8ELSfA9Sa/QDPeNeqeoN31u+UTCkL4klCOVvRm4Q==}
     engines: {node: '>= 4'}
 
-  image-size@2.0.4:
-    resolution: {integrity: sha512-QRUkFFsRV/6fuESxb9Vkq+a0LkSrgKXuc2NEqfikiXxxN/G3tjWt5EVUlMaImRBZRZK/jRBEbYvpPYZL8t08Zw==}
-    engines: {node: '>=18'}
+  image-size@2.3.0:
+    resolution: {integrity: sha512-OirTT5/ya5cES3zMK1MHMIZMI+ibRSbLLoggn6dKJxdGI257GjXjmTz2+a5DzCSXrItGJuJb9H4pWYVMtUQ5JQ==}
+    engines: {node: '>=22'}
     hasBin: true
 
   import-fresh@3.3.1:
@@ -7958,7 +7955,7 @@ packages:
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
-      utf-8-validate: 5.0.10
+      utf-8-validate: '>=5.0.2'
     peerDependenciesMeta:
       bufferutil:
         optional: true
@@ -13020,7 +13017,7 @@ snapshots:
 
   ignore@7.0.10: {}
 
-  image-size@2.0.4: {}
+  image-size@2.3.0: {}
 
   import-fresh@3.3.1:
     dependencies:
