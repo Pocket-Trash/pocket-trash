@@ -8,6 +8,7 @@ import {
   countDistinct,
   desc,
   eq,
+  gte,
   inArray,
   isNotNull,
   isNull,
@@ -531,6 +532,32 @@ export type CatalogViewer = Actor;
 
 /** Number of products in one page of product search results. */
 export const productSearchPageSize = 20;
+
+/** A proposed product to compare with existing products. */
+export type SimilarProductsInput = {
+  /** Product to leave out, when editing it. */
+  exceptProductId?: number;
+  /** Maker of the proposed product. */
+  makerId: number;
+  /** Proposed product name. */
+  name: string;
+  /** Product type slug of the proposed product. */
+  productTypeSlug: string;
+  /** Viewer whose visible products are compared. */
+  viewer: CatalogViewer;
+};
+
+/** An existing product that may duplicate a proposed one. */
+export type SimilarProduct = {
+  /** Review state of the product. */
+  approvalStatus: string;
+  /** Product identifier. */
+  id: number;
+  /** Product name. */
+  name: string;
+  /** Product slug. */
+  slug: string;
+};
 
 /** One page of product search results. */
 export type CatalogProductSearchPage = {
@@ -1926,6 +1953,23 @@ export type CatalogService = {
     productTypeSlug: string,
     exceptProductId?: number,
   ): Promise<string[]>;
+  /**
+   * Finds visible products of the same type and maker whose names share most words with a proposed name.
+   *
+   * @param input - Proposed name, product type, maker, product to skip, and viewer.
+   * @returns Up to five likely duplicates, best match first.
+   * @rejects When the database query fails.
+   */
+  findSimilarProducts(input: SimilarProductsInput): Promise<SimilarProduct[]>;
+  /**
+   * Counts the products a user has created since a time.
+   *
+   * @param clerkId - Owner's Clerk user ID.
+   * @param since - Earliest creation time to count.
+   * @returns Number of products.
+   * @rejects When the database query fails.
+   */
+  countProductsCreatedSince(clerkId: string, since: Date): Promise<number>;
   /**
    * Lists image trash.
    *
@@ -5683,6 +5727,79 @@ export function createCatalogService(
           productTypeId: input.productTypeId,
         }),
       );
+    },
+    /**
+     * Finds visible products of the same type and maker whose names share most words with a proposed name.
+     *
+     * @param input - Proposed name, product type, maker, product to skip, and viewer.
+     * @returns Up to five likely duplicates, best match first.
+     * @rejects When the database query fails.
+     */
+    async findSimilarProducts({
+      exceptProductId,
+      makerId,
+      name,
+      productTypeSlug,
+      viewer,
+    }) {
+      const words = [
+        ...new Set(name.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []),
+      ];
+      if (words.length === 0) return [];
+      const matches = sql<number>`${sql.join(
+        words.map(
+          (word) => sql<number>`case when ${word} = any(regexp_split_to_array(
+            lower(${schema.product.name}), '[^[:alnum:]]+'
+          )) then 1 else 0 end`,
+        ),
+        sql` + `,
+      )}`;
+      return await db
+        .select({
+          approvalStatus: schema.product.approvalStatus,
+          id: schema.product.id,
+          name: schema.product.name,
+          slug: schema.product.slug,
+        })
+        .from(schema.product)
+        .innerJoin(
+          schema.productType,
+          eq(schema.product.productTypeId, schema.productType.id),
+        )
+        .where(
+          and(
+            eq(schema.productType.slug, productTypeSlug),
+            eq(schema.product.makerId, makerId),
+            exceptProductId === undefined
+              ? undefined
+              : sql`${schema.product.id} <> ${exceptProductId}`,
+            productVisibleTo(viewer),
+            // At least half the proposed words must appear in the name.
+            sql`${matches} * 2 >= ${words.length}`,
+          ),
+        )
+        .orderBy(desc(matches), schema.product.name, schema.product.id)
+        .limit(5);
+    },
+    /**
+     * Counts the products a user has created since a time.
+     *
+     * @param clerkId - Owner's Clerk user ID.
+     * @param since - Earliest creation time to count.
+     * @returns Number of products.
+     * @rejects When the database query fails.
+     */
+    async countProductsCreatedSince(clerkId, since) {
+      const [row] = await db
+        .select({ count: count() })
+        .from(schema.product)
+        .where(
+          and(
+            eq(schema.product.ownerClerkId, clerkId),
+            gte(schema.product.createdAt, since),
+          ),
+        );
+      return row?.count ?? 0;
     },
     /**
      * Lists slugs.
