@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createRailwayContext, project } from "railway/iac";
+import { parse as parseYaml } from "yaml";
 import railway from "../.railway/railway.ts";
 
 /** Repository pnpm workspace policy under test. */
@@ -67,8 +68,22 @@ test("gates artifacts, releases, and deployments on the audit", () => {
   }
 });
 
+test("keeps security overrides as caret floors and compatibility pins exact", () => {
+  const overrides = Object.entries(parseYaml(workspacePolicy).overrides);
+  const exact = new Set([
+    "drizzle-orm",
+    "drizzle-orm@1.0.0-rc.4>expo-sqlite",
+    "lightningcss",
+  ]);
+  assert.ok(overrides.length > exact.size);
+  for (const [selector, target] of overrides) {
+    if (exact.has(selector)) assert.doesNotMatch(target, /^\^/u, selector);
+    else assert.match(target, /^\^\d+\.\d+\.\d+$/u, selector);
+  }
+});
+
 test("pins patched Sharp releases across transitive paths", () => {
-  assert.match(workspacePolicy, /"sharp@0\.35": "0\.35\.5"/);
+  assert.match(workspacePolicy, /"sharp@0\.35": "\^0\.35\.5"/);
   assert.match(workspaceLockfile, /sharp@0\.35\.5/);
   assert.doesNotMatch(workspaceLockfile, /sharp@0\.35\.4/);
 });
