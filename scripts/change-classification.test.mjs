@@ -229,8 +229,32 @@ test("trusted PR review configuration keeps the trial's model and repository rul
       existsSync(new URL(`../${rule}`, import.meta.url)),
       `missing rule file ${rule}`,
     );
-  assert.ok(config.rules.includes("AGENTS.md"));
-  assert.ok(config.rules.includes("docs/coding-standards.md"));
+  assert.deepEqual(Object.keys(config).sort(), [
+    "generatedFiles",
+    "limits",
+    "model",
+    "prompt",
+    "provider",
+    "rules",
+    "skills",
+    "task",
+  ]);
+  // The reviewer trusts only listed rules, so every coding standard is listed.
+  const references = readdirSync(
+    new URL("../docs/coding-standards-references/", import.meta.url),
+  ).map((name) => `docs/coding-standards-references/${name}`);
+  assert.deepEqual(config.rules, [
+    "AGENTS.md",
+    "docs/coding-standards.md",
+    ...references.sort(),
+  ]);
+  // The reviewer reads at most 64 KiB of rules.
+  const ruleBytes = config.rules.reduce(
+    (total, rule) =>
+      total + readFileSync(new URL(`../${rule}`, import.meta.url)).length,
+    0,
+  );
+  assert.ok(ruleBytes <= 65536, `rules use ${ruleBytes} bytes`);
 });
 
 test("the manual credential check reads one masked secret per isolated job without running analysis", () => {
