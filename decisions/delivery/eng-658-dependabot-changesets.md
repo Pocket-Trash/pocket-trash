@@ -59,11 +59,15 @@ without a click. The App has Contents write and Pull requests read on this
 repository only, and no webhook. Its client ID and private key are the
 Dependabot secrets `DEPENDABOT_CHANGESET_APP_CLIENT_ID` and
 `DEPENDABOT_CHANGESET_APP_PRIVATE_KEY`, which only Dependabot-triggered runs
-read. The writer mints a repository-scoped token just before it writes, and the
-workflow's own `GITHUB_TOKEN` drops to `contents: read`. The writer accepts
-marker commits only from `<app-slug>[bot]`, so a leftover `github-actions[bot]`
-marker needs a Dependabot refresh. Without App secrets the mint fails, no
-marker lands and the Changeset gate keeps the PR blocked.
+read. Only Dependabot-triggered runs mint a repository-scoped token, just before
+the writer. The App's own marker push and any human push re-run the writer with
+the read-only `GITHUB_TOKEN` (`contents` and `pull-requests` read): a matching
+marker is a no-op, a human commit still fails and any needed write gets a 403.
+The workflow names the App login `pocket-trash-changesets[bot]` as the only
+accepted marker author, and the writer stops if the minted App differs. A
+leftover `github-actions[bot]` marker needs a Dependabot refresh. Without App
+secrets the mint fails, no marker lands and the Changeset gate keeps the PR
+blocked.
 
 Trade-off: the approval click was also a human gate before CI, with its
 secrets, ran a dependency update. The seven-day release age, build-script
