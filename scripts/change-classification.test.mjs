@@ -210,6 +210,7 @@ test("PR code reviews call the promoted release behind their own switch", () => 
       ...visuals.with,
       task: "review",
       "config-path": ".github/pr-review.json",
+      "trusted-bots": "dependabot[bot] pocket-trash-changesets[bot]",
     },
     secrets: visuals.secrets,
   });
