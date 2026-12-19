@@ -177,6 +177,72 @@ const approvalNameMaxLength = 200;
 /** Database operations a caller's transaction offers for writing one notification. */
 type NotificationTransaction = Pick<Database, "execute" | "select">;
 
+/** Base key of a system notification's `.title` and `.message` text. */
+export type NotificationTextKey =
+  | `web.notifications.approval.${"product" | "collectionItem"}.${"approved" | "pending" | "rejected"}`
+  | `web.notifications.feedback.${"approved" | "completed" | "denied" | "merged"}`;
+
+/** One system notification written inside the action's transaction. */
+export type UserNotificationInput = {
+  /** Recipient's Clerk ID; `null` sends nothing. */
+  recipientClerkId: string | null;
+  /** Staff member acting, or `null` for a system event; acting on their own target sends nothing. */
+  actorClerkId: string | null;
+  /** Text to use, in the recipient's language. */
+  key: NotificationTextKey;
+  /** Message placeholder values; user text, shown escaped. */
+  values: Record<string, string>;
+  /** ID unique to this event, so a replay adds nothing. */
+  sendId: string;
+};
+
+/**
+ * Saves a notification for one user inside the action's transaction, in the user's saved
+ * language or en-US. Callers keep placeholder values short enough that the escaped
+ * message stays under the 5,000-character limit.
+ *
+ * @param tx - The action's transaction.
+ * @param input - Recipient, actor, text, and send ID.
+ * @returns The recipient's Clerk ID when a notification was saved, otherwise `null`.
+ * @rejects When the lookup or insert fails, which rolls the action back.
+ */
+export async function notifyUser(
+  tx: NotificationTransaction,
+  input: UserNotificationInput,
+): Promise<string | null> {
+  if (!input.recipientClerkId || input.recipientClerkId === input.actorClerkId)
+    return null;
+  const [recipient] = await tx
+    .select({ id: schema.user.id, locale: schema.userSettings.locale })
+    .from(schema.user)
+    .leftJoin(
+      schema.userSettings,
+      eq(schema.userSettings.userId, schema.user.id),
+    )
+    .where(eq(schema.user.clerkId, input.recipientClerkId))
+    .limit(1);
+  if (!recipient) return null;
+  const locale = recipient.locale ? resolveLocale(recipient.locale) : "en-US";
+  const title = formatTranslation(`${input.key}.title`, {}, locale);
+  const message = formatTranslation(
+    `${input.key}.message`,
+    Object.fromEntries(
+      Object.entries(input.values).map(([name, value]) => [
+        name,
+        escapeMarkdown(value),
+      ]),
+    ),
+    locale,
+  );
+  const created = await tx.execute(sql`
+    insert into user_notifications (user_id, send_id, title, message)
+    values (${recipient.id}, ${input.sendId}, ${title}, ${message})
+    on conflict (send_id, user_id) do nothing
+    returning id
+  `);
+  return created.rows.length ? input.recipientClerkId : null;
+}
+
 /** Where an approval notification goes and why. */
 export type ApprovalNotificationInput = {
   /** Owner's Clerk ID; `null` sends nothing. */
@@ -196,8 +262,7 @@ export type ApprovalNotificationInput = {
 };
 
 /**
- * Saves an approval notification for the owner inside the decision's transaction, in the
- * owner's saved language or en-US.
+ * Saves an approval notification for the owner inside the decision's transaction.
  *
  * @param tx - The decision's transaction.
  * @param input - Owner, decision, and text values.
@@ -208,36 +273,17 @@ export async function notifyApprovalDecision(
   tx: NotificationTransaction,
   input: ApprovalNotificationInput,
 ): Promise<string | null> {
-  if (!input.ownerClerkId || input.ownerClerkId === input.actorClerkId)
-    return null;
-  const [owner] = await tx
-    .select({ id: schema.user.id, locale: schema.userSettings.locale })
-    .from(schema.user)
-    .leftJoin(
-      schema.userSettings,
-      eq(schema.userSettings.userId, schema.user.id),
-    )
-    .where(eq(schema.user.clerkId, input.ownerClerkId))
-    .limit(1);
-  if (!owner) return null;
-  const locale = owner.locale ? resolveLocale(owner.locale) : "en-US";
-  const key =
-    `web.notifications.approval.${input.target}.${input.status}` as const;
-  const title = formatTranslation(`${key}.title`, {}, locale);
-  // A 200-character name and a 1,000-character reason stay well under the 5,000 limit even escaped.
-  const name = Array.from(input.name).slice(0, approvalNameMaxLength).join("");
-  const message = formatTranslation(
-    `${key}.message`,
-    { name: escapeMarkdown(name), reason: escapeMarkdown(input.reason) },
-    locale,
-  );
-  const created = await tx.execute(sql`
-    insert into user_notifications (user_id, send_id, title, message)
-    values (${owner.id}, ${input.sendId}, ${title}, ${message})
-    on conflict (send_id, user_id) do nothing
-    returning id
-  `);
-  return created.rows.length ? input.ownerClerkId : null;
+  return await notifyUser(tx, {
+    actorClerkId: input.actorClerkId,
+    key: `web.notifications.approval.${input.target}.${input.status}`,
+    recipientClerkId: input.ownerClerkId,
+    sendId: input.sendId,
+    // A 200-character name and a 1,000-character reason stay well under the 5,000 limit even escaped.
+    values: {
+      name: Array.from(input.name).slice(0, approvalNameMaxLength).join(""),
+      reason: input.reason,
+    },
+  });
 }
 
 /**

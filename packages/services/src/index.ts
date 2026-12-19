@@ -82,6 +82,7 @@ export type {
   ErasureOperations,
   ErasureReceipt,
   ErasureService,
+  FeedbackActionResult,
   FeedbackAdminActionInput,
   FeedbackListItem,
   FeedbackMergeTarget,

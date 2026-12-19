@@ -62,3 +62,30 @@ export async function pushNotificationRefetch(
     });
   }
 }
+
+/**
+ * Tells one user's open tabs to refetch, after the action that notified them commits.
+ *
+ * @param clerkId - User the action notified, or `null` when it notified nobody.
+ * @returns When the push finishes or fails; it never rejects.
+ */
+export async function pushUserRefetch(clerkId: string | null) {
+  if (!clerkId) return;
+  try {
+    const [{ s }, { serverEnv }, { clientEnv }] = await Promise.all([
+      import("@/lib/services"),
+      import("@/env/server"),
+      import("@/env/client"),
+    ]);
+    await pushNotificationRefetch(
+      { clerkIds: [clerkId], type: "users" },
+      {
+        apiUrl: clientEnv.VITE_API_URL,
+        logger: s.logger,
+        secret: serverEnv.NOTIFICATION_PUSH_SECRET,
+      },
+    );
+  } catch {
+    // The action already committed; the user still sees it on their next load.
+  }
+}

@@ -23,6 +23,7 @@ import { type Actor, hasPermission } from "../../authorization.js";
 import { hashLogIdentifier } from "../../logging.js";
 import { feedbackAudit, writeFeedbackAudit } from "../audit/feedback.js";
 import type { AuditService } from "../audit/index.js";
+import { notifyUser } from "../notifications/index.js";
 
 /** Feedback states processed by active-list, limit, and synchronization flows. */
 const activeStatuses: (typeof schema.feedbackStatuses)[number][] = [
@@ -338,7 +339,18 @@ export type LinearFeedbackSyncInput = {
 };
 
 /** Result of synchronizing a Linear lifecycle event. */
-export type LinearFeedbackSyncResult = "ignored" | "not_found" | "updated";
+export type LinearFeedbackSyncResult = {
+  /** Whether the event was ignored, unmatched, or applied. */
+  result: "ignored" | "not_found" | "updated";
+  /** Submitter notified of a completion, for a push after commit; `null` when none. */
+  notifiedClerkId: string | null;
+};
+
+/** Outcome of a staff feedback action. */
+export type FeedbackActionResult = {
+  /** Submitter notified, for a push after commit; `null` when none. */
+  notifiedClerkId: string | null;
+};
 
 /** Feedback persistence and lifecycle operations. */
 export type FeedbackService = {
@@ -346,10 +358,10 @@ export type FeedbackService = {
    * Approves a feedback request for planning.
    *
    * @param input - Authorized feedback decision.
-   * @returns Completion after the request becomes eligible for planning.
+   * @returns The submitter notified, after the request becomes eligible for planning.
    * @rejects When authorization, validation, state, persistence, audit, or operation logging fails.
    */
-  approve(input: FeedbackAdminActionInput): Promise<void>;
+  approve(input: FeedbackAdminActionInput): Promise<FeedbackActionResult>;
   /**
    * Finalizes a Linear planning reservation by marking feedback planned.
    *
@@ -366,10 +378,10 @@ export type FeedbackService = {
    * Denies a pending or requested feedback item.
    *
    * @param input - Authorized feedback decision.
-   * @returns Completion after denial and its audit event commit.
+   * @returns The submitter notified, after denial and its audit event commit.
    * @rejects When authorization, validation, state, persistence, audit, or operation logging fails.
    */
-  deny(input: FeedbackAdminActionInput): Promise<void>;
+  deny(input: FeedbackAdminActionInput): Promise<FeedbackActionResult>;
   /**
    * Finds active feedback with similar title terms.
    *
@@ -492,10 +504,10 @@ export type FeedbackService = {
    * Merges a pending request into active feedback.
    *
    * @param input - Authorized source and destination identifiers.
-   * @returns Completion of the transactional merge.
+   * @returns The submitter notified, after the transactional merge.
    * @rejects When authorization, validation, state, persistence, audit, or operation logging fails.
    */
-  mergePending(input: MergePendingFeedbackInput): Promise<void>;
+  mergePending(input: MergePendingFeedbackInput): Promise<FeedbackActionResult>;
   /**
    * Reserves an idempotent Linear planning operation.
    *
@@ -584,12 +596,12 @@ export function createFeedbackService(
      * @rejects When authorization, validation, state, persistence, audit, or operation logging fails.
      */
     async approve(input) {
-      await logger.operation(
+      return await logger.operation(
         loggerMessages.database.feedback.approve,
         async () => {
           assertFeedbackAdmin(input.actor);
           assertPositiveInteger(input.feedbackId, "feedbackId");
-          await db.transaction(async (tx) => {
+          return await db.transaction(async (tx) => {
             const actorUser = await ensureFeedbackAuditUser(
               tx,
               input.actor.clerkId,
@@ -619,6 +631,7 @@ export function createFeedbackService(
               ownerUserId: current.ownerUserId,
               targetId: input.feedbackId,
             });
+            return await notifySubmitter(tx, current, input, "approved");
           });
         },
       );
@@ -677,12 +690,12 @@ export function createFeedbackService(
      * @rejects When authorization, validation, state, persistence, audit, or operation logging fails.
      */
     async deny(input) {
-      await logger.operation(
+      return await logger.operation(
         loggerMessages.database.feedback.deny,
         async () => {
           assertFeedbackAdmin(input.actor);
           assertPositiveInteger(input.feedbackId, "feedbackId");
-          await db.transaction(async (tx) => {
+          return await db.transaction(async (tx) => {
             const actorUser = await ensureFeedbackAuditUser(
               tx,
               input.actor.clerkId,
@@ -721,6 +734,7 @@ export function createFeedbackService(
               ownerUserId: current.ownerUserId,
               targetId: input.feedbackId,
             });
+            return await notifySubmitter(tx, current, input, "denied");
           });
         },
       );
@@ -1118,7 +1132,7 @@ export function createFeedbackService(
      * @rejects When authorization, validation, state, persistence, audit, or operation logging fails.
      */
     async mergePending(input) {
-      await logger.operation(
+      return await logger.operation(
         loggerMessages.database.feedback.mergePending,
         async () => {
           assertFeedbackAdmin(input.actor);
@@ -1126,7 +1140,7 @@ export function createFeedbackService(
           assertPositiveInteger(input.targetId, "targetId");
           if (input.feedbackId === input.targetId)
             throw new FeedbackStateError();
-          await db.transaction(async (tx) => {
+          return await db.transaction(async (tx) => {
             const actorUser = await ensureFeedbackAuditUser(
               tx,
               input.actor.clerkId,
@@ -1176,6 +1190,7 @@ export function createFeedbackService(
               ownerUserId: source.ownerUserId,
               targetId: input.feedbackId,
             });
+            return await notifySubmitter(tx, source, input, "merged");
           });
         },
       );
@@ -1272,16 +1287,19 @@ export function createFeedbackService(
                 id: schema.feedback.id,
                 linearUpdatedAt: schema.feedback.linearUpdatedAt,
                 status: schema.feedback.status,
+                submitterClerkId: schema.feedback.submitterClerkId,
+                title: schema.feedback.title,
               })
               .from(schema.feedback)
               .where(eq(schema.feedback.linearClientUuid, input.entityUuid))
               .for("update");
-            if (!current) return "not_found";
+            if (!current)
+              return { notifiedClerkId: null, result: "not_found" as const };
             if (
               current.linearUpdatedAt &&
               current.linearUpdatedAt >= input.occurredAt
             ) {
-              return "ignored";
+              return { notifiedClerkId: null, result: "ignored" as const };
             }
 
             if (!status || current.status === status) {
@@ -1289,7 +1307,7 @@ export function createFeedbackService(
                 .update(schema.feedback)
                 .set({ linearUpdatedAt: input.occurredAt })
                 .where(eq(schema.feedback.id, current.id));
-              return "ignored";
+              return { notifiedClerkId: null, result: "ignored" as const };
             }
 
             await tx
@@ -1307,7 +1325,18 @@ export function createFeedbackService(
                 type: "completed",
               });
             }
-            return "updated";
+            // Both completion paths serialize on the row lock; the later one sees "completed" and is ignored.
+            const notifiedClerkId =
+              status === "completed"
+                ? await notifyUser(tx, {
+                    actorClerkId: null,
+                    key: "web.notifications.feedback.completed",
+                    recipientClerkId: current.submitterClerkId,
+                    sendId: `feedback:${current.id}:completed:${input.occurredAt.toISOString()}`,
+                    values: { title: current.title },
+                  })
+                : null;
+            return { notifiedClerkId, result: "updated" as const };
           });
         },
         {
@@ -1509,6 +1538,33 @@ async function loadFeedbackAuditState(
     feedback.submitterClerkId,
   );
   return { ...feedback, ownerUserId: owner.id };
+}
+
+/**
+ * Notifies the submitter of a staff action on their feedback, inside the action's transaction.
+ *
+ * @param transaction - The action's transaction.
+ * @param feedback - Locked feedback state.
+ * @param input - Staff action, with its actor and feedback ID.
+ * @param outcome - What happened to the feedback.
+ * @returns The submitter notified, or `null` when staff acted on their own feedback.
+ * @rejects When the notification cannot be saved, which rolls the action back.
+ */
+async function notifySubmitter(
+  transaction: Parameters<AuditService["write"]>[0],
+  feedback: FeedbackAuditState,
+  input: FeedbackAdminActionInput,
+  outcome: "approved" | "denied" | "merged",
+): Promise<FeedbackActionResult> {
+  return {
+    notifiedClerkId: await notifyUser(transaction, {
+      actorClerkId: input.actor.clerkId,
+      key: `web.notifications.feedback.${outcome}`,
+      recipientClerkId: feedback.submitterClerkId,
+      sendId: `feedback:${input.feedbackId}:${outcome}`,
+      values: { title: feedback.title },
+    }),
+  };
 }
 
 /**
