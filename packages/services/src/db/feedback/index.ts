@@ -534,7 +534,7 @@ export type FeedbackService = {
    * Applies one Linear lifecycle event transactionally.
    *
    * @param input - Normalized Linear lifecycle event.
-   * @returns Whether the event was ignored, unmatched, or applied.
+   * @returns Whether the event was ignored, unmatched, or applied, and the submitter notified of a completion.
    * @rejects When validation, persistence, or operation logging fails.
    */
   syncLinearStatus(
@@ -592,7 +592,7 @@ export function createFeedbackService(
      * Approves categorized feedback and records the staff decision.
      *
      * @param input - Authorized feedback decision.
-     * @returns Completion after the mutation and audit event commit.
+     * @returns The submitter notified, after the mutation, notification, and audit event commit.
      * @rejects When authorization, validation, state, persistence, audit, or operation logging fails.
      */
     async approve(input) {
@@ -686,7 +686,7 @@ export function createFeedbackService(
      * Denies pending or requested feedback.
      *
      * @param input - Authorized feedback decision.
-     * @returns Completion after denial and its audit event commit.
+     * @returns The submitter notified, after denial, its notification, and its audit event commit.
      * @rejects When authorization, validation, state, persistence, audit, or operation logging fails.
      */
     async deny(input) {
@@ -1128,7 +1128,7 @@ export function createFeedbackService(
      * Merges a pending feedback request into another request.
      *
      * @param input - Authorized source and destination identifiers.
-     * @returns Completion after the merge and audit event commit.
+     * @returns The submitter notified, after the merge, notification, and audit event commit.
      * @rejects When authorization, validation, state, persistence, audit, or operation logging fails.
      */
     async mergePending(input) {
@@ -1268,7 +1268,7 @@ export function createFeedbackService(
      * Applies one Linear lifecycle event transactionally.
      *
      * @param input - Normalized Linear lifecycle event.
-     * @returns Whether the event was ignored, unmatched, or applied.
+     * @returns Whether the event was ignored, unmatched, or applied, and the submitter notified of a completion.
      * @rejects When validation, persistence, or operation logging fails.
      */
     async syncLinearStatus(input) {
@@ -1325,14 +1325,15 @@ export function createFeedbackService(
                 type: "completed",
               });
             }
-            // Both completion paths serialize on the row lock; the later one sees "completed" and is ignored.
+            // Both completion paths serialize on the row lock, and the later one sees "completed" and is ignored.
+            // The send ID also keeps a reopened-then-completed request to one notification.
             const notifiedClerkId =
               status === "completed"
                 ? await notifyUser(tx, {
                     actorClerkId: null,
                     key: "web.notifications.feedback.completed",
                     recipientClerkId: current.submitterClerkId,
-                    sendId: `feedback:${current.id}:completed:${input.occurredAt.toISOString()}`,
+                    sendId: `feedback:${current.id}:completed`,
                     values: { title: current.title },
                   })
                 : null;

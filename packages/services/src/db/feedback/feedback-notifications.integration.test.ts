@@ -124,9 +124,22 @@ describe("feedback notifications", () => {
       await expect(
         feedback.syncLinearStatus({
           ...completion,
+          action: "sync",
           occurredAt: new Date("2026-12-18T12:05:00Z"),
         }),
       ).resolves.toEqual({ notifiedClerkId: null, result: "ignored" });
+      // Reopened, then completed again: still one completion notification.
+      await feedback.syncLinearStatus({
+        ...completion,
+        occurredAt: new Date("2026-12-18T12:10:00Z"),
+        stateType: "started",
+      });
+      await expect(
+        feedback.syncLinearStatus({
+          ...completion,
+          occurredAt: new Date("2026-12-18T12:15:00Z"),
+        }),
+      ).resolves.toEqual({ notifiedClerkId: null, result: "updated" });
       expect((await inbox(submitter.id)).at(-1)).toMatchObject(
         text("completed", "Saved *searches*"),
       );
