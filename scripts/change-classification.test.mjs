@@ -180,6 +180,83 @@ test("trusted PR visual configuration keeps the approved route and source limits
   });
 });
 
+test("PR code reviews call the promoted release behind their own switch", () => {
+  /**
+   * Parses one workflow file.
+   * @param {string} name - File name under `.github/workflows`.
+   * @returns {any} Parsed workflow.
+   */
+  const read = (name) =>
+    parse(
+      readFileSync(
+        new URL(`../.github/workflows/${name}`, import.meta.url),
+        "utf8",
+      ),
+    );
+  const workflow = read("pr-review.yml");
+  const visuals = read("pr-visuals.yml").jobs.visuals;
+  assert.deepEqual(workflow.on, {
+    pull_request_target: {
+      types: ["opened", "synchronize", "ready_for_review"],
+    },
+    issue_comment: { types: ["created"] },
+  });
+  assert.deepEqual(workflow.permissions, read("pr-visuals.yml").permissions);
+  assert.deepEqual(Object.keys(workflow.jobs), ["review"]);
+  assert.deepEqual(workflow.jobs.review, {
+    if: "vars.PR_REVIEW_ENABLED == 'true' && github.repository == 'Pocket-Trash/pocket-trash'",
+    uses: visuals.uses,
+    with: {
+      ...visuals.with,
+      task: "review",
+      "config-path": ".github/pr-review.json",
+    },
+    secrets: visuals.secrets,
+  });
+});
+
+test("trusted PR review configuration keeps the trial's model and repository rules", () => {
+  const config = JSON.parse(
+    readFileSync(new URL("../.github/pr-review.json", import.meta.url), "utf8"),
+  );
+  assert.equal(config.task, "review");
+  assert.equal(config.provider, "claude");
+  // The model Trial 1 (ENG-765) measured and the owner approved.
+  assert.equal(config.model, "claude-opus-5-5");
+  assert.deepEqual(config.skills, []);
+  for (const rule of config.rules)
+    assert.ok(
+      existsSync(new URL(`../${rule}`, import.meta.url)),
+      `missing rule file ${rule}`,
+    );
+  assert.deepEqual(Object.keys(config).sort(), [
+    "generatedFiles",
+    "limits",
+    "model",
+    "prompt",
+    "provider",
+    "rules",
+    "skills",
+    "task",
+  ]);
+  // The reviewer trusts only listed rules, so every coding standard is listed.
+  const references = readdirSync(
+    new URL("../docs/coding-standards-references/", import.meta.url),
+  ).map((name) => `docs/coding-standards-references/${name}`);
+  assert.deepEqual(config.rules, [
+    "AGENTS.md",
+    "docs/coding-standards.md",
+    ...references.sort(),
+  ]);
+  // The reviewer reads at most 64 KiB of rules.
+  const ruleBytes = config.rules.reduce(
+    (total, rule) =>
+      total + readFileSync(new URL(`../${rule}`, import.meta.url)).length,
+    0,
+  );
+  assert.ok(ruleBytes <= 65536, `rules use ${ruleBytes} bytes`);
+});
+
 test("the manual credential check reads one masked secret per isolated job without running analysis", () => {
   const workflow = parse(
     readFileSync(
@@ -210,7 +287,13 @@ test("the manual credential check reads one masked secret per isolated job witho
   assert.equal(job["timeout-minutes"], 3);
   assert.deepEqual(job.strategy, {
     "fail-fast": false,
-    matrix: { credential: ["analysis", "publication"] },
+    matrix: {
+      include: [
+        { credential: "analysis", provider: "openrouter" },
+        { credential: "analysis", provider: "claude" },
+        { credential: "publication", provider: "openrouter" },
+      ],
+    },
   });
   assert.equal(job.steps.length, 3);
   assert.deepEqual(job.steps[0], {
@@ -232,7 +315,7 @@ test("the manual credential check reads one masked secret per isolated job witho
   );
   assert.deepEqual(job.steps[2].env, {
     CREDENTIAL_KIND: "${{ matrix.credential }}",
-    REVIEW_PROVIDER: "openrouter",
+    REVIEW_PROVIDER: "${{ matrix.provider }}",
     INFISICAL_GITHUB_IDENTITY_ID: caller.secrets.INFISICAL_GITHUB_IDENTITY_ID,
     INFISICAL_DOMAIN: caller.secrets.INFISICAL_DOMAIN,
     INFISICAL_OIDC_AUDIENCE: caller.secrets.INFISICAL_OIDC_AUDIENCE,
@@ -247,6 +330,8 @@ test("PR visuals wiring validates without deploying or selecting application dom
     ".github/workflows/pr-visuals.yml",
     ".github/workflows/pr-visuals-credentials.yml",
     ".github/pr-visuals.json",
+    ".github/workflows/pr-review.yml",
+    ".github/pr-review.json",
   ])
     assert.deepEqual(classifyChanges([path]), expected(["validation"]));
 });

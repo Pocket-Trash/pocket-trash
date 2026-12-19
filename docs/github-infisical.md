@@ -102,8 +102,24 @@ all three restrictions:
   - `Pocket-Trash/pr-review-tool/.github/workflows/run-review.yml@refs/tags/current-release`
   - `Pocket-Trash/pocket-trash/.github/workflows/pr-visuals-credentials.yml@refs/heads/main`
 
+The project holds `OPENROUTER_API_KEY` for visuals, `CLAUDE_CODE_OAUTH_TOKEN`
+for code reviews and `PR_REVIEW_APP_PRIVATE_KEY` for the GitHub App. `PR
+Visuals` and `PR Review` run only while the repository variables
+`PR_VISUALS_ENABLED` and `PR_REVIEW_ENABLED` are `true`. Both use the same
+`run-review.yml`, so the claims above cover them.
+
 After changing the identity or a secret, run the `PR Visuals credential check`
-workflow on `main`.
+workflow on `main`. It reads each of the three secrets.
+
+To turn on code reviews:
+
+1. Add `CLAUDE_CODE_OAUTH_TOKEN` to the project. Until then the check's
+   `analysis (claude)` job fails; the visuals jobs are unaffected.
+2. Promote a `pr-review-tool` release that runs the review lane.
+3. Run the credential check on `main` and confirm all three jobs pass.
+4. Set the repository variable `PR_REVIEW_ENABLED` to `true`.
+
+To turn reviews off, delete the variable or set it to anything else.
 
 ## GitHub Cleanup
 
