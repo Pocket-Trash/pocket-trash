@@ -58,6 +58,7 @@ import {
   sliderMagnetLayoutDetails,
   sliderMagnetLayouts,
 } from "@package/services/constants";
+import { measurementsEqual } from "@package/services/measurements";
 import {
   catalogProductTypeSchema,
   type EditableCatalogProductType,
@@ -1382,8 +1383,11 @@ export const saveCatalogProduct = createServerFn({ method: "POST" })
       if (
         !compatibleButton ||
         (parsed.data.buttonDiameter !== null &&
-          Number(compatibleButton.diameter) !==
-            Number(parsed.data.buttonDiameter))
+          (compatibleButton.diameter === null ||
+            !measurementsEqual(
+              compatibleButton.diameter,
+              parsed.data.buttonDiameter,
+            )))
       ) {
         return {
           fieldErrors: {

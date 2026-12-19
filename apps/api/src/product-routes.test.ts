@@ -100,6 +100,9 @@ function setup(
         url: "https://cdn.example/side.png",
       },
     ]),
+    listProducts: vi.fn(async () => [
+      { diameter: { unit: "in" as const, value: 0.5 }, id: 30 },
+    ]),
     listSlugs: vi.fn(async () => ["blue-orbit"]),
     restoreImage: vi.fn(async () => {}),
     setVisibility: vi.fn(async () => {}),
@@ -192,6 +195,26 @@ describe("product routes", () => {
         slug: "blue-orbit-2",
       }),
     );
+  });
+
+  it("accepts a compatible button whose diameter matches", async () => {
+    const { app } = setup();
+    /**
+     * Creates a spinner that names button 30 at a diameter.
+     *
+     * @param value - Button diameter in millimetres.
+     * @returns The response.
+     */
+    const create = (value: number) =>
+      send(app, "POST", "/catalog/products", {
+        ...body,
+        buttonDiameter: { unit: "mm", value },
+        compatibleButtonId: 30,
+        confirmed: true,
+      });
+    // 12.7 mm is the stored 0.5 in.
+    expect((await create(12.7)).status).toBe(201);
+    expect((await create(13)).status).toBe(400);
   });
 
   it("stops creating products at the daily limit", async () => {

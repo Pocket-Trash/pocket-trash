@@ -2,6 +2,7 @@ import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import { signImages } from "@package/services";
 import { nextAvailableSlug } from "@package/services/catalog-slug";
 import { catalogImageDeletionSchema } from "@package/services/collection-input";
+import { measurementsEqual } from "@package/services/measurements";
 import {
   productDeletionSchema,
   productFormObjectSchema,
@@ -206,7 +207,8 @@ export function registerProductRoutes(
       if (
         !button ||
         (fields.buttonDiameter !== null &&
-          Number(button.diameter) !== Number(fields.buttonDiameter))
+          (button.diameter === null ||
+            !measurementsEqual(button.diameter, fields.buttonDiameter)))
       )
         return context.json(
           {
