@@ -37,7 +37,7 @@ Every error body is `{ "error": "<code>" }`. Validation errors add `fieldErrors`
 
 ## Image links
 
-Image links expire 120 seconds after the response, including `imageUrl` in `GET /search` results. Fetch the record again for a fresh link. You may change `format`, `quality`, and `width` on a link without breaking it.
+Links to uploaded images expire 120 seconds after the response, including `imageUrl` in `GET /search` results. Profile pictures and `assets/` links do not expire. Fetch the record again for a fresh link. You may change `format`, `quality`, and `width` on a link without breaking it.
 
 ## Adding an item with a photo
 
