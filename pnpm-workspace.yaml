@@ -38,7 +38,6 @@ overrides:
   "hono@4": "^4.13.24"
   "@hono/node-server@2": "^2.1.11"
   "js-yaml@4": "^4.3.2"
-  "lightningcss": "1.30.1"
   "nanoid@3": "^3.3.19"
   "path-to-regexp@6": "^6.3.0"
   "path-to-regexp@8": "^8.4.0"
@@ -56,6 +55,8 @@ overrides:
   "zod@4": "^4.6.7"
   "@eslint/config-array@0.23>minimatch": "^11.0.9"
   "@typescript-eslint/typescript-estree@8>minimatch": "^11.0.9"
+  # ENG-650: Roy accepted the moderate GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 here.
+  # No 10.x release fixes them, and this optional Vercel builder never installs on Linux, macOS or Windows.
   "@vercel/python-analysis@0.16>minimatch": "^10.2.6"
   "eslint-plugin-jsx-a11y-x@0.2>minimatch": "^11.0.9"
   "eslint@10>minimatch": "^11.0.9"
