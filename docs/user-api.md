@@ -105,7 +105,7 @@ To build an edit from a product response, map these fields and copy the rest by 
 | `materials[]` | `materialAssignments[]`, with each material's `id` as `materialId` and its specific's `id` as `materialSpecificId` |
 | `finishOptions[]` | `finishOptions[]`, with `colorEffectId`, `colorIds`, `finishIds`, and `patternId` |
 
-Leave out `id`, `slug`, `images`, `approvalStatus`, `isPrivate`, and the timestamps; the body rejects unknown fields. `PUT .../visibility` makes it private or public, unless staff made it private. `DELETE /catalog/products/{productId}` with `confirmed: true` deletes it for good; a product that items or other products use returns `409`. Upload product images through the storage routes. `DELETE /catalog/images/{targetType}/{imageId}` moves an image to your trash, `GET /catalog/images/trash` lists the trash, and `POST /catalog/images/{targetType}/{imageId}/restore` brings one back. Deleting through the storage routes is permanent.
+Leave out `id`, `slug`, `images`, `approvalStatus`, `isPrivate`, `clickCount`, `compatiblePens`, `refillOfferings`, and the timestamps; the body rejects unknown fields. `PUT .../visibility` makes it private or public, unless staff made it private. `DELETE /catalog/products/{productId}` with `confirmed: true` deletes it for good; a product that items or other products use returns `409`. Upload product images through the storage routes. `DELETE /catalog/images/{targetType}/{imageId}` moves an image to your trash, `GET /catalog/images/trash` lists the trash, and `POST /catalog/images/{targetType}/{imageId}/restore` brings one back. Deleting through the storage routes is permanent.
 
 ## Trends
 
