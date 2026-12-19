@@ -155,6 +155,9 @@ async function main() {
     number < 1
   )
     throw new Error("Invalid writer repository or pull request.");
+  const minted = process.env.MINTED_APP_SLUG;
+  if (minted && `${minted}[bot]` !== markerAuthor)
+    throw new Error("Minted App does not match the expected marker author.");
   const pull = await request(`/pulls/${number}`);
   if (pull.user?.login !== "dependabot[bot]" || pull.user?.type !== "Bot")
     throw new Error("Only the actual Dependabot author is eligible.");

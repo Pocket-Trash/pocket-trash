@@ -2,9 +2,10 @@ name: Dependabot Changeset
 on:
   pull_request_target:
     types: [opened, reopened, synchronize, ready_for_review]
-# The base checkout reads with GITHUB_TOKEN; the marker write uses an App token.
+# GITHUB_TOKEN only reads; marker writes use an App token minted for Dependabot runs.
 permissions:
   contents: read
+  pull-requests: read
 concurrency:
   group: dependabot-changeset-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -22,8 +23,11 @@ jobs:
         with:
           node-version: 24.21.0
       # App commits start CI on the final head; GITHUB_TOKEN commits wait for approval.
+      # Only Dependabot-triggered runs can read Dependabot secrets. Other actors,
+      # including the App's own marker push, verify read-only and fail on any write.
       - name: Mint the Changeset writer App token
         id: app-token
+        if: github.actor == 'dependabot[bot]'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.DEPENDABOT_CHANGESET_APP_CLIENT_ID }}
@@ -35,6 +39,7 @@ jobs:
       - name: Qualify dependency diff and write its marker through GitHub APIs
         run: node scripts/dependabot-changeset.mjs
         env:
-          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-          MARKER_AUTHOR: ${{ steps.app-token.outputs.app-slug }}[bot]
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          MARKER_AUTHOR: pocket-trash-changesets[bot]
+          MINTED_APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

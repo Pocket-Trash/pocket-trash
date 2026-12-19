@@ -51,7 +51,14 @@ test("pilot is capped, age constrained and limited to its candidate set", () => 
 
 test("writer uses a trusted base checkout and a narrow App token for its marker", () => {
   assert.ok(workflow.on.pull_request_target.types.includes("synchronize"));
-  assert.deepEqual(workflow.permissions, { contents: "read" });
+  assert.deepEqual(workflow.permissions, {
+    contents: "read",
+    "pull-requests": "read",
+  });
+  assert.equal(
+    workflow.jobs.marker.if,
+    "github.event.pull_request.user.login == 'dependabot[bot]'",
+  );
   assert.equal(workflow.concurrency["cancel-in-progress"], true);
   const steps = workflow.jobs.marker.steps;
   assert.equal(steps[0].with.ref, "${{ github.event.pull_request.base.sha }}");
@@ -67,6 +74,7 @@ test("writer uses a trusted base checkout and a narrow App token for its marker"
   );
   assert.ok(mint >= 0 && mint === writer - 1);
   assert.equal(steps[mint].id, "app-token");
+  assert.equal(steps[mint].if, "github.actor == 'dependabot[bot]'");
   assert.deepEqual(steps[mint].with, {
     "client-id": "${{ secrets.DEPENDABOT_CHANGESET_APP_CLIENT_ID }}",
     "private-key": "${{ secrets.DEPENDABOT_CHANGESET_APP_PRIVATE_KEY }}",
@@ -76,8 +84,9 @@ test("writer uses a trusted base checkout and a narrow App token for its marker"
     "permission-pull-requests": "read",
   });
   assert.deepEqual(steps[writer].env, {
-    GITHUB_TOKEN: "${{ steps.app-token.outputs.token }}",
-    MARKER_AUTHOR: "${{ steps.app-token.outputs.app-slug }}[bot]",
+    GITHUB_TOKEN: "${{ steps.app-token.outputs.token || github.token }}",
+    MARKER_AUTHOR: "pocket-trash-changesets[bot]",
+    MINTED_APP_SLUG: "${{ steps.app-token.outputs.app-slug }}",
     PR_NUMBER: "${{ github.event.pull_request.number }}",
   });
 });

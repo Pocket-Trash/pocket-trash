@@ -61,6 +61,7 @@ function scenario(t, mode, env = {}) {
       writeFileSync(process.env.WRITER_LOG,JSON.stringify(calls));
       if(mode==='refConflict'&&method==='PATCH')return new Response(null,{status:422});
       if(mode==='apiFailure')return new Response(null,{status:403});
+      if(mode==='readOnly'&&method!=='GET')return new Response(null,{status:403});
       if(p==='/pulls/1')return Response.json(mode==='stale'&&reads++>0?{...pull,head:{...pull.head,sha:'c'.repeat(40)}}:pull);
       if(p==='/pulls/1/files'){
         let files=mode==='lockOnly'?[{filename:'pnpm-lock.yaml',status:'modified'}]:[{filename:mode==='root'?'package.json':'apps/web/package.json',status:'modified'}];
@@ -162,6 +163,7 @@ for (const mode of [
   "unsafeVersion",
   "missingRepoId",
   "legacyMarkerCommit",
+  "readOnly",
 ]) {
   test(`writer blocks ${mode} without updating the branch`, (t) => {
     const { result, calls } = scenario(t, mode);
@@ -230,3 +232,18 @@ for (const [name, value] of [
     assert.equal(calls.length, 0);
   });
 }
+
+test("writer fails closed when the minted App is not the expected marker author", (t) => {
+  const { result, calls } = scenario(t, "valid", {
+    MINTED_APP_SLUG: "other-app",
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Minted App/);
+  assert.equal(calls.length, 0);
+});
+test("writer accepts the minted App that matches the marker author", (t) => {
+  const { result } = scenario(t, "valid", {
+    MINTED_APP_SLUG: "pocket-trash-changesets",
+  });
+  assert.equal(result.status, 0, result.stderr);
+});
