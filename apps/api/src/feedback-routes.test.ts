@@ -195,9 +195,9 @@ describe("feedback routes", () => {
       description: "Details",
       title: "Idea",
     });
-    expect(feedback.submit.mock.calls[0]?.[0]).toMatchObject({
-      category: undefined,
-    });
+    expect(feedback.submit).toHaveBeenCalledWith(
+      expect.objectContaining({ category: undefined }),
+    );
   });
 
   it("toggles the user's vote and returns 404 for feedback that cannot take votes", async () => {
