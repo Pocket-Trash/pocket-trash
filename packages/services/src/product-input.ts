@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Actor } from "./authorization.js";
 import { slugify } from "./catalog-slug.js";
 import {
   normalizeCatalogSearch,
@@ -12,7 +13,13 @@ import {
   optionalDescriptionSchema,
   sliderMagnetConfigurationSchema,
 } from "./collection-input.js";
-import { sliderMagnetLayoutDetails, sliderMagnetLayouts } from "./constants.js";
+import {
+  type SliderMagnetConfiguration,
+  type SliderMagnetLayout,
+  sliderMagnetLayoutDetails,
+  sliderMagnetLayouts,
+} from "./constants.js";
+import type { ProductWriteInput } from "./db/catalog/index.js";
 import { fountainPenSchema, nibSchema } from "./fountain-pens.js";
 
 /**
@@ -193,10 +200,12 @@ export const productAliasesSchema = z
   });
 
 /**
- * Schema that validates product form values and product-type-specific specifications.
+ * Product form fields before the cross-field rules; apply {@link refineProductForm} after changing them.
  */
-export const productFormSchema = z
+export const productFormObjectSchema = z
   .object({
+    // Creates the product even when similar ones exist; edits ignore it.
+    confirmed: z.boolean().default(false),
     fountainPen: fountainPenSchema.optional(),
     nib: nibSchema.optional(),
     aliases: productAliasesSchema.default([]),
@@ -264,379 +273,475 @@ export const productFormSchema = z
     width: dimensionMeasurementSchema,
     usesInserts: z.boolean().nullable(),
   })
-  .strict()
-  .superRefine(
-    (
-      {
-        bearing,
-        buttonDiameter,
-        compatibleButtonId,
-        compatiblePartProductIds,
-        diameter,
-        finishOptions,
-        includedInsertProductId,
-        includedPlateProductId,
-        length,
-        materialAssignments,
-        magnetConfiguration,
-        magnetLayout,
-        mechanismId,
-        fountainPen,
-        nib,
-        productId,
-        productTypeSlug,
-        penPartRoles: selectedPartRoles,
-        actuatedMechanismProductIds,
-        actuatingPartProductIds,
-        refillCompatibility,
-        refillModel,
-        spinDiameter,
-        thickness,
-        thicknessWithButton,
-        weight,
-        width,
-        usesInserts,
-      },
-      context,
-    ) => {
-      if (fountainPen !== undefined && productTypeSlug !== "fountain-pen")
-        context.addIssue({
-          code: "custom",
-          path: ["fountainPen"],
-          message: "web.catalog.error.form",
-        });
-      if (nib !== undefined && productTypeSlug !== "nib")
-        context.addIssue({
-          code: "custom",
-          path: ["nib"],
-          message: "web.catalog.error.form",
-        });
-      if (productTypeSlug === "nib" && productId === null && nib === undefined)
-        context.addIssue({
-          code: "custom",
-          path: ["nib"],
-          message: requiredMessage,
-        });
-      if (
-        productTypeSlug === "nib" &&
-        (materialAssignments.length !== 1 ||
-          materialAssignments[0]?.materials.length !== 1)
-      )
-        context.addIssue({
-          code: "custom",
-          path: ["materialAssignments"],
-          message: "web.nib.validation.baseMaterial",
-        });
-      if (
-        selectedPartRoles !== undefined &&
-        (new Set(selectedPartRoles).size !== selectedPartRoles.length ||
-          (Object.hasOwn(penPartInterchangeabilityKeys, productTypeSlug)
-            ? !selectedPartRoles.some(
-                (role) => `pen-${role}` === productTypeSlug,
-              )
-            : selectedPartRoles.length > 0))
-      )
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["penPartRoles"],
-        });
-      if (
-        new Set(compatiblePartProductIds).size !==
-        compatiblePartProductIds.length
-      ) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["compatiblePartProductIds"],
-        });
-      }
-      if (productTypeSlug !== "pen" && compatiblePartProductIds.length) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["compatiblePartProductIds"],
-        });
-      }
-      if (
-        (productTypeSlug === "pen" ||
-          productTypeSlug.startsWith("pen-") ||
-          productTypeSlug === "refill") &&
-        (bearing !== null ||
-          buttonDiameter !== null ||
-          compatibleButtonId !== null ||
-          diameter !== null ||
-          length !== null ||
-          spinDiameter !== null ||
-          thickness !== null ||
-          thicknessWithButton !== null ||
-          weight !== null ||
-          width !== null ||
-          usesInserts !== null ||
-          magnetLayout !== null ||
-          magnetConfiguration !== null ||
-          includedInsertProductId !== null ||
-          includedPlateProductId !== null)
-      ) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["productTypeSlug"],
-        });
-      }
-      if (productTypeSlug === "refill" && !refillModel) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.required",
-          path: ["refillModel"],
-        });
-      }
-      if (productTypeSlug !== "refill" && refillModel !== null) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["refillModel"],
-        });
-      }
-      if (productTypeSlug !== "pen" && refillCompatibility.length) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["refillCompatibility"],
-        });
-      }
-      const compatibilityKeys = refillCompatibility.flatMap(
-        ({ targetGroupId, targetRefillProductId }, index) => {
-          if ((targetGroupId === null) === (targetRefillProductId === null)) {
-            context.addIssue({
-              code: "custom",
-              message: "web.catalog.error.form",
-              path: ["refillCompatibility", index],
-            });
-            return [];
-          }
-          return [
-            targetGroupId === null
-              ? `refill:${targetRefillProductId}`
-              : `group:${targetGroupId}`,
-          ];
-        },
-      );
-      if (new Set(compatibilityKeys).size !== compatibilityKeys.length) {
+  .strict();
+
+/** Product form fields; `productId` is `null` for a new product and absent when the route carries it. */
+export type ProductFormFields = Omit<
+  z.output<typeof productFormObjectSchema>,
+  "productId"
+> & {
+  /** Product being edited, or `null` for a new product. */
+  productId?: number | null;
+};
+
+/**
+ * Applies the product form's cross-field and product-type rules.
+ *
+ * @param fields - Parsed product form fields.
+ * @param context - Zod refinement context that collects issues.
+ */
+export function refineProductForm(
+  {
+    bearing,
+    buttonDiameter,
+    compatibleButtonId,
+    compatiblePartProductIds,
+    diameter,
+    finishOptions,
+    includedInsertProductId,
+    includedPlateProductId,
+    length,
+    materialAssignments,
+    magnetConfiguration,
+    magnetLayout,
+    mechanismId,
+    fountainPen,
+    nib,
+    productId,
+    productTypeSlug,
+    penPartRoles: selectedPartRoles,
+    actuatedMechanismProductIds,
+    actuatingPartProductIds,
+    refillCompatibility,
+    refillModel,
+    spinDiameter,
+    thickness,
+    thicknessWithButton,
+    weight,
+    width,
+    usesInserts,
+  }: ProductFormFields,
+  context: z.RefinementCtx,
+): void {
+  if (fountainPen !== undefined && productTypeSlug !== "fountain-pen")
+    context.addIssue({
+      code: "custom",
+      path: ["fountainPen"],
+      message: "web.catalog.error.form",
+    });
+  if (nib !== undefined && productTypeSlug !== "nib")
+    context.addIssue({
+      code: "custom",
+      path: ["nib"],
+      message: "web.catalog.error.form",
+    });
+  if (productTypeSlug === "nib" && productId === null && nib === undefined)
+    context.addIssue({
+      code: "custom",
+      path: ["nib"],
+      message: requiredMessage,
+    });
+  if (
+    productTypeSlug === "nib" &&
+    (materialAssignments.length !== 1 ||
+      materialAssignments[0]?.materials.length !== 1)
+  )
+    context.addIssue({
+      code: "custom",
+      path: ["materialAssignments"],
+      message: "web.nib.validation.baseMaterial",
+    });
+  if (
+    selectedPartRoles !== undefined &&
+    (new Set(selectedPartRoles).size !== selectedPartRoles.length ||
+      (Object.hasOwn(penPartInterchangeabilityKeys, productTypeSlug)
+        ? !selectedPartRoles.some((role) => `pen-${role}` === productTypeSlug)
+        : selectedPartRoles.length > 0))
+  )
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["penPartRoles"],
+    });
+  if (
+    new Set(compatiblePartProductIds).size !== compatiblePartProductIds.length
+  ) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["compatiblePartProductIds"],
+    });
+  }
+  if (productTypeSlug !== "pen" && compatiblePartProductIds.length) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["compatiblePartProductIds"],
+    });
+  }
+  if (
+    (productTypeSlug === "pen" ||
+      productTypeSlug.startsWith("pen-") ||
+      productTypeSlug === "refill") &&
+    (bearing !== null ||
+      buttonDiameter !== null ||
+      compatibleButtonId !== null ||
+      diameter !== null ||
+      length !== null ||
+      spinDiameter !== null ||
+      thickness !== null ||
+      thicknessWithButton !== null ||
+      weight !== null ||
+      width !== null ||
+      usesInserts !== null ||
+      magnetLayout !== null ||
+      magnetConfiguration !== null ||
+      includedInsertProductId !== null ||
+      includedPlateProductId !== null)
+  ) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["productTypeSlug"],
+    });
+  }
+  if (productTypeSlug === "refill" && !refillModel) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.required",
+      path: ["refillModel"],
+    });
+  }
+  if (productTypeSlug !== "refill" && refillModel !== null) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["refillModel"],
+    });
+  }
+  if (productTypeSlug !== "pen" && refillCompatibility.length) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["refillCompatibility"],
+    });
+  }
+  const compatibilityKeys = refillCompatibility.flatMap(
+    ({ targetGroupId, targetRefillProductId }, index) => {
+      if ((targetGroupId === null) === (targetRefillProductId === null)) {
         context.addIssue({
           code: "custom",
           message: "web.catalog.error.form",
-          path: ["refillCompatibility"],
+          path: ["refillCompatibility", index],
         });
+        return [];
       }
-      for (const key of [
-        "actuatedMechanismProductIds",
-        "actuatingPartProductIds",
-      ] as const) {
-        const ids =
-          key === "actuatedMechanismProductIds"
-            ? actuatedMechanismProductIds
-            : actuatingPartProductIds;
-        if (ids && new Set(ids).size !== ids.length)
-          context.addIssue({
-            code: "custom",
-            message: "web.pens.actuation.invalid",
-            path: [key],
-          });
-      }
-      if (productTypeSlug === "pen-mechanism" && mechanismId === null) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.required",
-          path: ["mechanismId"],
-        });
-      }
-      if (productTypeSlug !== "pen-mechanism" && mechanismId !== null) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["mechanismId"],
-        });
-      }
-      if (productTypeSlug !== "refill" && !materialAssignments.length) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.required",
-          path: ["materialAssignments"],
-        });
-      }
-      if (
-        productTypeSlug === "refill" &&
-        (materialAssignments.length || finishOptions.length)
-      ) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["materialAssignments"],
-        });
-      }
-      if (
-        productTypeSlug !== "spinner" &&
-        (bearing !== null || spinDiameter !== null)
-      ) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: [bearing !== null ? "bearing" : "spinDiameter"],
-        });
-      }
-      if (productTypeSlug === "slider" && usesInserts === null) {
-        context.addIssue({
-          code: "custom",
-          message: "web.slider.validation.capabilityRequired",
-          path: ["usesInserts"],
-        });
-      }
-      if (productTypeSlug !== "slider" && usesInserts !== null) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["usesInserts"],
-        });
-      }
-      if (
-        productTypeSlug !== "slider" &&
-        productTypeSlug !== "slider-insert" &&
-        magnetLayout !== null
-      ) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["magnetLayout"],
-        });
-      }
-      if (productTypeSlug === "slider-insert" && magnetLayout === null) {
-        context.addIssue({
-          code: "custom",
-          message: "web.slider.validation.layoutRequired",
-          path: ["magnetLayout"],
-        });
-      }
-      if (productTypeSlug !== "slider" && magnetConfiguration !== null) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["magnetConfiguration"],
-        });
-      }
-      if (magnetConfiguration && magnetLayout) {
-        const slots = sliderMagnetLayoutDetails[magnetLayout].slotsPerSide;
-        if (
-          magnetConfiguration.sideA.length !== slots ||
-          (magnetConfiguration.sideB !== null &&
-            magnetConfiguration.sideB.length !== slots)
-        ) {
-          context.addIssue({
-            code: "custom",
-            message: "web.slider.validation.completeConfiguration",
-            path: ["magnetConfiguration"],
-          });
-        }
-      }
-      if (productTypeSlug !== "slider" && includedInsertProductId !== null) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["includedInsertProductId"],
-        });
-      }
-      if (usesInserts !== true && includedInsertProductId !== null) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["includedInsertProductId"],
-        });
-      }
-      if (
-        productTypeSlug === "slider" &&
-        (includedInsertProductId === null) !== (magnetLayout !== null)
-      ) {
-        context.addIssue({
-          code: "custom",
-          message: "web.slider.validation.layoutRequired",
-          path: ["magnetLayout"],
-        });
-      }
-      if (productTypeSlug !== "slider" && includedPlateProductId !== null) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["includedPlateProductId"],
-        });
-      }
-      if (
-        (productTypeSlug === "slider-plate" ||
-          productTypeSlug === "slider-insert") &&
-        [weight, length, width, thickness].some(
-          (measurement) => measurement !== null,
-        )
-      ) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["weight"],
-        });
-      }
-      if (
-        productTypeSlug === "slider-insert" &&
-        materialAssignments.length !== 1
-      ) {
-        context.addIssue({
-          code: "custom",
-          message: "web.slider.validation.insertMaterial",
-          path: ["materialAssignments"],
-        });
-      }
-      if (productTypeSlug === "slider-insert" && finishOptions.length) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["finishOptions"],
-        });
-      }
-      const materialCombinations = materialAssignments.map((assignment) => {
-        const pairs = assignment.materials.map(
-          ({ materialId, materialSpecificId }) =>
-            `${materialId}:${materialSpecificId ?? "general"}`,
-        );
-        if (new Set(pairs).size !== pairs.length)
-          context.addIssue({
-            code: "custom",
-            message: "web.materials.validation.duplicateAssignment",
-            path: ["materialAssignments"],
-          });
-        return materialCombinationSignature(assignment);
-      });
-      if (new Set(materialCombinations).size !== materialCombinations.length)
-        context.addIssue({
-          code: "custom",
-          message: "web.materials.validation.duplicateAssignment",
-          path: ["materialAssignments"],
-        });
-      if (
-        !["slider", "spinner", "spinner-button"].includes(productTypeSlug) &&
-        materialAssignments.some(({ weight }) => weight !== null)
-      )
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.form",
-          path: ["materialAssignments"],
-        });
-      const signatures = finishOptions.map(
-        ({ colorEffectId, colorIds, finishIds, patternId }) =>
-          `${finishIds.join(",")}|${colorEffectId ?? ""}|${colorIds.join(",")}|${patternId ?? ""}`,
-      );
-      if (new Set(signatures).size !== signatures.length) {
-        context.addIssue({
-          code: "custom",
-          message: "web.catalog.error.duplicateFinishOption",
-          path: ["finishOptions"],
-        });
-      }
+      return [
+        targetGroupId === null
+          ? `refill:${targetRefillProductId}`
+          : `group:${targetGroupId}`,
+      ];
     },
   );
+  if (new Set(compatibilityKeys).size !== compatibilityKeys.length) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["refillCompatibility"],
+    });
+  }
+  for (const key of [
+    "actuatedMechanismProductIds",
+    "actuatingPartProductIds",
+  ] as const) {
+    const ids =
+      key === "actuatedMechanismProductIds"
+        ? actuatedMechanismProductIds
+        : actuatingPartProductIds;
+    if (ids && new Set(ids).size !== ids.length)
+      context.addIssue({
+        code: "custom",
+        message: "web.pens.actuation.invalid",
+        path: [key],
+      });
+  }
+  if (productTypeSlug === "pen-mechanism" && mechanismId === null) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.required",
+      path: ["mechanismId"],
+    });
+  }
+  if (productTypeSlug !== "pen-mechanism" && mechanismId !== null) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["mechanismId"],
+    });
+  }
+  if (productTypeSlug !== "refill" && !materialAssignments.length) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.required",
+      path: ["materialAssignments"],
+    });
+  }
+  if (
+    productTypeSlug === "refill" &&
+    (materialAssignments.length || finishOptions.length)
+  ) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["materialAssignments"],
+    });
+  }
+  if (
+    productTypeSlug !== "spinner" &&
+    (bearing !== null || spinDiameter !== null)
+  ) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: [bearing !== null ? "bearing" : "spinDiameter"],
+    });
+  }
+  if (productTypeSlug === "slider" && usesInserts === null) {
+    context.addIssue({
+      code: "custom",
+      message: "web.slider.validation.capabilityRequired",
+      path: ["usesInserts"],
+    });
+  }
+  if (productTypeSlug !== "slider" && usesInserts !== null) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["usesInserts"],
+    });
+  }
+  if (
+    productTypeSlug !== "slider" &&
+    productTypeSlug !== "slider-insert" &&
+    magnetLayout !== null
+  ) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["magnetLayout"],
+    });
+  }
+  if (productTypeSlug === "slider-insert" && magnetLayout === null) {
+    context.addIssue({
+      code: "custom",
+      message: "web.slider.validation.layoutRequired",
+      path: ["magnetLayout"],
+    });
+  }
+  if (productTypeSlug !== "slider" && magnetConfiguration !== null) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["magnetConfiguration"],
+    });
+  }
+  if (magnetConfiguration && magnetLayout) {
+    const slots = sliderMagnetLayoutDetails[magnetLayout].slotsPerSide;
+    if (
+      magnetConfiguration.sideA.length !== slots ||
+      (magnetConfiguration.sideB !== null &&
+        magnetConfiguration.sideB.length !== slots)
+    ) {
+      context.addIssue({
+        code: "custom",
+        message: "web.slider.validation.completeConfiguration",
+        path: ["magnetConfiguration"],
+      });
+    }
+  }
+  if (productTypeSlug !== "slider" && includedInsertProductId !== null) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["includedInsertProductId"],
+    });
+  }
+  if (usesInserts !== true && includedInsertProductId !== null) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["includedInsertProductId"],
+    });
+  }
+  if (
+    productTypeSlug === "slider" &&
+    (includedInsertProductId === null) !== (magnetLayout !== null)
+  ) {
+    context.addIssue({
+      code: "custom",
+      message: "web.slider.validation.layoutRequired",
+      path: ["magnetLayout"],
+    });
+  }
+  if (productTypeSlug !== "slider" && includedPlateProductId !== null) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["includedPlateProductId"],
+    });
+  }
+  if (
+    (productTypeSlug === "slider-plate" ||
+      productTypeSlug === "slider-insert") &&
+    [weight, length, width, thickness].some(
+      (measurement) => measurement !== null,
+    )
+  ) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["weight"],
+    });
+  }
+  if (productTypeSlug === "slider-insert" && materialAssignments.length !== 1) {
+    context.addIssue({
+      code: "custom",
+      message: "web.slider.validation.insertMaterial",
+      path: ["materialAssignments"],
+    });
+  }
+  if (productTypeSlug === "slider-insert" && finishOptions.length) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["finishOptions"],
+    });
+  }
+  const materialCombinations = materialAssignments.map((assignment) => {
+    const pairs = assignment.materials.map(
+      ({ materialId, materialSpecificId }) =>
+        `${materialId}:${materialSpecificId ?? "general"}`,
+    );
+    if (new Set(pairs).size !== pairs.length)
+      context.addIssue({
+        code: "custom",
+        message: "web.materials.validation.duplicateAssignment",
+        path: ["materialAssignments"],
+      });
+    return materialCombinationSignature(assignment);
+  });
+  if (new Set(materialCombinations).size !== materialCombinations.length)
+    context.addIssue({
+      code: "custom",
+      message: "web.materials.validation.duplicateAssignment",
+      path: ["materialAssignments"],
+    });
+  if (
+    !["slider", "spinner", "spinner-button"].includes(productTypeSlug) &&
+    materialAssignments.some(({ weight }) => weight !== null)
+  )
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.form",
+      path: ["materialAssignments"],
+    });
+  const signatures = finishOptions.map(
+    ({ colorEffectId, colorIds, finishIds, patternId }) =>
+      `${finishIds.join(",")}|${colorEffectId ?? ""}|${colorIds.join(",")}|${patternId ?? ""}`,
+  );
+  if (new Set(signatures).size !== signatures.length) {
+    context.addIssue({
+      code: "custom",
+      message: "web.catalog.error.duplicateFinishOption",
+      path: ["finishOptions"],
+    });
+  }
+}
+
+/** Validated product form, including the product-type rules. */
+export const productFormSchema =
+  productFormObjectSchema.superRefine(refineProductForm);
+
+/** Validates an explicit whole-product deletion acknowledgement and optional staff reason. */
+export const productDeletionSchema = z.object({
+  confirmed: z.literal(true),
+  productId: idSchema,
+  reason: z.string().trim().max(1000, requiredMessage).optional(),
+});
+
+/** Makes a product private or public, with an optional staff reason. */
+export const productVisibilitySchema = z.object({
+  isPrivate: z.boolean(),
+  productId: idSchema,
+  reason: z.string().max(1000).optional(),
+});
+
+/**
+ * Maps parsed product form fields to the catalog write input.
+ *
+ * @param fields - Parsed product form fields.
+ * @param actor - Authenticated actor writing the product.
+ * @param slug - Unused slug for the product's name within its type.
+ * @returns Input for `createProduct` or `updateProduct`, without `productId`.
+ */
+export function toProductWriteInput(
+  fields: ProductFormFields,
+  actor: Actor,
+  slug: string,
+): ProductWriteInput {
+  return {
+    actor,
+    fountainPen: fields.fountainPen,
+    nib: fields.nib,
+    aliases: fields.aliases,
+    actuatedMechanismProductIds: fields.actuatedMechanismProductIds,
+    actuatingPartProductIds: fields.actuatingPartProductIds,
+    compatiblePartProductIds: fields.compatiblePartProductIds,
+    customizationConfirmedPartProductIds:
+      fields.customizationConfirmedPartProductIds,
+    interchangeableParts: fields.interchangeableParts ?? undefined,
+    penPartRoles: Object.hasOwn(
+      penPartInterchangeabilityKeys,
+      fields.productTypeSlug,
+    )
+      ? fields.penPartRoles
+      : undefined,
+    description: fields.description,
+    finishOptions: fields.finishOptions.map(
+      ({ colorEffectId, colorIds, finishIds, patternId }) => ({
+        colorEffectId,
+        colorIds,
+        finishIds,
+        patternId,
+      }),
+    ),
+    makerId: fields.makerId,
+    productLinks: fields.productLinks,
+    magnetConfiguration:
+      fields.magnetConfiguration as SliderMagnetConfiguration | null,
+    magnetLayout: fields.magnetLayout as SliderMagnetLayout | null,
+    mechanismId: fields.mechanismId,
+    materialAssignments: fields.materialAssignments,
+    includedInsertProductId: fields.includedInsertProductId,
+    includedPlateProductId: fields.includedPlateProductId,
+    name: fields.name,
+    productTypeSlug: fields.productTypeSlug,
+    refillModel: fields.refillModel,
+    refillCompatibility: fields.refillCompatibility,
+    reason: fields.reason,
+    slug,
+    specs: {
+      bearing: fields.bearing,
+      buttonDiameter: fields.buttonDiameter,
+      compatibleButtonId: fields.compatibleButtonId,
+      diameter: fields.diameter,
+      length: fields.length,
+      spinDiameter: fields.spinDiameter,
+      thickness: fields.thickness,
+      thicknessWithButton: fields.thicknessWithButton,
+      weight: fields.weight,
+      width: fields.width,
+      usesInserts: fields.usesInserts,
+    },
+  };
+}

@@ -733,6 +733,7 @@ const penPartProductTypes: Array<{
 /** Controlled editor value keeps text inputs as strings before schema parsing. */
 type ProductEditorValue = Omit<
   ProductFormValue,
+  | "confirmed"
   | "bearing"
   | "buttonDiameter"
   | "description"

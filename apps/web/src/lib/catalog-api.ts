@@ -11,7 +11,6 @@ import type {
   CatalogService,
   CatalogTerminologyAlias,
   PensAdminWriteInput,
-  ProductWriteInput,
   PublicActivityTrends,
   PublicCollectionItemTrends,
   PublicCollectionLifecycleTrends,
@@ -38,7 +37,6 @@ import {
   CollectionItemPrivacyInheritedError,
 } from "@package/services";
 import { hasPermission } from "@package/services/authorization";
-import { penPartInterchangeabilityKeys } from "@package/services/catalog-terminology";
 import {
   type CollectionProductType,
   catalogImageDeletionSchema,
@@ -57,8 +55,6 @@ import {
   toCollectionItemUpdate,
 } from "@package/services/collection-input";
 import {
-  type SliderMagnetConfiguration,
-  type SliderMagnetLayout,
   sliderMagnetLayoutDetails,
   sliderMagnetLayouts,
 } from "@package/services/constants";
@@ -67,9 +63,12 @@ import {
   catalogProductTypeSchema,
   type EditableCatalogProductType,
   optionalUrlSchema,
+  productDeletionSchema,
   productFormSchema,
   productTypeSchema,
+  productVisibilitySchema,
   slugNameSchema,
+  toProductWriteInput,
 } from "@package/services/product-input";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
@@ -89,6 +88,7 @@ export {
   type EditableCatalogProductType,
   materialCombinationSignature,
   productAliasesSchema,
+  productDeletionSchema,
   productFormSchema,
 } from "@package/services/product-input";
 
@@ -237,13 +237,6 @@ export const productApprovalSchema = z.object({
 export const collectionItemApprovalSchema = productApprovalSchema
   .omit({ productId: true })
   .extend({ collectionItemId: idSchema });
-
-/** Validates an explicit whole-product deletion acknowledgement and optional staff reason. */
-export const productDeletionSchema = z.object({
-  confirmed: z.literal(true),
-  productId: idSchema,
-  reason: z.string().trim().max(1000, requiredMessage).optional(),
-});
 
 /** Structured Pens catalog mutation accepted from admin editors. */
 export const pensAdminWriteSchema = z.discriminatedUnion("kind", [
@@ -1407,61 +1400,7 @@ export const saveCatalogProduct = createServerFn({ method: "POST" })
       parsed.data.productId ?? undefined,
     );
     const slug = nextAvailableSlug(parsed.data.name, slugs);
-    const input: ProductWriteInput = {
-      actor,
-      fountainPen: parsed.data.fountainPen,
-      nib: parsed.data.nib,
-      aliases: parsed.data.aliases,
-      actuatedMechanismProductIds: parsed.data.actuatedMechanismProductIds,
-      actuatingPartProductIds: parsed.data.actuatingPartProductIds,
-      compatiblePartProductIds: parsed.data.compatiblePartProductIds,
-      customizationConfirmedPartProductIds:
-        parsed.data.customizationConfirmedPartProductIds,
-      interchangeableParts: parsed.data.interchangeableParts ?? undefined,
-      penPartRoles: Object.hasOwn(
-        penPartInterchangeabilityKeys,
-        parsed.data.productTypeSlug,
-      )
-        ? parsed.data.penPartRoles
-        : undefined,
-      description: parsed.data.description,
-      finishOptions: parsed.data.finishOptions.map(
-        ({ colorEffectId, colorIds, finishIds, patternId }) => ({
-          colorEffectId,
-          colorIds,
-          finishIds,
-          patternId,
-        }),
-      ),
-      makerId: parsed.data.makerId,
-      productLinks: parsed.data.productLinks,
-      magnetConfiguration: parsed.data
-        .magnetConfiguration as SliderMagnetConfiguration | null,
-      magnetLayout: parsed.data.magnetLayout as SliderMagnetLayout | null,
-      mechanismId: parsed.data.mechanismId,
-      materialAssignments: parsed.data.materialAssignments,
-      includedInsertProductId: parsed.data.includedInsertProductId,
-      includedPlateProductId: parsed.data.includedPlateProductId,
-      name: parsed.data.name,
-      productTypeSlug: parsed.data.productTypeSlug,
-      refillModel: parsed.data.refillModel,
-      refillCompatibility: parsed.data.refillCompatibility,
-      reason: parsed.data.reason,
-      slug,
-      specs: {
-        bearing: parsed.data.bearing,
-        buttonDiameter: parsed.data.buttonDiameter,
-        compatibleButtonId: parsed.data.compatibleButtonId,
-        diameter: parsed.data.diameter,
-        length: parsed.data.length,
-        spinDiameter: parsed.data.spinDiameter,
-        thickness: parsed.data.thickness,
-        thicknessWithButton: parsed.data.thicknessWithButton,
-        weight: parsed.data.weight,
-        width: parsed.data.width,
-        usesInserts: parsed.data.usesInserts,
-      },
-    };
+    const input = toProductWriteInput(parsed.data, actor, slug);
 
     try {
       const product = parsed.data.productId
@@ -2076,15 +2015,7 @@ export const softDeleteCatalogImage = createServerFn({ method: "POST" })
  * @rejects If input validation, authentication, service loading, service authorization, auditing, operation logging, or persistence fails.
  */
 export const restoreCatalogImage = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z
-      .object({
-        imageId: idSchema,
-        reason: z.string().trim().max(1000).optional(),
-        targetType: z.enum(["maker", "material", "product", "collection_item"]),
-      })
-      .parse(input),
-  )
+  .validator((input: unknown) => catalogImageDeletionSchema.parse(input))
   .handler(async ({ data }) => {
     const actor = await requireActor();
     const { s } = await import("@/lib/services");
@@ -2116,15 +2047,7 @@ export const listCatalogImageTrash = createServerFn({ method: "GET" }).handler(
  * @rejects If input validation, authentication, service loading, service authorization, auditing, operation logging, or persistence fails.
  */
 export const setProductVisibility = createServerFn({ method: "POST" })
-  .validator((input: unknown) =>
-    z
-      .object({
-        isPrivate: z.boolean(),
-        productId: idSchema,
-        reason: z.string().max(1000).optional(),
-      })
-      .parse(input),
-  )
+  .validator((input: unknown) => productVisibilitySchema.parse(input))
   .handler(async ({ data }) => {
     const actor = await requireActor();
     const { s } = await import("@/lib/services");
