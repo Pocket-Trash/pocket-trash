@@ -1,8 +1,11 @@
 # Dependabot Changeset pilot
 
-Version updates start paused (`open-pull-requests-limit: 0`). The temporary
-candidate is the root `yaml` declaration: it is outside ENG-663–667 ownership,
-and mature 2.9.1 can raise the current ^2.9.0 minimum using `increase`.
+The PR #502 foundation shipped paused (`open-pull-requests-limit: 0`, `yaml`
+only). The pilot now runs with a cap of 2 and four candidates: `yaml`, `turbo`
+and `tailwind-merge` as the compatible group, and `jsdom` 30 → 31 as the major.
+ENG-663–667 have merged, so no manually owned refresh overlaps these packages.
+Each has a release older than the seven-day cooldown, and `increase` raises
+each manifest minimum.
 Compatible updates form one group; majors stay separate for human assessment.
 The schedule is Monday 04:00 America/Toronto with seven-day cooldown.
 Explicit `target-branch: main` keeps these version-update settings separate from
@@ -31,7 +34,11 @@ Unexpected files, unrelated human commits and API failures stop the writer.
    and `INFISICAL_OIDC_AUDIENCE` from the existing configuration. Font Awesome
    is scoped to npm.fontawesome.com. Existing CI retains read tokens and its
    explicit per-job OIDC permissions; the writer receives no Infisical secrets.
-3. Temporarily set the cap to 1 for YAML only. Verify the real bot PR, generated
+3. Set the cap to 2 for four candidates (activated 2026-12-19). `yaml` and
+   `turbo` are root tooling and map to the apps. `tailwind-merge` is local to
+   `@app/web`. They form the compatible group. `jsdom` 30 → 31, a test-only
+   `@app/web` dev dependency, is the separate major: the writer must refuse it
+   and leave the PR merge-blocked. Verify the real bot PR, generated
    marker and final amended SHA. Observe GitHub's actual approval/run behavior;
    a maintainer may need to approve CI. GITHUB_TOKEN writes can suppress new
    workflow events, so missing checks are a blocker, not a passing result.

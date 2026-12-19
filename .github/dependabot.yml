@@ -13,7 +13,8 @@ updates:
       day: monday
       time: "04:00"
       timezone: America/Toronto
-    open-pull-requests-limit: 0
+    # ENG-658 pilot: one compatible group plus one separate major.
+    open-pull-requests-limit: 2
     versioning-strategy: increase
     cooldown:
       default-days: 7
@@ -21,6 +22,9 @@ updates:
       - fontawesome
     allow:
       - dependency-name: yaml
+      - dependency-name: turbo
+      - dependency-name: tailwind-merge
+      - dependency-name: jsdom
     groups:
       compatible:
         applies-to: version-updates

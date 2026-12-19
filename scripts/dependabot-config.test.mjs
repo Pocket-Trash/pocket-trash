@@ -10,7 +10,7 @@ const workflow = parse(
   readFileSync(".github/workflows/dependabot-changeset.yml", "utf8"),
 );
 
-test("pilot is paused, age constrained and isolated from manually owned refreshes", () => {
+test("pilot is capped, age constrained and limited to its candidate set", () => {
   assert.equal(config.version, 2);
   assert.equal(config.updates.length, 1);
   const update = config.updates[0];
@@ -23,9 +23,12 @@ test("pilot is paused, age constrained and isolated from manually owned refreshe
     time: "04:00",
     timezone: "America/Toronto",
   });
-  assert.equal(update["open-pull-requests-limit"], 0);
+  assert.equal(update["open-pull-requests-limit"], 2);
   assert.equal(update.cooldown["default-days"], 7);
-  assert.deepEqual(update.allow, [{ "dependency-name": "yaml" }]);
+  assert.deepEqual(
+    update.allow.map((rule) => rule["dependency-name"]),
+    ["yaml", "turbo", "tailwind-merge", "jsdom"],
+  );
   assert.deepEqual(update.groups.compatible["update-types"], [
     "patch",
     "minor",
