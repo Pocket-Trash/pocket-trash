@@ -243,7 +243,7 @@ const multipartFields = {
     .openapi({ description: "Category names; repeat the field." }),
   description: z.string(),
   files: z.array(z.string().openapi({ format: "binary" })).openapi({
-    description: "1 to 10 files of up to 20 MB each; repeat the field.",
+    description: "1 to 10 files; repeat the field.",
   }),
   images: z.array(z.string().openapi({ format: "binary" })).openapi({
     description: "1 to 10 images; repeat the field.",
@@ -266,12 +266,12 @@ const multipartResponses = {
   },
   413: {
     content: { "application/json": { schema: ErrorSchema } },
-    description: "The request is over 32 MB.",
+    description: "The request is over 16 MB.",
   },
   422: {
     content: { "application/json": { schema: ErrorSchema } },
     description:
-      "The service rejected the upload: duplicate file names, too many images, a file over 20 MB, an image already in use, or invalid categories. `message` is a service message or `invalid_request`.",
+      "The service rejected the upload: duplicate file names, too many images, an image already in use, or invalid categories. `message` is a service message or `invalid_request`.",
   },
 };
 

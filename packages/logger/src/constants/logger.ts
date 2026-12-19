@@ -9,6 +9,7 @@ export const loggerMessages = {
     cronHourly: "api.cron.hourly",
     healthChecked: "api.health.checked",
     serverListening: "api.server.listening",
+    uploadStorageUnavailable: "api.uploadStorage.unavailable",
     workerUnhandledException: "api.worker.unhandledException",
   },
   ci: {

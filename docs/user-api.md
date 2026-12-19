@@ -1,14 +1,14 @@
 # User API
 
-Signed-in users can read and change their own collections, items, and settings, read and clear their own notifications, read, submit, and vote on feedback, and browse other users' public collections, makers, and materials, through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` list every route, field, and response. This page covers the rules the schemas cannot show.
+Signed-in users can read and change their own collections, items, and settings, read and clear their own notifications, read, submit, and vote on feedback, share resources, and browse other users' public collections, makers, and materials, through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` list every route, field, and response. This page covers the rules the schemas cannot show.
 
 ## Sign-in
 
 Send the Clerk session token as `Authorization: Bearer <token>`, with the web app's origin in `Origin`. The token must be issued for that origin. An account being erased gets `401`.
 
-The collection, item, catalog, product, notification, settings, feedback, and public browsing routes send no CORS headers yet, so a browser page on another origin, including the web app, cannot call them across origins.
+The collection, item, catalog, product, notification, settings, feedback, resource, and public browsing routes send no CORS headers yet, so a browser page on another origin, including the web app, cannot call them across origins.
 
-The collection, item, catalog, product, notification, settings, feedback, and public browsing routes act as a regular user, even for staff accounts: another user's private collection or item returns `404`. The storage routes keep the account's real role.
+The collection, item, catalog, product, notification, settings, feedback, resource, and public browsing routes act as a regular user, even for staff accounts: another user's private collection or item returns `404`. The storage routes keep the account's real role.
 
 ## Rate limits
 
@@ -102,7 +102,7 @@ These routes show what the web app shows you about other users, under the same p
 
 `GET /resources` lists the resources you can see; repeat `category` (a slug, up to 10) to filter. `GET /resources/mine` and `GET /resources/trash` list your own. `POST /resources/{resourceId}/files/{fileId}/download` and `.../versions/{versionId}/download` return a signed link that expires, and count one download, so they use the write limit. A version with one file has no ZIP; download the file instead. Category filters are slugs such as `guides`.
 
-Uploads are `multipart/form-data` with repeated fields: `POST /resources` takes `name`, `description`, `categories`, 1 to 10 `files`, 1 to 10 `images`, and `isPrivate=true` to keep it to yourself from the start. `PUT /resources/{resourceId}` replaces the details and images: list kept images in `retainedImageIds` and send new ones as `images`. `POST /resources/{resourceId}/versions` takes new `files`. The API holds the whole request in memory, so an upload request may be at most 32 MB, and each file at most 20 MB. Field errors use the key `error.generic`; a service rejection returns `422` with a service message or `invalid_request` in `message`. If an upload fails partway, the resource stays locked for new uploads (`409 upload_in_progress`) for up to an hour.
+Uploads are `multipart/form-data` with repeated fields: `POST /resources` takes `name`, `description`, `categories`, 1 to 10 `files`, 1 to 10 `images`, and `isPrivate=true` to keep it to yourself from the start. `PUT /resources/{resourceId}` replaces the details and images: list kept images in `retainedImageIds` and send new ones as `images`. `POST /resources/{resourceId}/versions` takes new `files`. The API holds the whole request in memory, so an upload request, files and images together, may be at most 16 MB. Field errors use the key `error.generic`; a service rejection returns `422` with a service message or `invalid_request` in `message`. If an upload fails partway, the resource stays locked for new uploads (`409 upload_in_progress`) for up to an hour.
 
 A resource you cannot see or change returns `404`, and so does changing the visibility of one staff made private (`isAdminPrivate: true`). Deleting moves it to your trash; `POST /resources/{resourceId}/restore` brings it back.
 

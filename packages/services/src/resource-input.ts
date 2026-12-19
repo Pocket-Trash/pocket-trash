@@ -11,7 +11,7 @@ const message = "error.generic";
  * Largest multipart resource request, files and images together. The API buffers the
  * whole request in a Worker's 128 MB of memory, so this stays well under it.
  */
-export const maxResourceRequestBytes = 32 * 1024 * 1024;
+export const maxResourceRequestBytes = 16 * 1024 * 1024;
 
 /** Most category filters one directory request may use. */
 export const maxResourceCategoryFilters = 10;

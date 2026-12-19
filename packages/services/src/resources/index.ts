@@ -2454,7 +2454,8 @@ async function uploadBufferedSession(
       actor,
       new Request("https://storage.internal/upload", {
         method: "PUT",
-        body: new Uint8Array(file.bytes),
+        // Bytes come from `arrayBuffer()`, never shared memory, so no copy is needed.
+        body: file.bytes as Uint8Array<ArrayBuffer>,
         headers: {
           "content-type": file.contentType,
           "content-length": String(file.bytes.byteLength),

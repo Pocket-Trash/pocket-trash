@@ -380,14 +380,21 @@ export function validateApiBindings(env: ApiBindings) {
  * @returns API logger and service registry.
  */
 function createUserServices(bindings: ApiBindings) {
+  let storageError: unknown;
   if (hasUploadBindings(bindings)) {
     try {
       return createApiServices(bindings, { storage: true });
-    } catch {
+    } catch (error) {
       // Fall through: `services.resources` then throws on the resource routes only.
+      storageError = error;
     }
   }
-  return createApiServices(bindings);
+  const runtime = createApiServices(bindings);
+  if (storageError)
+    runtime.logger.error(loggerMessages.api.uploadStorageUnavailable, {
+      error: storageError,
+    });
+  return runtime;
 }
 
 /**

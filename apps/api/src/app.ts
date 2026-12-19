@@ -28,9 +28,9 @@ import { registerFeedbackRoutes } from "./feedback-routes.js";
 import { linearWebhookPath, linearWebhookSchema } from "./linear-webhooks.js";
 import { registerNotificationRoutes } from "./notification-routes.js";
 import { registerPublicRoutes } from "./public-routes.js";
+import { registerResourceRoutes } from "./resource-routes.js";
 import { registerSettingsRoutes } from "./settings-routes.js";
 import { registerTrendsRoutes } from "./trends-routes.js";
-import { registerResourceRoutes } from "./resource-routes.js";
 import { registerUserRoutes, type UserRuntime } from "./user-routes.js";
 import { registerUserWriteRoutes } from "./user-write-routes.js";
 
