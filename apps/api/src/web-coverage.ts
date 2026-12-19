@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import {
+  catalogImageDeletionSchema,
   collectionAddObjectSchema,
   collectionCoverSchema,
   collectionDeletionSchema,
@@ -14,6 +15,12 @@ import {
 } from "@package/services/feedback-input";
 import { notificationReadSchema } from "@package/services/notification-input";
 import {
+  productDeletionSchema,
+  productFormObjectSchema,
+  productFormSchema,
+  productVisibilitySchema,
+} from "@package/services/product-input";
+import {
   resourceMutationSchema,
   resourceVisibilitySchema,
 } from "@package/services/resource-input";
@@ -22,6 +29,13 @@ import ts from "typescript";
 import { z } from "zod";
 import { FeedbackSubmitBody, FeedbackTitleBody } from "./feedback-routes.js";
 import { NotificationReadBody } from "./notification-routes.js";
+import {
+  CatalogImageReasonBody,
+  ProductCreateBody,
+  ProductDeletionBody,
+  ProductUpdateBody,
+  ProductVisibilityBody,
+} from "./product-routes.js";
 import {
   ResourceMutationBody,
   ResourceVisibilityBody,
@@ -94,9 +108,7 @@ export type WebCoverageEntry = {
 };
 
 /** Planned API work, keyed by group, with the Linear issue that tracks it. */
-export const plannedGroups = {
-  products: "ENG-731",
-} as const satisfies Record<string, string>;
+export const plannedGroups = {} as const satisfies Record<string, string>;
 
 /** An API write body and the shared schema the web app validates the same input with (rule 7). */
 export type BodyContract = {
@@ -124,6 +136,35 @@ export const bodyContracts: Readonly<Record<string, BodyContract>> = {
     api: ResourceVisibilityBody,
     elsewhere: { resourceId: "path" },
     shared: resourceVisibilitySchema,
+  },
+  createProduct: {
+    api: ProductCreateBody,
+    shared: productFormObjectSchema.omit({ productId: true }),
+  },
+  updateProduct: {
+    api: ProductUpdateBody,
+    elsewhere: { productId: "path" },
+    shared: productFormSchema,
+  },
+  setProductVisibility: {
+    api: ProductVisibilityBody,
+    elsewhere: { productId: "path" },
+    shared: productVisibilitySchema,
+  },
+  deleteProduct: {
+    api: ProductDeletionBody,
+    elsewhere: { productId: "path" },
+    shared: productDeletionSchema,
+  },
+  deleteCatalogImage: {
+    api: CatalogImageReasonBody,
+    elsewhere: { imageId: "path", targetType: "path" },
+    shared: catalogImageDeletionSchema,
+  },
+  restoreCatalogImage: {
+    api: CatalogImageReasonBody,
+    elsewhere: { imageId: "path", targetType: "path" },
+    shared: catalogImageDeletionSchema,
   },
   createCollection: {
     api: CollectionCreateBody,
@@ -761,15 +802,12 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
     exempt: "web-only",
     why: "Permission check that shows or hides admin links.",
   },
-  getCatalogOptions: {
-    api: ["getCatalogOptions", "searchProducts"],
-    planned: "products",
-  },
+  getCatalogOptions: { api: ["getCatalogOptions", "searchProducts"] },
   listSliderMagnetPresets: { exempt: "admin" },
   createSliderMagnetPreset: { exempt: "admin" },
   updateSliderMagnetPreset: { exempt: "admin" },
   deleteSliderMagnetPreset: { exempt: "admin" },
-  listCatalogTerminologyAliases: { planned: "products" },
+  listCatalogTerminologyAliases: { api: ["getCatalogOptions"] },
   listCatalogProductTypes: { api: ["getCatalogOptions"] },
   listPublicProductTypeTrends: { api: ["getPublicTrends"] },
   getPublicCollectionItemTrends: { api: ["getPublicTrends"] },
@@ -817,7 +855,7 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   createCatalogFinish: { exempt: "admin" },
   createCatalogPattern: { exempt: "admin" },
   createCatalogColor: { exempt: "admin" },
-  saveCatalogProduct: { planned: "products" },
+  saveCatalogProduct: { api: ["createProduct", "updateProduct"] },
   authorCatalogPensData: { exempt: "admin" },
   addCollectionProduct: { api: ["createCollectionItem"] },
   getPublicCollectionOwners: { api: ["listCollectors"] },
@@ -848,12 +886,12 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
     ],
   },
   updateCollectionItem: { api: ["updateCollectionItem"] },
-  softDeleteCatalogImage: { api: ["deleteStorageFile"], planned: "products" },
-  restoreCatalogImage: { planned: "products" },
-  listCatalogImageTrash: { planned: "products" },
-  setProductVisibility: { planned: "products" },
+  softDeleteCatalogImage: { api: ["deleteCatalogImage"] },
+  restoreCatalogImage: { api: ["restoreCatalogImage"] },
+  listCatalogImageTrash: { api: ["listCatalogImageTrash"] },
+  setProductVisibility: { api: ["setProductVisibility"] },
   decideCatalogProductApproval: { exempt: "admin" },
-  deleteCatalogProduct: { planned: "products" },
+  deleteCatalogProduct: { api: ["deleteProduct"] },
   decideCollectionItemApproval: { exempt: "admin" },
   setCollectionVisibility: { api: ["updateCollection"] },
   setCollectionItemVisibility: { api: ["updateCollectionItem"] },

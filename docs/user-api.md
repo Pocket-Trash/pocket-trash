@@ -1,6 +1,6 @@
 # User API
 
-Signed-in users can read and change their own collections, items, and settings, read and clear their own notifications, read, submit, and vote on feedback, share resources, and browse other users' public collections, makers, and materials, through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` list every route, field, and response. This page covers the rules the schemas cannot show.
+Signed-in users can read and change their own collections, items, and settings, add and edit catalog products, read and clear their own notifications, read, submit, and vote on feedback, share resources, and browse other users' public collections, makers, and materials, through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` list every route, field, and response. This page covers the rules the schemas cannot show.
 
 ## Sign-in
 
@@ -85,6 +85,27 @@ The API returns `400` instead of changing sale data without warning:
 ## Feedback
 
 Before `POST /feedback`, send the title to `POST /feedback/similar` and vote on a match instead of submitting a duplicate. Staff review new feedback before other users see it. A user with 60 open requests (pending, requested, planned, or in progress) gets `422` with `message: "web.feedback.new.limit"`. `GET /feedback` and `GET /feedback/completed` return at most 40 items; use `search` to narrow them. `POST /feedback/{feedbackId}/vote` toggles your vote, so a retry undoes it: read `hasVoted` in the response. The submitter's own vote stays. Only requested, planned, and in-progress feedback takes votes; others return `404`.
+
+## Products
+
+`POST /catalog/products` adds a product with the same fields as the web product form; staff review it before other users see it. Read IDs for makers, materials, finishes, mechanisms, and other lookups from `GET /catalog/options`. When products of the same type and maker share most of the name's words, the API returns `409` with `error: "similar"` and those products instead of adding it: check whether one is the product, then send the same body with `confirmed: true` to add it anyway. Each user can add 10 products in 24 hours, counting products added in the web app; past that, the API returns `429` with `error: "daily_product_limit"`. Other rule failures, such as an ID that does not exist, return `422` with the reason in `message`; a `compatibleButtonId` that is missing or has a different diameter returns `400` with `fieldErrors`.
+
+`PUT /catalog/products/{productId}` replaces the fields of a product you added with the create fields. `aliases`, `compatiblePartProductIds`, `magnetConfiguration`, and `refillCompatibility` are required, because the edit replaces them: send the current values to keep them. `productTypeSlug` must match the product's type; a different type returns `404`.
+
+To build an edit from a product response, map these fields and copy the rest by name:
+
+| Response | Edit body |
+| --- | --- |
+| `maker.id`, `productType.slug` | `makerId`, `productTypeSlug` |
+| `compatibleButton.id` | `compatibleButtonId` |
+| `includedInsert.id`, `includedPlate.id` | `includedInsertProductId`, `includedPlateProductId` |
+| `compatibleParts[].id` | `compatiblePartProductIds` |
+| `actuatedMechanisms[].id`, `actuatingParts[].id` | `actuatedMechanismProductIds`, `actuatingPartProductIds` |
+| `productLinks[].url` | `productLinks` (URLs) |
+| `materials[]` | `materialAssignments[]`, with each material's `id` as `materialId` and its specific's `id` as `materialSpecificId` |
+| `finishOptions[]` | `finishOptions[]`, with `colorEffectId`, `colorIds`, `finishIds`, and `patternId` |
+
+Leave out `id`, `slug`, `images`, `approvalStatus`, `isPrivate`, `clickCount`, `compatiblePens`, `refillOfferings`, and the timestamps; the body rejects unknown fields. `PUT .../visibility` makes it private or public, unless staff made it private. `DELETE /catalog/products/{productId}` with `confirmed: true` deletes it for good; a product that items or other products use returns `409`. Upload product images through the storage routes. `DELETE /catalog/images/{targetType}/{imageId}` moves an image to your trash, `GET /catalog/images/trash` lists the trash, and `POST /catalog/images/{targetType}/{imageId}/restore` brings one back. Deleting through the storage routes is permanent.
 
 ## Trends
 

@@ -154,6 +154,8 @@ export type {
   SearchResult,
   SearchService,
   SendNotificationInput,
+  SimilarProduct,
+  SimilarProductsInput,
   SliderMagnetConfiguration,
   SliderMagnetLayout,
   SliderMagnetPreset,

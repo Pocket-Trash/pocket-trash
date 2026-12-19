@@ -181,6 +181,8 @@ export type {
   PublicMaterialSummary,
   PublicProductTypeTrend,
   PublicUserCollectionItem,
+  SimilarProduct,
+  SimilarProductsInput,
   SliderMagnetConfiguration,
   SliderMagnetLayout,
   SliderMagnetPreset,

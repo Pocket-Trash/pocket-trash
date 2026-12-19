@@ -30,6 +30,10 @@ export type UserServices = {
   /** Catalog lookups and product detail. */
   catalog: Pick<
     CatalogService,
+    | "countProductsCreatedSince"
+    | "createProduct"
+    | "deleteProduct"
+    | "findSimilarProducts"
     | "getProduct"
     | "getPublicMakerDetail"
     | "getPublicMaterial"
@@ -37,18 +41,27 @@ export type UserServices = {
     | "listColors"
     | "listFinishes"
     | "listFountainPenOptions"
+    | "listImageTrash"
     | "listMakers"
     | "listMaterialSpecifics"
     | "listMaterials"
+    | "listMechanisms"
     | "listPatterns"
     | "listProducts"
     | "listProductTypes"
     | "listPublicProductTypeTrends"
     | "listPublicMakers"
     | "listPublicMaterials"
+    | "listRefillCompatibilityGroups"
     | "listSliderMagnetPresets"
+    | "listSlugs"
+    | "listTerminologyAliases"
+    | "restoreImage"
     | "searchProducts"
     | "selectCollectionCover"
+    | "setVisibility"
+    | "softDeleteImage"
+    | "updateProduct"
   >;
   /** Owner-scoped collection reads and writes. */
   collections: Pick<
@@ -88,6 +101,7 @@ export type UserServices = {
     | "getPublicSpinnerTrends"
     | "getUserActivityTrends"
     | "getUserCollectionHistoryTrends"
+    | "refreshPublicCollectionItemTrends"
   >;
   /** The signed-in user's own notifications. */
   notifications: Pick<
@@ -331,6 +345,14 @@ export const StatusItemSchema = z
 /** Catalog product detail. */
 export const ProductSchema = z
   .object({
+    actuatedMechanisms: z.array(DetailSchema).openapi({
+      description:
+        "Pen mechanisms this part operates; send their IDs as `actuatedMechanismProductIds` when editing.",
+    }),
+    actuatingParts: z.array(DetailSchema).openapi({
+      description:
+        "Pen parts that operate this mechanism; send their IDs as `actuatingPartProductIds` when editing.",
+    }),
     aliases: z.array(z.string()),
     approvalStatus: z.string(),
     bearing: z.string().nullable(),
@@ -350,10 +372,20 @@ export const ProductSchema = z
     images: z.array(ImageSchema),
     includedInsert: DetailSchema.nullable(),
     includedPlate: DetailSchema.nullable(),
+    interchangeableParts: DetailSchema.nullable().openapi({
+      description: "Which Pen parts swap without changes; Pens only.",
+    }),
     isPrivate: z.boolean(),
     length: DetailSchema.nullable(),
+    magnetConfiguration: DetailSchema.nullable().openapi({
+      description:
+        "A slider's default magnet configuration. Send it back when editing a slider, or the edit clears it.",
+    }),
     magnetLayout: z.string().nullable(),
     maker: LookupSchema,
+    mechanismId: z.number().int().nullable().openapi({
+      description: "Mechanism type of a Pen mechanism part.",
+    }),
     materials: z.array(DetailSchema).openapi({
       description:
         "Material assignments; send an `assignmentId` as `materialAssignmentId` when adding an item.",
@@ -393,9 +425,22 @@ const CatalogOptionsSchema = z
       }),
     ),
     materials: z.array(LookupSchema),
+    mechanisms: z.array(LookupSchema),
     patterns: z.array(LookupSchema),
     productTypes: z.array(
       LookupSchema.extend({ isPartOrAccessory: z.boolean() }),
+    ),
+    refillCompatibilityGroups: z.array(LookupSchema),
+    terminologyAliases: z.array(
+      z.object({
+        canonicalKey: z.string().openapi({
+          description: "Product type slug the alias names.",
+        }),
+        id: z.number().int(),
+        isPreferred: z.boolean(),
+        label: z.string(),
+        makerId: z.number().int(),
+      }),
     ),
   })
   .openapi("CatalogOptions");
@@ -573,6 +618,8 @@ export async function toProduct(
   services: UserServices,
 ): Promise<z.infer<typeof ProductSchema>> {
   return {
+    actuatedMechanisms: product.actuatedMechanisms ?? [],
+    actuatingParts: product.actuatingParts ?? [],
     aliases: product.aliases,
     approvalStatus: product.approvalStatus,
     bearing: product.bearing,
@@ -596,14 +643,17 @@ export async function toProduct(
     images: await toImages(product.images, services),
     includedInsert: product.includedInsert,
     includedPlate: product.includedPlate,
+    interchangeableParts: product.interchangeableParts ?? null,
     isPrivate: product.isPrivate,
     length: product.length,
+    magnetConfiguration: product.magnetConfiguration ?? null,
     magnetLayout: product.magnetLayout,
     maker: {
       id: product.makerId,
       name: product.makerName,
       slug: product.makerSlug,
     },
+    mechanismId: product.mechanismId ?? null,
     materials: product.materials,
     name: product.name,
     nib: product.nib ?? null,
@@ -1009,7 +1059,7 @@ export function registerUserRoutes(
       operationId: "getCatalogOptions",
       summary: "Read the catalog lookups",
       description:
-        "Makers, product types, materials, finishes, colors, patterns, fountain-pen options, and slider magnet presets. Find products with product search.",
+        "Makers, product types, materials, finishes, colors, patterns, mechanisms, refill compatibility groups, makers' names for product types, fountain-pen options, and slider magnet presets. Find products with product search.",
       tags: ["Catalog"],
       security,
       middleware: [read],
@@ -1029,8 +1079,11 @@ export function registerUserRoutes(
         makers,
         materialSpecifics,
         materials,
+        mechanisms,
         patterns,
         productTypes,
+        refillCompatibilityGroups,
+        terminologyAliases,
       ] = await Promise.all([
         catalog.listColorEffects(),
         catalog.listColors(),
@@ -1040,8 +1093,11 @@ export function registerUserRoutes(
         catalog.listMakers(),
         catalog.listMaterialSpecifics(),
         catalog.listMaterials(),
+        catalog.listMechanisms(),
         catalog.listPatterns(),
         catalog.listProductTypes(),
+        catalog.listRefillCompatibilityGroups(),
+        catalog.listTerminologyAliases(),
       ]);
       /**
        * Keeps a lookup's public fields.
@@ -1073,10 +1129,19 @@ export function registerUserRoutes(
             materialId: specific.materialId,
           })),
           materials: materials.map(pick),
+          mechanisms: mechanisms.map(pick),
           patterns: patterns.map(pick),
           productTypes: productTypes.map((type) => ({
             ...pick(type),
             isPartOrAccessory: type.isPartOrAccessory,
+          })),
+          refillCompatibilityGroups: refillCompatibilityGroups.map(pick),
+          terminologyAliases: terminologyAliases.map((alias) => ({
+            canonicalKey: alias.canonicalKey,
+            id: alias.id,
+            isPreferred: alias.isPreferred,
+            label: alias.label,
+            makerId: alias.makerId,
           })),
         },
         200,
