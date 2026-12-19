@@ -47,6 +47,7 @@ function setup(actor: UploadActor | "rate_limited" | null = staff) {
       } as unknown as UserServices["catalog"],
       collections: collections as unknown as UserServices["collections"],
       notifications: {} as UserServices["notifications"],
+      userSettings: {} as UserServices["userSettings"],
     },
   };
   return {

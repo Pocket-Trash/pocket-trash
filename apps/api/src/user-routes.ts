@@ -10,6 +10,7 @@ import {
   type UploadActor,
   type UserCollectionItem,
   type UserCollectionSummary,
+  type UserSettingsService,
 } from "@package/services";
 import {
   SEARCH_QUERY_MAX_LENGTH,
@@ -59,6 +60,8 @@ export type UserServices = {
     NotificationsService,
     "countUnreadForClerkId" | "listForClerkId" | "markReadForClerkId"
   >;
+  /** The signed-in user's own preferences. */
+  userSettings: Pick<UserSettingsService, "getByClerkId" | "patchForClerkId">;
   /**
    * Signs one image object path for delivery. Leave it out to return stored URLs.
    *

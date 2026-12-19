@@ -291,6 +291,7 @@ export const app = createApp({
         catalog: services.db.catalog,
         collections: services.db.collections,
         notifications: services.db.notifications,
+        userSettings: services.db.userSettings,
         ...(cdnBaseUrl && tokenKey
           ? {
               /**

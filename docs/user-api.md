@@ -1,14 +1,14 @@
 # User API
 
-Signed-in users can read and change their own collections and items, and read and clear their own notifications, through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` list every route, field, and response. This page covers the rules the schemas cannot show.
+Signed-in users can read and change their own collections, items, and settings, and read and clear their own notifications, through `/api/v0`. The live OpenAPI document at `/api/v0/openapi.json` and the docs at `/api/v0/docs` list every route, field, and response. This page covers the rules the schemas cannot show.
 
 ## Sign-in
 
 Send the Clerk session token as `Authorization: Bearer <token>`, with the web app's origin in `Origin`. The token must be issued for that origin. An account being erased gets `401`.
 
-The collection, item, catalog, product, and notification routes send no CORS headers yet, so a browser page on another origin, including the web app, cannot call them across origins.
+The collection, item, catalog, product, notification, and settings routes send no CORS headers yet, so a browser page on another origin, including the web app, cannot call them across origins.
 
-The collection, item, catalog, product, and notification routes act as a regular user, even for staff accounts: another user's collection or item returns `404`. The storage routes keep the account's real role.
+The collection, item, catalog, product, notification, and settings routes act as a regular user, even for staff accounts: another user's collection or item returns `404`. The storage routes keep the account's real role.
 
 ## Rate limits
 
@@ -77,3 +77,7 @@ The API returns `400` instead of changing sale data without warning:
 ## Notifications
 
 `GET /notifications/unread-count` returns the badge count as `unreadCount`. `GET /notifications?page=1` lists 20 per page, newest first; reading a page does not mark it read. Send the IDs you showed to `POST /notifications/read`, up to 20 at a time. It ignores IDs that are not yours and returns the unread count that is left. `message` is Markdown: sanitize it before rendering it as HTML.
+
+## Settings
+
+`GET /settings` returns the defaults with `hasSavedSettings: false` until the user saves something. `PATCH /settings` needs at least one field; an empty patch returns `400` with `fieldErrors` under the empty key `""`. `isProfilePublic` makes the profile public, and `publishTrends` makes trends public only while the profile is public, so change them only when the user asks. `locale: null` clears the saved language, but the web app saves the language it is showing again on the next visit. Account deletion and beta features stay in the web app.

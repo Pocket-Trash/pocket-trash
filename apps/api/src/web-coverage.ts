@@ -9,9 +9,11 @@ import {
   collectionWriteSchema,
 } from "@package/services/collection-input";
 import { notificationReadSchema } from "@package/services/notification-input";
+import { userSettingsPatchSchema } from "@package/services/user-settings-input";
 import ts from "typescript";
 import { z } from "zod";
 import { NotificationReadBody } from "./notification-routes.js";
+import { SettingsPatchBody } from "./settings-routes.js";
 import {
   CollectionCoverBody,
   CollectionCreateBody,
@@ -84,7 +86,6 @@ export const plannedGroups = {
   trends: "ENG-732",
   resources: "ENG-733",
   feedback: "ENG-734",
-  settings: "ENG-735",
   publicBrowsing: "ENG-736",
 } as const satisfies Record<string, string>;
 
@@ -133,6 +134,7 @@ export const bodyContracts: Readonly<Record<string, BodyContract>> = {
     api: NotificationReadBody,
     shared: notificationReadSchema,
   },
+  updateSettings: { api: SettingsPatchBody, shared: userSettingsPatchSchema },
 };
 
 /**
@@ -679,9 +681,18 @@ function visit(node: ts.Node, callback: (node: ts.Node) => void): void {
  */
 export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   // lib/account-erasure.ts
-  requestSelfErasure: { planned: "settings" },
-  getSelfErasureStatus: { planned: "settings" },
-  getSelfErasureStatusSnapshot: { planned: "settings" },
+  requestSelfErasure: {
+    exempt: "web-only",
+    why: "Account deletion needs Clerk strict reverification, which only the web sign-in flow can do.",
+  },
+  getSelfErasureStatus: {
+    exempt: "web-only",
+    why: "Status of a deletion request made through the web app.",
+  },
+  getSelfErasureStatusSnapshot: {
+    exempt: "web-only",
+    why: "Status of a deletion request made through the web app.",
+  },
   canEraseAccounts: {
     exempt: "web-only",
     why: "Permission check that shows or hides admin links.",
@@ -825,15 +836,24 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   },
   listAdminFeatureFlags: { exempt: "admin" },
   loadAdminFeatureFlagSettings: { exempt: "admin" },
-  loadUserBetaFeatureFlagSettings: { planned: "settings" },
+  loadUserBetaFeatureFlagSettings: {
+    exempt: "web-only",
+    why: "Beta flags turn web app features on or off; the API reads no flags.",
+  },
   createAdminFeatureFlag: { exempt: "admin" },
   updateAdminFeatureFlag: { exempt: "admin" },
   archiveAdminFeatureFlag: { exempt: "admin" },
   searchFeatureFlagUsers: { exempt: "admin" },
   listAdminTargetingForUser: { exempt: "admin" },
   setAdminFeatureFlagForUser: { exempt: "admin" },
-  listUserBetaFeatureFlags: { planned: "settings" },
-  setUserBetaFeatureFlag: { planned: "settings" },
+  listUserBetaFeatureFlags: {
+    exempt: "web-only",
+    why: "Beta flags turn web app features on or off; the API reads no flags.",
+  },
+  setUserBetaFeatureFlag: {
+    exempt: "web-only",
+    why: "Beta flags turn web app features on or off; the API reads no flags.",
+  },
   // lib/feedback.ts
   canManageFeedback: {
     exempt: "web-only",
@@ -912,8 +932,8 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   // lib/user-profiles.ts
   getPublicUserProfile: { planned: "publicBrowsing" },
   // lib/user-settings.ts
-  getCurrentUserSettingsState: { planned: "settings" },
-  patchCurrentUserSettings: { planned: "settings" },
+  getCurrentUserSettingsState: { api: ["getSettings"] },
+  patchCurrentUserSettings: { api: ["updateSettings"] },
   // routes/admin.audit.export.ts
   "POST /admin/audit/export": { exempt: "admin" },
 };

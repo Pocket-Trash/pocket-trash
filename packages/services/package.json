@@ -26,6 +26,10 @@
       "types": "./dist/notification-input.d.ts",
       "default": "./dist/notification-input.js"
     },
+    "./user-settings-input": {
+      "types": "./dist/user-settings-input.d.ts",
+      "default": "./dist/user-settings-input.js"
+    },
     "./fountain-pens": {
       "types": "./dist/fountain-pens.d.ts",
       "default": "./dist/fountain-pens.js"
