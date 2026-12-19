@@ -522,6 +522,7 @@ export async function handleWorkerScheduled(
         const erasuresProcessed = await drainErasureQueue(
           runtime.services.db.erasure,
           createErasureOperations({
+            apiKeys: clerk.apiKeys,
             clerk: clerk.users,
             erasure: runtime.services.db.erasure,
             storage: runtime.services.storage,
