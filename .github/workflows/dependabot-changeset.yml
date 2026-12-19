@@ -23,8 +23,8 @@ jobs:
         with:
           node-version: 24.21.0
       # App commits start CI on the final head; GITHUB_TOKEN commits wait for approval.
-      # Only Dependabot-triggered runs can read Dependabot secrets. Other actors,
-      # including the App's own marker push, verify read-only and fail on any write.
+      # pull_request_target reads Actions secrets for every actor, so only Dependabot's
+      # own runs mint. Other actors, including the App's marker push, verify read-only.
       - name: Mint the Changeset writer App token
         id: app-token
         if: github.actor == 'dependabot[bot]'

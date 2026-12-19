@@ -57,10 +57,13 @@ as `action_required` until a maintainer approved it, on #561 before and after a
 refresh. Roy chose a dedicated GitHub App instead, so CI runs on the final head
 without a click. The App has Contents write and Pull requests read on this
 repository only, and no webhook. Its client ID and private key are the
-Dependabot secrets `DEPENDABOT_CHANGESET_APP_CLIENT_ID` and
-`DEPENDABOT_CHANGESET_APP_PRIVATE_KEY`, which only Dependabot-triggered runs
-read. Only Dependabot-triggered runs mint a repository-scoped token, just before
-the writer. The App's own marker push and any human push re-run the writer with
+repository Actions secrets `DEPENDABOT_CHANGESET_APP_CLIENT_ID` and
+`DEPENDABOT_CHANGESET_APP_PRIVATE_KEY`. A Dependabot-triggered
+`pull_request_target` run reads Actions secrets, not Dependabot secrets: the
+first live run on #561 got empty Dependabot-secret values. Fork PRs cannot
+reach the key, because `pull_request_target` runs the base workflow. Only runs
+whose actor is Dependabot mint a repository-scoped token, just before the
+writer. The App's own marker push and any human push re-run the writer with
 the read-only `GITHUB_TOKEN` (`contents` and `pull-requests` read): a matching
 marker is a no-op, a human commit still fails and any needed write gets a 403.
 The workflow names the App login `pocket-trash-changesets[bot]` as the only
@@ -68,6 +71,11 @@ accepted marker author, and the writer stops if the minted App differs. A
 leftover `github-actions[bot]` marker needs a Dependabot refresh. Without App
 secrets the mint fails, no marker lands and the Changeset gate keeps the PR
 blocked.
+
+Proven on #561 on 2026-12-19: the marker `a41b83c` was authored by
+`pocket-trash-changesets[bot]`, CI, Deploy (preview) and Logger Live started and
+passed on it with no approval, and the App-triggered writer re-run skipped the
+mint and exited without a write.
 
 Trade-off: the approval click was also a human gate before CI, with its
 secrets, ran a dependency update. The seven-day release age, build-script
