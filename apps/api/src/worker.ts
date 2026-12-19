@@ -9,7 +9,7 @@ import { isLogLevel, type Logger, loggerMessages } from "@package/logger";
 import {
   AccountErasureInProgressError,
   hashLogIdentifier,
-  signResourceUrl,
+  signImageUrl,
   type UsersService,
 } from "@package/services";
 import { type Actor, normalizeActor } from "@package/services/authorization";
@@ -319,7 +319,7 @@ export const app = createApp({
                * @returns Signed URL.
                */
               signImageUrl: (objectPath: string) =>
-                signResourceUrl({ cdnBaseUrl, objectPath, tokenKey }),
+                signImageUrl({ cdnBaseUrl, objectPath, tokenKey }),
             }
           : {}),
       },

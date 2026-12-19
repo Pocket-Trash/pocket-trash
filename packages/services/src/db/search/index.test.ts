@@ -88,4 +88,96 @@ describe("public search", () => {
     ).resolves.toMatchObject({ page: 1, pageSize: 0 });
     expect(execute).toHaveBeenCalledTimes(2);
   });
+
+  it("signs stored images and leaves other image links unchanged", async () => {
+    const row = {
+      context: null,
+      headline: "Bolt",
+      href: "/products/pens/bolt",
+      kind: "product",
+      ownerIsProfilePublic: null,
+      parentId: null,
+      title: "Bolt",
+    };
+    const execute = vi
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            ...row,
+            id: "1",
+            imageUrl:
+              "https://cdn.example.test/images/products/1/a%20b.jpg?format=webp&quality=85",
+          },
+          { ...row, id: "2", imageUrl: "https://img.clerk.com/eyJhbGciOi" },
+          {
+            ...row,
+            id: "3",
+            imageUrl: "https://cdn.example.test/assets/static/no-image.png",
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+    const signImage = vi.fn(
+      async (objectPath: string) =>
+        `https://cdn.example.test/${objectPath}?token=t&expires=9&token_ignore_params=true`,
+    );
+    const service = createSearchService(
+      { execute } as unknown as Database,
+      signImage,
+    );
+
+    const { items } = await service.search({ query: "bolt", surface: "page" });
+
+    expect(signImage).toHaveBeenCalledExactlyOnceWith(
+      "images/products/1/a b.jpg",
+    );
+    expect(items.map((item) => item.imageUrl)).toEqual([
+      "https://cdn.example.test/images/products/1/a%20b.jpg?token=t&expires=9&token_ignore_params=true&format=webp&quality=85",
+      "https://img.clerk.com/eyJhbGciOi",
+      "https://cdn.example.test/assets/static/no-image.png",
+    ]);
+  });
+
+  it("passes unparseable links through and skips signing for the directory", async () => {
+    const row = {
+      context: null,
+      headline: "Bolt",
+      href: "/products/pens/bolt",
+      id: "1",
+      kind: "product",
+      ownerIsProfilePublic: null,
+      parentId: null,
+      title: "Bolt",
+    };
+    const stored = "https://cdn.example.test/images/products/1/a.jpg";
+    const execute = vi
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [
+          { ...row, imageUrl: "not a url" },
+          { ...row, imageUrl: "https://cdn.example.test/images/%zz.jpg" },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ ...row, imageUrl: stored }] })
+      .mockResolvedValueOnce({ rows: [] });
+    const signImage = vi.fn(async () => "https://cdn.example.test/signed");
+    const service = createSearchService(
+      { execute } as unknown as Database,
+      signImage,
+    );
+
+    const page = await service.search({ query: "bolt", surface: "page" });
+    expect(page.items.map((item) => item.imageUrl)).toEqual([
+      "not a url",
+      "https://cdn.example.test/images/%zz.jpg",
+    ]);
+    const directory = await service.search({
+      query: "bolt",
+      surface: "directory",
+    });
+    expect(directory.items[0]?.imageUrl).toBe(stored);
+    expect(signImage).not.toHaveBeenCalled();
+  });
 });

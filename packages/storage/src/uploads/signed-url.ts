@@ -8,6 +8,8 @@ import { buildCdnUrl, normalizeObjectPath } from "../lib/paths.js";
  * @rejects When configuration, object-path validation, URL parsing, or signing fails.
  */
 export async function signResourceUrl(input: {
+  /** Signs `token_ignore_params=true` so query parameters added later keep the token valid. */
+  ignoreParams?: boolean;
   /** Public Bunny CDN base URL. */
   cdnBaseUrl?: string;
   /** Optional Unix expiry timestamp in seconds. */
@@ -32,6 +34,7 @@ export async function signResourceUrl(input: {
   const url = new URL(
     buildCdnUrl(cdnBaseUrl, normalizeObjectPath(input.objectPath)),
   );
+  const signedParams = input.ignoreParams ? "token_ignore_params=true" : "";
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(tokenKey),
@@ -42,7 +45,9 @@ export async function signResourceUrl(input: {
   const signature = await crypto.subtle.sign(
     "HMAC",
     key,
-    new TextEncoder().encode(`${decodeURIComponent(url.pathname)}${expiresAt}`),
+    new TextEncoder().encode(
+      `${decodeURIComponent(url.pathname)}${expiresAt}${signedParams}`,
+    ),
   );
   const token = btoa(String.fromCharCode(...new Uint8Array(signature)))
     .replaceAll("+", "-")
@@ -51,5 +56,20 @@ export async function signResourceUrl(input: {
 
   url.searchParams.set("token", `HS256-${token}`);
   url.searchParams.set("expires", String(expiresAt));
+  if (input.ignoreParams) url.searchParams.set("token_ignore_params", "true");
   return url.toString();
+}
+
+/**
+ * Creates a short-lived Bunny image URL that stays valid when Dynamic Image API
+ * parameters such as `format`, `quality` and `width` are added after signing.
+ *
+ * @param input - CDN origin, object key, token key, and optional Unix expiry.
+ * @returns The CDN URL with token, expiry, and `token_ignore_params` query parameters.
+ * @rejects When configuration, object-path validation, URL parsing, or signing fails.
+ */
+export async function signImageUrl(
+  input: Omit<Parameters<typeof signResourceUrl>[0], "ignoreParams">,
+): Promise<string> {
+  return await signResourceUrl({ ...input, ignoreParams: true });
 }

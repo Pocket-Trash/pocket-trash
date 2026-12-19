@@ -377,14 +377,13 @@ describe("catalog seed", () => {
           fixture,
         );
       expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
-        `https://cdn.example.test/images/preview/products/1000/${sha256}.png`,
-      );
-      expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("HEAD");
-      expect(String(fetchMock.mock.calls[1]?.[0])).toBe(
-        `https://cdn.example.test/images/preview/products/1000/${sha256}.png`,
-      );
-      expect(fetchMock.mock.calls[1]?.[1]?.method).toBe("HEAD");
+      for (const [url, init] of fetchMock.mock.calls) {
+        expect(String(url)).toBe(
+          `https://storage.example.test/zone/images/preview/products/1000/${sha256}.png`,
+        );
+        expect(init?.method).toBe("GET");
+        expect(init?.headers).toEqual({ AccessKey: "key" });
+      }
     } finally {
       fetchMock.mockRestore();
     }
@@ -461,7 +460,7 @@ describe("catalog seed", () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (_request, init) => {
-        if (init?.method === "HEAD") return new Response(null, { status: 404 });
+        if (init?.method === "GET") return new Response(null, { status: 404 });
         if (init?.method === "PUT") {
           uploadedBodies.push(
             new Uint8Array(await new Response(init.body).arrayBuffer()),
@@ -478,7 +477,7 @@ describe("catalog seed", () => {
       await seedKapedcImages(db, config, seededProducts);
       expect(fetchMock).toHaveBeenCalledTimes(4);
       expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual([
-        "HEAD",
+        "GET",
         undefined,
         "PUT",
         "PUT",
@@ -644,7 +643,7 @@ describe("catalog seed", () => {
       await seedKapedcImages(db, config, seededProducts);
       expect(fetchMock).toHaveBeenCalledTimes(2);
       expect(
-        fetchMock.mock.calls.every(([, init]) => init?.method === "HEAD"),
+        fetchMock.mock.calls.every(([, init]) => init?.method === "GET"),
       ).toBe(true);
     } finally {
       fetchMock.mockRestore();

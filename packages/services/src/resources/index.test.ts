@@ -499,6 +499,8 @@ describe("resources service", () => {
       { select } as unknown as Database,
       {} as UploadStorage,
       createNoopLogger({ app: "web", environment: "test" }),
+      async (objectPath) => `https://cdn.example.test/${objectPath}?token=file`,
+      undefined,
       async (objectPath) =>
         `https://cdn.example.test/${objectPath}?token=signed`,
     );
@@ -624,6 +626,8 @@ describe("resources service", () => {
       { execute } as unknown as Database,
       {} as UploadStorage,
       createNoopLogger({ app: "web", environment: "test" }),
+      async (objectPath) => `https://cdn.example.test/${objectPath}?token=file`,
+      undefined,
       async (objectPath) =>
         `https://cdn.example.test/${objectPath}?token=signed`,
     );

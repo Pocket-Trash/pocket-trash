@@ -50,6 +50,10 @@ Every error body is `{ "error": "<code>" }`. Validation errors add `fieldErrors`
 | 500 | Anything else, including a Clerk outage while verifying an API key |
 | 503 | Too many API key verifications across all callers, or Clerk rate-limited them; retry after `Retry-After` (10) seconds |
 
+## Image links
+
+Links to uploaded images expire 120 seconds after the response, including `imageUrl` in `GET /search` results. Profile pictures and `assets/` links do not expire. Fetch the record again for a fresh link. You may change `format`, `quality`, and `width` on a link without breaking it.
+
 ## Adding an item with a photo
 
 1. `GET /products?query=autmog 36` finds the product with its material and finish IDs, including your own pending and private products.

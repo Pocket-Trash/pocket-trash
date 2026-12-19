@@ -7,6 +7,7 @@ import {
   maxResourceImages,
   maxResourceSessionBytes,
   sha256,
+  signImageUrl,
   signResourceUrl,
   type UploadInput,
   type UploadResult,
@@ -545,6 +546,7 @@ export type ResourcesService = {
  * @param logger - Application logger.
  * @param signUrl - Signs a resource object path for access.
  * @param audit - Optional audit service for resource mutations.
+ * @param signImage - Signs a resource image object path; defaults to `signUrl`.
  * @returns The configured resource service.
  */
 export function createResourcesService(
@@ -555,6 +557,7 @@ export function createResourcesService(
     throw new Error("Resource URL signing is not configured.");
   },
   audit?: AuditService,
+  signImage: (objectPath: string) => Promise<string> = signUrl,
 ): ResourcesService {
   return {
     /**
@@ -897,7 +900,7 @@ export function createResourcesService(
           });
           const currentVersion = versionDetails[0];
           if (!currentVersion) return null;
-          const signedImages = (await signImages(images, signUrl)).map(
+          const signedImages = (await signImages(images, signImage)).map(
             ({ contentType, fileName, id, position, size, url }) => ({
               contentType,
               fileName,
@@ -1077,7 +1080,7 @@ export function createResourcesService(
                     ? ((
                         await signImages(
                           [{ objectPath: coverImageObjectPath, url: "" }],
-                          signUrl,
+                          signImage,
                         )
                       ).at(0)?.url ?? null)
                     : null,
@@ -1835,6 +1838,14 @@ export function createConfiguredResourcesService(
      */
     async (objectPath) => await signResourceUrl({ ...config, objectPath }),
     createAuditService(logger, resourceAuditEvents, db),
+    /**
+     * Signs a resource image object path.
+     *
+     * @param objectPath - Resource image object path.
+     * @returns Signed image URL.
+     * @rejects When URL signing fails.
+     */
+    async (objectPath) => await signImageUrl({ ...config, objectPath }),
   );
 }
 

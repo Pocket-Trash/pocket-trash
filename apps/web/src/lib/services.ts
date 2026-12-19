@@ -58,6 +58,13 @@ const logger = {
 };
 
 services.configure({
+  cdn:
+    serverEnv.BUNNY_CDN_BASE_URL && serverEnv.BUNNY_CDN_TOKEN_KEY
+      ? {
+          cdnBaseUrl: serverEnv.BUNNY_CDN_BASE_URL,
+          tokenKey: serverEnv.BUNNY_CDN_TOKEN_KEY,
+        }
+      : undefined,
   db: {
     databaseUrl: serverEnv.DATABASE_URL,
   },
