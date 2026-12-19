@@ -146,9 +146,11 @@ function qualifyManifest(before, after) {
  */
 async function main() {
   const number = Number(process.env.PR_NUMBER);
+  const markerAuthor = process.env.MARKER_AUTHOR;
   if (
     process.env.GITHUB_REPOSITORY !== repository ||
     !process.env.GITHUB_TOKEN ||
+    !/^[a-z\d][a-z\d-]*\[bot\]$/u.test(markerAuthor ?? "") ||
     !Number.isSafeInteger(number) ||
     number < 1
   )
@@ -223,7 +225,7 @@ async function main() {
       (commit) =>
         commit.author?.login !== "dependabot[bot]" &&
         !(
-          commit.author?.login === "github-actions[bot]" &&
+          commit.author?.login === markerAuthor &&
           commit.commit?.message === message
         ),
     )
