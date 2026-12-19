@@ -108,6 +108,7 @@ function setup(saved: UserCollectionItem = item) {
       notifications: {} as UserServices["notifications"],
       userSettings: {} as UserServices["userSettings"],
       feedback: {} as UserServices["feedback"],
+      trends: {} as UserServices["trends"],
     },
   };
   /**

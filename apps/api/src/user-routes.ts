@@ -8,6 +8,7 @@ import {
   type FeedbackService,
   type NotificationsService,
   signImages,
+  type TrendsService,
   type UploadActor,
   type UserCollectionItem,
   type UserCollectionSummary,
@@ -36,6 +37,7 @@ export type UserServices = {
     | "listMaterials"
     | "listPatterns"
     | "listProductTypes"
+    | "listPublicProductTypeTrends"
     | "listSliderMagnetPresets"
     | "searchProducts"
     | "selectCollectionCover"
@@ -55,6 +57,24 @@ export type UserServices = {
     | "listOwned"
     | "listOwnedCollections"
     | "listOwnedStatusItems"
+    | "listPublicStatusItems"
+  >;
+  /** Privacy-filtered public trends and the user's own trends. */
+  trends: Pick<
+    TrendsService,
+    | "getPublicActivityTrends"
+    | "getPublicCatalogMaterialTrends"
+    | "getPublicCollectionItemTrends"
+    | "getPublicCollectionLifecycleTrends"
+    | "getPublicCollectionMakerProductTrends"
+    | "getPublicCollectionMaterialTrends"
+    | "getPublicCollectionStatusTrends"
+    | "getPublicPartAccessoryTrends"
+    | "getPublicPenRefillTrends"
+    | "getPublicSliderTrends"
+    | "getPublicSpinnerTrends"
+    | "getUserActivityTrends"
+    | "getUserCollectionHistoryTrends"
   >;
   /** The signed-in user's own notifications. */
   notifications: Pick<
@@ -262,7 +282,7 @@ export const CollectionItemSchema = z
   .openapi("CollectionItem");
 
 /** One item in the status list, including sold, gifted, and lost items. */
-const StatusItemSchema = z
+export const StatusItemSchema = z
   .object({
     collectionId: z.number().int(),
     collectionItemId: z.number().int(),
