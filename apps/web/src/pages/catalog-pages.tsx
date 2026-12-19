@@ -1231,6 +1231,7 @@ export function PublicCollectionsPage({
       {collections.length ? (
         <PaginatedCards
           ariaLabel={t("web.navigation.collections")}
+          getItemKey={({ collection }) => collection.id}
           items={collections}
           widePageSize={15}
         >
@@ -1322,6 +1323,7 @@ export function PublicCollectionPage({
     >
       <PaginatedCards
         ariaLabel={t("web.navigation.collections")}
+        getItemKey={(collection) => collection.id}
         items={owner.collections}
         widePageSize={15}
       >
@@ -1461,6 +1463,7 @@ export function UserCollectionsPage({
         {filtered.length ? (
           <PaginatedCards
             ariaLabel={t("web.navigation.collections")}
+            getItemKey={(collection) => collection.id}
             items={filtered}
             widePageSize={15}
           >
@@ -1877,6 +1880,7 @@ export function ProductGrid({
   return (
     <PaginatedCards
       ariaLabel={t("web.navigation.products")}
+      getItemKey={(product) => product.id}
       items={products}
       widePageSize={20}
     >

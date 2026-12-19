@@ -161,6 +161,10 @@ function CatalogImageTrashContent({
     },
   );
   const { images, pending } = state;
+  // Reloaded page data carries renewed image links; local state keeps the list.
+  const renewedUrls = new Map(
+    initialImages.map((image) => [imageKey(image), image.url]),
+  );
   /**
    * Formats localized catalog image trash copy.
    *
@@ -190,7 +194,7 @@ function CatalogImageTrashContent({
             <img
               alt={t("web.resources.detail.imageAlt", { name: image.fileName })}
               className="size-20 rounded-md object-cover"
-              src={image.url}
+              src={renewedUrls.get(imageKey(image)) ?? image.url}
             />
             <div className="min-w-0 flex-1">
               <h2 className="truncate font-semibold">{image.targetName}</h2>

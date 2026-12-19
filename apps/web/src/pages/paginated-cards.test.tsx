@@ -54,6 +54,7 @@ describe("PaginatedCards", () => {
       root?.render(
         <PaginatedCards
           ariaLabel="Products"
+          getItemKey={(item) => item}
           items={Array.from({ length: 17 }, (_value, index) => index + 1)}
           onPageChange={onPageChange}
           page={2}
@@ -88,6 +89,7 @@ describe("PaginatedCards", () => {
         <Activity mode={mode}>
           <PaginatedCards
             ariaLabel="Products"
+            getItemKey={(item) => item}
             items={items}
             page={99}
             widePageSize={16}
@@ -125,6 +127,7 @@ describe("PaginatedCards", () => {
       root?.render(
         <PaginatedCards
           ariaLabel="Products"
+          getItemKey={(item) => item}
           items={items}
           page={0}
           widePageSize={16}
@@ -147,6 +150,7 @@ describe("PaginatedCards", () => {
       root?.render(
         <PaginatedCards
           ariaLabel="Products"
+          getItemKey={(item) => item}
           items={items.slice(0, 1)}
           page={2}
           widePageSize={16}
@@ -159,21 +163,47 @@ describe("PaginatedCards", () => {
     expect(onPageChange).toHaveBeenLastCalledWith(0, { replace: true });
   });
 
-  it("retains local navigation until its item set changes", async () => {
+  it("keeps the page when a reload renews image links, and resets when items change", async () => {
     Object.defineProperty(window, "innerWidth", {
       configurable: true,
       value: 400,
     });
     const container = document.createElement("div");
     root = createRoot(container);
-    const items = Array.from({ length: 17 }, (_, index) => index + 1);
-    await act(async () =>
-      root?.render(
-        <PaginatedCards ariaLabel="Products" items={items} widePageSize={16}>
-          {(page) => <div data-items>{page.join(",")}</div>}
-        </PaginatedCards>,
-      ),
-    );
+    /**
+     * Builds cards whose image links carry one signing round.
+     *
+     * @param round - Signing round in each link.
+     * @param count - Number of cards.
+     * @returns Cards with stable IDs.
+     */
+    const cards = (round: number, count = 17) =>
+      Array.from({ length: count }, (_, index) => ({
+        id: index + 1,
+        url: `https://cdn.example.test/${index + 1}.jpg?expires=${round}`,
+      }));
+    /**
+     * Renders the card list.
+     *
+     * @param items - Cards to show.
+     * @returns Render completion.
+     */
+    const render = (items: ReturnType<typeof cards>) =>
+      act(async () =>
+        root?.render(
+          <PaginatedCards
+            ariaLabel="Products"
+            getItemKey={(item) => item.id}
+            items={items}
+            widePageSize={16}
+          >
+            {(page) => (
+              <div data-items>{page.map((item) => item.id).join(",")}</div>
+            )}
+          </PaginatedCards>,
+        ),
+      );
+    await render(cards(1));
     await act(async () =>
       container
         .querySelector<HTMLButtonElement>(
@@ -184,17 +214,11 @@ describe("PaginatedCards", () => {
     expect(container.querySelector("[data-items]")?.textContent).toBe(
       "9,10,11,12,13,14,15,16",
     );
-    await act(async () =>
-      root?.render(
-        <PaginatedCards
-          ariaLabel="Products"
-          items={[...items]}
-          widePageSize={16}
-        >
-          {(page) => <div data-items>{page.join(",")}</div>}
-        </PaginatedCards>,
-      ),
+    await render(cards(2));
+    expect(container.querySelector("[data-items]")?.textContent).toBe(
+      "9,10,11,12,13,14,15,16",
     );
+    await render(cards(3, 16));
     expect(container.querySelector("[data-items]")?.textContent).toBe(
       "1,2,3,4,5,6,7,8",
     );

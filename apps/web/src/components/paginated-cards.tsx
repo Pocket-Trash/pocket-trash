@@ -2,6 +2,7 @@ import { type ReactNode, useReducer } from "react";
 import { Pagination } from "@/components/pagination";
 import { useViewportWidth } from "@/hooks/use-browser-layout";
 import { usePageCorrection } from "@/hooks/use-page-correction";
+import { sameKeys } from "@/lib/same-keys";
 
 /**
  * Properties shared by paginated catalog card lists.
@@ -18,6 +19,14 @@ interface PaginatedCardsProps<T> {
    * @returns The current page's card grid.
    */
   children(items: T[]): ReactNode;
+  /**
+   * Returns a card's stable identity. New identities reset local pagination;
+   * reloaded data with renewed image links keeps the page.
+   *
+   * @param item - Card data.
+   * @returns Stable identity compared with `===`.
+   */
+  getItemKey(item: T): unknown;
   /** Ordered card data to paginate. */
   items: T[];
   /** Zero-based externally controlled page. */
@@ -66,6 +75,7 @@ export function getCatalogPageSize(
 export function PaginatedCards<T>({
   ariaLabel,
   children,
+  getItemKey,
   items,
   onPageChange,
   page: controlledPage,
@@ -77,7 +87,7 @@ export function PaginatedCards<T>({
   const [state, dispatch] = useReducer(
     (
       state: {
-        /** Ordered input records, used to reset local pagination. */
+        /** Ordered input records; new identities reset local pagination. */
         items: T[];
         /** User-requested zero-based page. */
         requestedPage: number;
@@ -97,7 +107,12 @@ export function PaginatedCards<T>({
           },
     ) =>
       event.type === "itemsChanged"
-        ? { items: event.items, requestedPage: 0 }
+        ? {
+            items: event.items,
+            requestedPage: sameKeys(state.items, event.items, getItemKey)
+              ? state.requestedPage
+              : 0,
+          }
         : { ...state, requestedPage: event.page },
     { items, requestedPage: 0 },
   );
@@ -106,7 +121,8 @@ export function PaginatedCards<T>({
   const page = Math.max(
     0,
     Math.min(
-      controlledPage ?? (state.items === items ? state.requestedPage : 0),
+      controlledPage ??
+        (sameKeys(state.items, items, getItemKey) ? state.requestedPage : 0),
       pageCount - 1,
     ),
   );

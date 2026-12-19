@@ -157,6 +157,7 @@ function RelatedProducts({
       </h2>
       <PaginatedCards
         ariaLabel={t("web.makers.productsPagination")}
+        getItemKey={(product) => product.id}
         items={products}
         onPageChange={onPageChange}
         page={page}
@@ -256,6 +257,7 @@ function RelatedCollectionItems({
       </h2>
       <PaginatedCards
         ariaLabel={t("web.makers.collectionItemsPagination")}
+        getItemKey={(item) => item.collectionItemId}
         items={items}
         onPageChange={onPageChange}
         page={page}
