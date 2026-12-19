@@ -36,3 +36,29 @@ test("agents get a Markdown 404 for a missing page", async ({ request }) => {
     "text/markdown; charset=utf-8",
   );
 });
+
+test("agents that send browser headers still get Markdown without a sign-in redirect", async ({
+  request,
+}) => {
+  const response = await request.get("/privacy", {
+    headers: {
+      accept: "text/html,application/xhtml+xml",
+      "sec-fetch-dest": "document",
+      "user-agent":
+        "Mozilla/5.0 (compatible; Claude-User/1.0; +Claude-User@anthropic.com)",
+    },
+    maxRedirects: 0,
+  });
+
+  expect(response.status()).toBe(200);
+  expect(await response.text()).toMatch(/^# Privacy/u);
+});
+
+test("agent redirects keep .md and the agent headers", async ({ request }) => {
+  const response = await request.get("/user/account.md", { maxRedirects: 0 });
+
+  expect(response.status()).toBeGreaterThanOrEqual(300);
+  expect(response.status()).toBeLessThan(400);
+  expect(response.headers().location).toMatch(/\/sign-in\.md$/u);
+  expect(response.headers()["cache-control"]).toBe("private, no-store");
+});
