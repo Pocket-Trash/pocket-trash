@@ -165,8 +165,38 @@ describe("feedback routes", () => {
     });
     expect(response.status).toBe(422);
     expect(await response.json()).toEqual({
-      error: "feedback_limit",
+      error: "unprocessable",
       message: "web.feedback.new.limit",
+    });
+  });
+
+  it("rejects a bad submission with the generic feedback error and no write", async () => {
+    const { app, feedback } = setup();
+    const response = await post(app, "/feedback", {
+      category: "other",
+      description: "Details",
+      title: "   ",
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "invalid_request",
+      fieldErrors: {
+        category: ["web.feedback.new.failure"],
+        title: ["web.feedback.new.failure"],
+      },
+    });
+    expect(feedback.submit).not.toHaveBeenCalled();
+  });
+
+  it("passes an empty category to the service as no category", async () => {
+    const { app, feedback } = setup();
+    await post(app, "/feedback", {
+      category: "",
+      description: "Details",
+      title: "Idea",
+    });
+    expect(feedback.submit.mock.calls[0]?.[0]).toMatchObject({
+      category: undefined,
     });
   });
 

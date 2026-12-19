@@ -31,7 +31,7 @@ Every error body is `{ "error": "<code>" }`. Validation errors add `fieldErrors`
 | 404 | The record in the path is missing or belongs to someone else |
 | 409 | The product is already owned and not confirmed, or a collection name is taken |
 | 413 | The JSON body is over 256 KB |
-| 422 | A collection rule rejects the write, or an ID in the body is not usable; `message` says which |
+| 422 | A collection rule rejects the write, an ID in the body is not usable, or the feedback limit is reached; `message` says which |
 | 429 | The rate limit was reached |
 | 500 | Anything else |
 
@@ -84,4 +84,4 @@ The API returns `400` instead of changing sale data without warning:
 
 ## Feedback
 
-Before `POST /feedback`, send the title to `POST /feedback/similar` and vote on a match instead of submitting a duplicate. Staff review new feedback before other users see it. A user with too many open requests gets `422` with `error: "feedback_limit"`. `POST /feedback/{feedbackId}/vote` toggles your vote, so a retry undoes it: read `hasVoted` in the response. The submitter's own vote stays.
+Before `POST /feedback`, send the title to `POST /feedback/similar` and vote on a match instead of submitting a duplicate. Staff review new feedback before other users see it. A user with 60 open requests (pending, requested, planned, or in progress) gets `422` with `message: "web.feedback.new.limit"`. `GET /feedback` and `GET /feedback/completed` return at most 40 items; use `search` to narrow them. `POST /feedback/{feedbackId}/vote` toggles your vote, so a retry undoes it: read `hasVoted` in the response. The submitter's own vote stays. Only requested, planned, and in-progress feedback takes votes; others return `404`.

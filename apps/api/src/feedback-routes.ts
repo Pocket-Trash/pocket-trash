@@ -14,7 +14,6 @@ import {
   commonResponses,
   ErrorSchema,
   idParam,
-  notFoundResponse,
   ok,
   type ResolveUserRuntime,
   userMiddleware,
@@ -113,13 +112,13 @@ export function registerFeedbackRoutes(
     [
       "/feedback",
       "listActiveFeedback",
-      "List requested, planned, and in-progress feedback",
+      "List requested, planned, and in-progress feedback (at most 40; use `search` to narrow)",
       "listActive",
     ],
     [
       "/feedback/completed",
       "listCompletedFeedback",
-      "List completed feedback",
+      "List completed feedback (at most 40; use `search` to narrow)",
       "listCompleted",
     ],
   ] as const)
@@ -250,7 +249,7 @@ export function registerFeedbackRoutes(
         422: {
           content: { "application/json": { schema: ErrorSchema } },
           description:
-            "You already have as many open feedback requests as allowed.",
+            "You already have 60 open feedback requests (pending, requested, planned, or in progress). `message` is `web.feedback.new.limit`.",
         },
         ...commonResponses,
         ...writeErrors,
@@ -267,7 +266,7 @@ export function registerFeedbackRoutes(
       } catch (error) {
         if (!(error instanceof FeedbackSubmissionLimitError)) throw error;
         return context.json(
-          { error: "feedback_limit", message: "web.feedback.new.limit" },
+          { error: "unprocessable", message: "web.feedback.new.limit" },
           422,
         );
       }
@@ -294,7 +293,11 @@ export function registerFeedbackRoutes(
           z.object({ hasVoted: z.boolean() }).openapi("FeedbackVote"),
           "Whether you have a vote after the change.",
         ),
-        ...notFoundResponse,
+        404: {
+          content: { "application/json": { schema: ErrorSchema } },
+          description:
+            "The feedback is missing or not open for voting: pending, completed, and closed feedback take no votes.",
+        },
         ...commonResponses,
         ...writeErrors,
       },
