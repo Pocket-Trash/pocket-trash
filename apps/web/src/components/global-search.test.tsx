@@ -178,6 +178,16 @@ describe("GlobalSearch", () => {
       ),
     );
     act(() => vi.advanceTimersByTime(0));
+    // jsdom computes vaul's exit animation but never runs it, so end it here.
+    const closing = document.querySelector('[data-slot="drawer-content"]');
+    if (closing)
+      act(() =>
+        closing.dispatchEvent(
+          Object.assign(new Event("animationend"), {
+            animationName: getComputedStyle(closing).animationName,
+          }),
+        ),
+      );
     expect(document.querySelector('[data-slot="drawer-content"]')).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
