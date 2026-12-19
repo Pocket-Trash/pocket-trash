@@ -1,0 +1,253 @@
+import { describe, expect, it, vi } from "vitest";
+import { createApp } from "./app.js";
+import { maxProductsPerDay } from "./product-routes.js";
+import { product, staff } from "./user-routes.fixtures.js";
+import type { UserRuntime, UserServices } from "./user-routes.js";
+
+/** Bearer header for the fake authenticated user. */
+const headers = { authorization: "Bearer token" };
+
+/** A valid new spinner, as the web product form sends it. */
+const body = {
+  bearing: "",
+  buttonDiameter: null,
+  compatibleButtonId: null,
+  description: "",
+  diameter: null,
+  finishOptions: [],
+  includedInsertProductId: null,
+  includedPlateProductId: null,
+  length: null,
+  magnetLayout: null,
+  makerId: 4,
+  materialAssignments: [
+    { materials: [{ materialId: 6, materialSpecificId: null }], weight: null },
+  ],
+  name: "Blue Orbit",
+  productLinks: [],
+  productTypeSlug: "spinner",
+  spinDiameter: null,
+  thickness: null,
+  thicknessWithButton: null,
+  usesInserts: null,
+  weight: null,
+  width: null,
+};
+
+/**
+ * Builds the app with fake catalog and trends services.
+ *
+ * @param options - Products created today and similar products to report.
+ * @returns App and service fakes.
+ */
+function setup(
+  options: {
+    /** Products the user created in the last day. */
+    createdToday?: number;
+    /** Similar products the search finds. */
+    similar?: {
+      /** Review state. */
+      approvalStatus: string;
+      /** Product ID. */
+      id: number;
+      /** Product name. */
+      name: string;
+      /** Product slug. */
+      slug: string;
+    }[];
+  } = {},
+) {
+  const catalog = {
+    countProductsCreatedSince: vi.fn(async () => options.createdToday ?? 0),
+    createProduct: vi.fn(async () => product),
+    deleteProduct: vi.fn(
+      async (input: {
+        /** Product to delete. */
+        productId: number;
+      }) => input.productId !== 6,
+    ),
+    findSimilarProducts: vi.fn(async () => options.similar ?? []),
+    listImageTrash: vi.fn(async () => [
+      {
+        contentType: "image/png",
+        createdAt: new Date("2026-12-01T00:00:00.000Z"),
+        deletedAt: new Date("2026-12-02T00:00:00.000Z"),
+        fileName: "side.png",
+        id: 11,
+        objectPath: "products/side.png",
+        ownerClerkId: "user_staff",
+        position: 0,
+        size: 10,
+        targetId: 5,
+        targetName: "Blue Orbit",
+        targetType: "product",
+        url: "https://cdn.example/side.png",
+      },
+    ]),
+    listSlugs: vi.fn(async () => ["blue-orbit"]),
+    restoreImage: vi.fn(async () => {}),
+    setVisibility: vi.fn(async () => {}),
+    updateProduct: vi.fn(
+      async (input: {
+        /** Product to edit. */
+        productId: number;
+      }) => {
+        if (input.productId === 99) throw new Error("Product does not exist.");
+        return product;
+      },
+    ),
+  };
+  const trends = { refreshPublicCollectionItemTrends: vi.fn(async () => {}) };
+  const runtime: UserRuntime = {
+    authenticate: vi.fn(async () => staff),
+    services: {
+      catalog: catalog as unknown as UserServices["catalog"],
+      collections: {} as UserServices["collections"],
+      feedback: {} as UserServices["feedback"],
+      notifications: {} as UserServices["notifications"],
+      trends: trends as unknown as UserServices["trends"],
+      userSettings: {} as UserServices["userSettings"],
+    },
+  };
+  return { app: createApp({ userRuntime: runtime }), catalog, trends };
+}
+
+/**
+ * Sends a JSON request.
+ *
+ * @param app - App under test.
+ * @param method - HTTP method.
+ * @param path - Path under the API prefix.
+ * @param json - Request body.
+ * @returns The response.
+ */
+function send(
+  app: ReturnType<typeof setup>["app"],
+  method: string,
+  path: string,
+  json?: unknown,
+) {
+  return app.request(`/api/v0${path}`, {
+    body: json === undefined ? undefined : JSON.stringify(json),
+    headers: { ...headers, "content-type": "application/json" },
+    method,
+  });
+}
+
+describe("product routes", () => {
+  it("returns similar products instead of creating a likely duplicate", async () => {
+    const similar = [
+      { approvalStatus: "approved", id: 5, name: "Blue Orbit", slug: "blue" },
+    ];
+    const { app, catalog } = setup({ similar });
+    const response = await send(app, "POST", "/catalog/products", body);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "similar", similar });
+    expect(catalog.findSimilarProducts).toHaveBeenCalledWith(
+      expect.objectContaining({
+        makerId: 4,
+        name: "Blue Orbit",
+        productTypeSlug: "spinner",
+        viewer: expect.objectContaining({ role: "user" }),
+      }),
+    );
+    expect(catalog.createProduct).not.toHaveBeenCalled();
+  });
+
+  it("creates the product once the caller confirms it", async () => {
+    const { app, catalog } = setup({
+      similar: [{ approvalStatus: "approved", id: 5, name: "x", slug: "x" }],
+    });
+    const response = await send(app, "POST", "/catalog/products", {
+      ...body,
+      confirmed: true,
+    });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ id: product.id });
+    expect(catalog.createProduct).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actor: expect.objectContaining({ role: "user" }),
+        makerId: 4,
+        slug: "blue-orbit-2",
+      }),
+    );
+  });
+
+  it("stops creating products at the daily limit", async () => {
+    const { app, catalog } = setup({ createdToday: maxProductsPerDay });
+    const response = await send(app, "POST", "/catalog/products", body);
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: "daily_product_limit" });
+    expect(catalog.createProduct).not.toHaveBeenCalled();
+  });
+
+  it("rejects a form that breaks a product-type rule", async () => {
+    const { app } = setup();
+    const response = await send(app, "POST", "/catalog/products", {
+      ...body,
+      productTypeSlug: "nib",
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      fieldErrors: { nib: ["web.catalog.error.required"] },
+    });
+  });
+
+  it("edits a product and refreshes item trends", async () => {
+    const { app, catalog, trends } = setup();
+    const response = await send(app, "PUT", "/catalog/products/5", body);
+    expect(response.status).toBe(200);
+    expect(catalog.updateProduct).toHaveBeenCalledWith(
+      expect.objectContaining({ productId: 5 }),
+    );
+    expect(catalog.findSimilarProducts).not.toHaveBeenCalled();
+    expect(trends.refreshPublicCollectionItemTrends).toHaveBeenCalled();
+    const missing = await send(app, "PUT", "/catalog/products/99", body);
+    expect(missing.status).toBe(404);
+  });
+
+  it("changes visibility and deletes unreferenced products", async () => {
+    const { app, catalog } = setup();
+    const visibility = await send(
+      app,
+      "PUT",
+      "/catalog/products/5/visibility",
+      {
+        isPrivate: true,
+      },
+    );
+    expect(visibility.status).toBe(204);
+    expect(catalog.setVisibility).toHaveBeenCalledWith(
+      expect.objectContaining({ isPrivate: true, productId: 5 }),
+    );
+    const deleted = await send(app, "DELETE", "/catalog/products/5", {
+      confirmed: true,
+    });
+    expect(deleted.status).toBe(204);
+    const referenced = await send(app, "DELETE", "/catalog/products/6", {
+      confirmed: true,
+    });
+    expect(referenced.status).toBe(409);
+  });
+
+  it("lists image trash without account IDs and restores an image", async () => {
+    const { app, catalog } = setup();
+    const trash = await send(app, "GET", "/catalog/images/trash");
+    const text = await trash.text();
+    expect(text).not.toContain("user_staff");
+    expect(text).not.toContain("objectPath");
+    expect(JSON.parse(text)).toMatchObject([
+      { id: 11, targetId: 5, targetType: "product" },
+    ]);
+    const restored = await send(
+      app,
+      "POST",
+      "/catalog/images/product/11/restore",
+      {},
+    );
+    expect(restored.status).toBe(204);
+    expect(catalog.restoreImage).toHaveBeenCalledWith(
+      expect.objectContaining({ imageId: 11, targetType: "product" }),
+    );
+  });
+});

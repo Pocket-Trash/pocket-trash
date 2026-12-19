@@ -47,7 +47,8 @@ export function normalizeOptionalUrl(value: string): string | null {
  * Schema that maps blank optional numeric input to `null` and accepts only positive finite values.
  */
 export const positiveDecimalSchema = z
-  .union([z.string(), z.number(), z.null(), z.undefined()])
+  .union([z.string(), z.number(), z.null()])
+  .optional()
   .transform((value) =>
     value == null || String(value).trim() === "" ? null : String(value).trim(),
   )

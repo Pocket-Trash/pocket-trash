@@ -1,0 +1,466 @@
+import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import { signImages } from "@package/services";
+import { nextAvailableSlug } from "@package/services/catalog-slug";
+import { catalogImageDeletionSchema } from "@package/services/collection-input";
+import {
+  productDeletionSchema,
+  productFormObjectSchema,
+  productVisibilitySchema,
+  refineProductForm,
+  toProductWriteInput,
+} from "@package/services/product-input";
+import type { Context } from "hono";
+import type { ApiEnv } from "./app.js";
+import {
+  commonResponses,
+  ErrorSchema,
+  idParam,
+  notFoundResponse,
+  ok,
+  ProductSchema,
+  type ResolveUserRuntime,
+  toProduct,
+  userMiddleware,
+  validationHook,
+} from "./user-routes.js";
+import {
+  jsonBody,
+  userWriteMiddleware,
+  writeResponses,
+} from "./user-write-routes.js";
+
+/** Products one user can create through the API in 24 hours. */
+export const maxProductsPerDay = 10;
+
+/** One day in milliseconds. */
+const dayMs = 24 * 60 * 60 * 1000;
+
+/** Creates a product; derived so the schema has `.openapi`. */
+export const ProductCreateBody = productFormObjectSchema
+  .omit({ productId: true })
+  .extend({})
+  .superRefine((fields, context) =>
+    refineProductForm({ ...fields, productId: null }, context),
+  )
+  .openapi("ProductCreate");
+
+/** Edits a product named in the path; `confirmed` is ignored. */
+export const ProductUpdateBody = productFormObjectSchema
+  .omit({ productId: true })
+  .extend({})
+  .superRefine(refineProductForm)
+  .openapi("ProductUpdate");
+
+/** Makes a product private or public. */
+export const ProductVisibilityBody = productVisibilitySchema
+  .omit({ productId: true })
+  .extend({})
+  .openapi("ProductVisibility");
+
+/** Confirms a permanent product deletion. */
+export const ProductDeletionBody = productDeletionSchema
+  .omit({ productId: true })
+  .extend({})
+  .openapi("ProductDeletion");
+
+/** Restores a deleted catalog image. */
+export const CatalogImageRestoreBody = catalogImageDeletionSchema
+  .omit({ imageId: true, targetType: true })
+  .extend({})
+  .openapi("CatalogImageRestore");
+
+/** Kinds of record a catalog image belongs to; rebuilt so it has `.openapi`. */
+const imageTargetType = z.enum(
+  catalogImageDeletionSchema.shape.targetType.options,
+);
+
+/** A product that may duplicate the one being created. */
+const SimilarProductSchema = z.object({
+  approvalStatus: z.string(),
+  id: z.number().int(),
+  name: z.string(),
+  slug: z.string(),
+});
+
+/** A deleted image you can restore. */
+const TrashImageSchema = z
+  .object({
+    contentType: z.string(),
+    deletedAt: z.iso.datetime().nullable(),
+    fileName: z.string(),
+    id: z.number().int(),
+    targetId: z.number().int(),
+    targetName: z.string(),
+    targetType: imageTargetType,
+    url: z.string(),
+  })
+  .openapi("CatalogImageTrashItem");
+
+/** Path of a product. */
+const productPath = z.object({ productId: idParam("productId") });
+
+/**
+ * Maps a catalog failure caused by the request to a response, or rethrows anything else.
+ *
+ * @param context - Request context.
+ * @param error - Thrown error.
+ * @returns 404, 409, or 422 response.
+ * @throws The error when the request did not cause it.
+ */
+function catalogErrorResponse(context: Context<ApiEnv>, error: unknown) {
+  if (!(error instanceof Error)) throw error;
+  // shortcut: the catalog service throws plain errors, so this matches their messages as the web does; add a typed error when the service gains one.
+  if (/does not exist/i.test(error.message))
+    return context.json({ error: "not_found" }, 404);
+  if (
+    /already exists/i.test(error.message) ||
+    error.message === "Product is private by an administrator."
+  )
+    return context.json({ error: "conflict", message: error.message }, 409);
+  if (error.message.startsWith("web."))
+    return context.json(
+      { error: "unprocessable", message: error.message },
+      422,
+    );
+  throw error;
+}
+
+/** Error responses of the product write routes. */
+const productWriteResponses = {
+  ...writeResponses,
+  ...notFoundResponse,
+  409: {
+    content: { "application/json": { schema: ErrorSchema } },
+    description:
+      "A product with that name already exists, or staff made the product private.",
+  },
+};
+
+/**
+ * Registers the routes that create and edit catalog products and restore catalog images.
+ *
+ * @param api - API router mounted at the API prefix.
+ * @param resolveRuntime - Resolves the user runtime for a request.
+ */
+export function registerProductRoutes(
+  api: OpenAPIHono<ApiEnv>,
+  resolveRuntime: ResolveUserRuntime,
+) {
+  const read = userMiddleware(resolveRuntime, "USER_READ_LIMITER");
+  const write = userWriteMiddleware(resolveRuntime);
+  const security = [{ ClerkBearer: [] }];
+  const tags = ["Catalog"];
+
+  /**
+   * Builds the product write input, or a 400 response when the compatible button does not fit.
+   *
+   * @param context - Request context.
+   * @param fields - Validated product form fields.
+   * @param productId - Product being edited, if any.
+   * @returns Write input, or the 400 response.
+   */
+  async function writeInput(
+    context: Context<ApiEnv>,
+    fields: z.output<typeof ProductUpdateBody>,
+    productId?: number,
+  ) {
+    const { catalog } = context.get("userRuntime").services;
+    const actor = context.get("userActor");
+    if (fields.compatibleButtonId) {
+      // The web form checks the same: the button must be visible and match the diameter.
+      const button = (await catalog.listProducts("spinner-button", actor)).find(
+        ({ id }) => id === fields.compatibleButtonId,
+      );
+      if (
+        !button ||
+        (fields.buttonDiameter !== null &&
+          Number(button.diameter) !== Number(fields.buttonDiameter))
+      )
+        return context.json(
+          {
+            error: "invalid_request",
+            fieldErrors: { compatibleButtonId: ["web.catalog.error.form"] },
+          },
+          400,
+        );
+    }
+    const slug = nextAvailableSlug(
+      fields.name,
+      await catalog.listSlugs(fields.productTypeSlug, productId),
+    );
+    return toProductWriteInput(fields, actor, slug);
+  }
+
+  api.openapi(
+    createRoute({
+      method: "post",
+      path: "/catalog/products",
+      operationId: "createProduct",
+      summary: "Add a product to the catalog",
+      description: `New products wait for staff review before other users see them. Returns 409 with \`similar\` when products of the same type and maker share most of the name's words: send the same body with \`confirmed: true\` to add it anyway. Each user can add ${maxProductsPerDay} products a day through the API. Upload images through the storage routes after creating the product.`,
+      tags,
+      security,
+      middleware: write,
+      request: { body: jsonBody(ProductCreateBody) },
+      responses: {
+        201: {
+          content: { "application/json": { schema: ProductSchema } },
+          description: "The new product.",
+        },
+        ...productWriteResponses,
+        409: {
+          content: {
+            "application/json": {
+              schema: z
+                .object({
+                  error: z.literal("similar"),
+                  similar: z.array(SimilarProductSchema),
+                })
+                .openapi("SimilarProducts")
+                .or(ErrorSchema),
+            },
+          },
+          description:
+            "Similar products exist; send `confirmed: true` to add it anyway. Or a product with that name already exists.",
+        },
+        429: {
+          content: { "application/json": { schema: ErrorSchema } },
+          description: `\`daily_product_limit\`: you added ${maxProductsPerDay} products in the last 24 hours. Otherwise the per-user write limit; retry after 60 seconds.`,
+        },
+      },
+    }),
+    async (context) => {
+      const { services } = context.get("userRuntime");
+      const actor = context.get("userActor");
+      const fields = context.req.valid("json");
+      const recent = await services.catalog.countProductsCreatedSince(
+        actor.clerkId,
+        new Date(Date.now() - dayMs),
+      );
+      if (recent >= maxProductsPerDay)
+        return context.json({ error: "daily_product_limit" }, 429);
+      if (!fields.confirmed) {
+        const similar = await services.catalog.findSimilarProducts({
+          makerId: fields.makerId,
+          name: fields.name,
+          productTypeSlug: fields.productTypeSlug,
+          viewer: actor,
+        });
+        if (similar.length > 0)
+          return context.json(
+            {
+              error: "similar" as const,
+              similar: similar.map(({ approvalStatus, id, name, slug }) => ({
+                approvalStatus,
+                id,
+                name,
+                slug,
+              })),
+            },
+            409,
+          );
+      }
+      const input = await writeInput(context, fields);
+      if (input instanceof Response) return input;
+      try {
+        const product = await services.catalog.createProduct(input);
+        return context.json(await toProduct(product, services), 201);
+      } catch (error) {
+        return catalogErrorResponse(context, error);
+      }
+    },
+    validationHook,
+  );
+
+  api.openapi(
+    createRoute({
+      method: "put",
+      path: "/catalog/products/{productId}",
+      operationId: "updateProduct",
+      summary: "Edit a product you added",
+      description:
+        "Replaces the product's fields with the body. A product you cannot edit returns `404`.",
+      tags,
+      security,
+      middleware: write,
+      request: { body: jsonBody(ProductUpdateBody), params: productPath },
+      responses: {
+        ...ok(ProductSchema, "The edited product."),
+        ...productWriteResponses,
+      },
+    }),
+    async (context) => {
+      const { services } = context.get("userRuntime");
+      const { productId } = context.req.valid("param");
+      const input = await writeInput(
+        context,
+        context.req.valid("json"),
+        productId,
+      );
+      if (input instanceof Response) return input;
+      try {
+        const product = await services.catalog.updateProduct({
+          ...input,
+          productId,
+        });
+        await services.trends.refreshPublicCollectionItemTrends();
+        return context.json(await toProduct(product, services), 200);
+      } catch (error) {
+        return catalogErrorResponse(context, error);
+      }
+    },
+    validationHook,
+  );
+
+  api.openapi(
+    createRoute({
+      method: "put",
+      path: "/catalog/products/{productId}/visibility",
+      operationId: "setProductVisibility",
+      summary: "Make a product you added private or public",
+      description:
+        "A product staff made private stays private and returns `409`.",
+      tags,
+      security,
+      middleware: write,
+      request: { body: jsonBody(ProductVisibilityBody), params: productPath },
+      responses: {
+        204: { description: "Done." },
+        ...productWriteResponses,
+      },
+    }),
+    async (context) => {
+      const { services } = context.get("userRuntime");
+      try {
+        await services.catalog.setVisibility({
+          ...context.req.valid("json"),
+          actor: context.get("userActor"),
+          productId: context.req.valid("param").productId,
+        });
+        return context.body(null, 204);
+      } catch (error) {
+        return catalogErrorResponse(context, error);
+      }
+    },
+    validationHook,
+  );
+
+  api.openapi(
+    createRoute({
+      method: "delete",
+      path: "/catalog/products/{productId}",
+      operationId: "deleteProduct",
+      summary: "Permanently delete a product you added",
+      description:
+        "Send `confirmed: true`. A product that collection items or other products still use returns `409` and stays.",
+      tags,
+      security,
+      middleware: write,
+      request: { body: jsonBody(ProductDeletionBody), params: productPath },
+      responses: {
+        204: { description: "Deleted." },
+        ...productWriteResponses,
+        409: {
+          content: { "application/json": { schema: ErrorSchema } },
+          description: "Something still uses the product.",
+        },
+      },
+    }),
+    async (context) => {
+      const { services } = context.get("userRuntime");
+      try {
+        const deleted = await services.catalog.deleteProduct({
+          ...context.req.valid("json"),
+          actor: context.get("userActor"),
+          productId: context.req.valid("param").productId,
+        });
+        return deleted
+          ? context.body(null, 204)
+          : context.json({ error: "conflict", message: "in_use" }, 409);
+      } catch (error) {
+        return catalogErrorResponse(context, error);
+      }
+    },
+    validationHook,
+  );
+
+  api.openapi(
+    createRoute({
+      method: "get",
+      path: "/catalog/images/trash",
+      operationId: "listCatalogImageTrash",
+      summary: "List catalog images you deleted",
+      description:
+        "Images you deleted from makers, materials, products, and collection items. Restore one with the restore route.",
+      tags,
+      security,
+      middleware: [read],
+      responses: {
+        ...ok(z.array(TrashImageSchema), "Deleted images, newest first."),
+        ...commonResponses,
+      },
+    }),
+    async (context) => {
+      const { services } = context.get("userRuntime");
+      const trash = await services.catalog.listImageTrash({
+        actor: context.get("userActor"),
+      });
+      const signed = services.signImageUrl
+        ? await signImages(trash, services.signImageUrl)
+        : trash;
+      return context.json(
+        signed.map((image) => ({
+          contentType: image.contentType,
+          deletedAt: image.deletedAt?.toISOString() ?? null,
+          fileName: image.fileName,
+          id: image.id,
+          targetId: image.targetId,
+          targetName: image.targetName,
+          targetType: image.targetType,
+          url: image.url,
+        })),
+        200,
+      );
+    },
+    validationHook,
+  );
+
+  api.openapi(
+    createRoute({
+      method: "post",
+      path: "/catalog/images/{targetType}/{imageId}/restore",
+      operationId: "restoreCatalogImage",
+      summary: "Restore a catalog image you deleted",
+      tags,
+      security,
+      middleware: write,
+      request: {
+        body: jsonBody(CatalogImageRestoreBody),
+        params: z.object({
+          imageId: idParam("imageId"),
+          targetType: imageTargetType.openapi({
+            param: { in: "path", name: "targetType" },
+          }),
+        }),
+      },
+      responses: {
+        204: { description: "Restored." },
+        ...productWriteResponses,
+      },
+    }),
+    async (context) => {
+      const { services } = context.get("userRuntime");
+      try {
+        await services.catalog.restoreImage({
+          ...context.req.valid("json"),
+          ...context.req.valid("param"),
+          actor: context.get("userActor"),
+        });
+        return context.body(null, 204);
+      } catch (error) {
+        return catalogErrorResponse(context, error);
+      }
+    },
+    validationHook,
+  );
+}

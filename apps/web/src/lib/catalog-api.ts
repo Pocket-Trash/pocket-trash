@@ -58,7 +58,6 @@ import {
   sliderMagnetLayoutDetails,
   sliderMagnetLayouts,
 } from "@package/services/constants";
-import { publicLifecycleTrendsSchema } from "@package/services/trends-input";
 import {
   catalogProductTypeSchema,
   type EditableCatalogProductType,
@@ -70,6 +69,7 @@ import {
   slugNameSchema,
   toProductWriteInput,
 } from "@package/services/product-input";
+import { publicLifecycleTrendsSchema } from "@package/services/trends-input";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getActor, requireActor, requirePermission } from "@/lib/authorization";
