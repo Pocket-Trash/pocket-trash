@@ -8,7 +8,7 @@ AI agents that fetch a page for a person get Markdown at the same address. Brows
 
 - its `Accept` header ranks `text/markdown` at least as high as HTML (wildcards never count);
 - its User-Agent belongs to an agent that fetches for a person: Claude, Claude Code, ChatGPT, Perplexity, Antigravity or Grok, unless `Accept` gives Markdown `q=0`; or
-- its address ends in `.md`, such as `/privacy.md`. `/index.md` is the homepage. Profiles under `/users/` have no `.md` address, because a username can end in `.md`.
+- its address ends in `.md`, such as `/privacy.md`. `/index.md` is the homepage. A profile page, `/users/<name>`, has no `.md` address, because a username can end in `.md`. Pages under a profile keep theirs.
 
 Crawlers such as ClaudeBot, API routes and server functions are left alone.
 
@@ -18,7 +18,7 @@ Crawlers such as ClaudeBot, API routes and server functions are left alone.
 
 1. The request is signed out. Cookies, `Authorization`, `sec-fetch-*` headers and `__clerk_*` query values are removed, and `Accept` becomes `*/*`. Agents therefore see only what a signed-out visitor sees, and Clerk never redirects them to a handshake.
 2. The page's normal guards and loaders run.
-3. `apps/web/src/lib/agent-markdown/response.ts` formats the deepest matched route with its entry in `markdownPages`. A missing page gets a Markdown 404. A failed loader is logged and gets a Markdown 500. A page without an entry gets its signed-out HTML.
+3. `apps/web/src/lib/agent-markdown/response.ts` formats the deepest matched route with its entry in `markdownPages`. A missing page gets a Markdown 404. A failed loader, or anything the handler throws, is logged and gets a Markdown 500. A page without an entry gets its signed-out HTML.
 
 Every agent response, redirects included, sends `Cache-Control: private, no-store`, `Vary: Accept, User-Agent` and `X-Robots-Tag: noindex`. Same-site redirects keep `.md` when the agent used it. HTML responses also send `Vary: Accept, User-Agent`.
 
