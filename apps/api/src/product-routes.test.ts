@@ -7,6 +7,9 @@ import type { UserRuntime, UserServices } from "./user-routes.js";
 /** Bearer header for the fake authenticated user. */
 const headers = { authorization: "Bearer token" };
 
+/** A slider magnet configuration the client must send back on edit. */
+const slider = { sideA: ["north"], sideB: null };
+
 /** A valid new spinner, as the web product form sends it. */
 const body = {
   bearing: "",
@@ -73,6 +76,8 @@ function setup(
             }),
           });
         if (input.name === "Server fault") throw new TypeError("fetch failed");
+        if (input.name === "Saved")
+          throw new Error("Failed to load created product.");
         return product;
       },
     ),
@@ -115,7 +120,7 @@ function setup(
         if (input.productId === 99) throw new Error("Product does not exist.");
         if (input.productId === 98)
           throw new Error("Color effect does not exist.");
-        return product;
+        return { ...product, magnetConfiguration: slider };
       },
     ),
   };
@@ -264,6 +269,8 @@ describe("product routes", () => {
       message: "invalid_reference",
     });
     expect((await create("Server fault")).status).toBe(500);
+    // The product was saved; a 422 would invite a duplicate retry.
+    expect((await create("Saved")).status).toBe(500);
     // A missing lookup is not a missing product.
     const lookup = await send(app, "PUT", "/catalog/products/98", body);
     expect(lookup.status).toBe(422);
@@ -273,6 +280,11 @@ describe("product routes", () => {
     const { app, catalog, trends } = setup();
     const response = await send(app, "PUT", "/catalog/products/5", body);
     expect(response.status).toBe(200);
+    // Clients read back what an edit must resend.
+    expect(await response.json()).toMatchObject({
+      magnetConfiguration: slider,
+      mechanismId: null,
+    });
     expect(catalog.updateProduct).toHaveBeenCalledWith(
       expect.objectContaining({ productId: 5 }),
     );

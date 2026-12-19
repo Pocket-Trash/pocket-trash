@@ -345,6 +345,14 @@ export const StatusItemSchema = z
 /** Catalog product detail. */
 export const ProductSchema = z
   .object({
+    actuatedMechanisms: z.array(DetailSchema).openapi({
+      description:
+        "Pen mechanisms this part operates; send their IDs as `actuatedMechanismProductIds` when editing.",
+    }),
+    actuatingParts: z.array(DetailSchema).openapi({
+      description:
+        "Pen parts that operate this mechanism; send their IDs as `actuatingPartProductIds` when editing.",
+    }),
     aliases: z.array(z.string()),
     approvalStatus: z.string(),
     bearing: z.string().nullable(),
@@ -364,10 +372,20 @@ export const ProductSchema = z
     images: z.array(ImageSchema),
     includedInsert: DetailSchema.nullable(),
     includedPlate: DetailSchema.nullable(),
+    interchangeableParts: DetailSchema.nullable().openapi({
+      description: "Which Pen parts swap without changes; Pens only.",
+    }),
     isPrivate: z.boolean(),
     length: DetailSchema.nullable(),
+    magnetConfiguration: DetailSchema.nullable().openapi({
+      description:
+        "A slider's default magnet configuration. Send it back when editing a slider, or the edit clears it.",
+    }),
     magnetLayout: z.string().nullable(),
     maker: LookupSchema,
+    mechanismId: z.number().int().nullable().openapi({
+      description: "Mechanism type of a Pen mechanism part.",
+    }),
     materials: z.array(DetailSchema).openapi({
       description:
         "Material assignments; send an `assignmentId` as `materialAssignmentId` when adding an item.",
@@ -600,6 +618,8 @@ export async function toProduct(
   services: UserServices,
 ): Promise<z.infer<typeof ProductSchema>> {
   return {
+    actuatedMechanisms: product.actuatedMechanisms ?? [],
+    actuatingParts: product.actuatingParts ?? [],
     aliases: product.aliases,
     approvalStatus: product.approvalStatus,
     bearing: product.bearing,
@@ -623,14 +643,17 @@ export async function toProduct(
     images: await toImages(product.images, services),
     includedInsert: product.includedInsert,
     includedPlate: product.includedPlate,
+    interchangeableParts: product.interchangeableParts ?? null,
     isPrivate: product.isPrivate,
     length: product.length,
+    magnetConfiguration: product.magnetConfiguration ?? null,
     magnetLayout: product.magnetLayout,
     maker: {
       id: product.makerId,
       name: product.makerName,
       slug: product.makerSlug,
     },
+    mechanismId: product.mechanismId ?? null,
     materials: product.materials,
     name: product.name,
     nib: product.nib ?? null,

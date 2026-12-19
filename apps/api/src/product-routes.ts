@@ -148,6 +148,8 @@ function catalogErrorResponse(
     return context.json({ error: "conflict", message: "already_exists" }, 409);
   // The catalog service reports rule failures as plain `Error`s; anything else is a server failure.
   if (!(error instanceof Error) || error.constructor !== Error) throw error;
+  // These come after the write or from configuration, so the request was not at fault.
+  if (/^Failed to load |is not configured\.$/.test(error.message)) throw error;
   if (missing && error.message === missing)
     return context.json({ error: "not_found" }, 404);
   if (
@@ -313,7 +315,7 @@ export function registerProductRoutes(
       operationId: "updateProduct",
       summary: "Edit a product you added",
       description:
-        "Replaces the product's fields with the body. A product you cannot edit returns `404`.",
+        "Replaces the product's fields with the body: some fields you leave out are cleared, so send back every field from the product response, including `magnetConfiguration`, `aliases`, `productLinks`, and the Pen part IDs. The product type cannot change. A product you cannot edit returns `404`.",
       tags,
       security,
       middleware: write,
