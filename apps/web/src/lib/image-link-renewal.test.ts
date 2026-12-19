@@ -50,6 +50,7 @@ function setup(routeId = "/products/$productTypeSlug/$productSlug") {
 
 describe("attachImageLinkRenewal", () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
     document.body.replaceChildren();
   });
@@ -58,7 +59,23 @@ describe("attachImageLinkRenewal", () => {
     vi.useFakeTimers({ now });
     const { fail, invalidate } = setup();
     fail(signed("images/products/1/a.jpg", expired));
+    expect(invalidate).toHaveBeenCalledExactlyOnceWith({ sync: true });
+  });
+
+  it("treats a link within 15 seconds of expiry as expired", () => {
+    vi.useFakeTimers({ now });
+    const { fail, invalidate } = setup();
+    fail(signed("images/products/1/a.jpg", now / 1000 + 10));
     expect(invalidate).toHaveBeenCalledOnce();
+  });
+
+  it("does not reload while offline or for a link without an expiry", () => {
+    vi.useFakeTimers({ now });
+    const { fail, invalidate } = setup();
+    fail("https://cdn.example.test/images/products/1/a.jpg?token=HS256-abc");
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    fail(signed("images/products/1/b.jpg", expired));
+    expect(invalidate).not.toHaveBeenCalled();
   });
 
   it("reloads once for several images failing together", () => {
@@ -68,6 +85,27 @@ describe("attachImageLinkRenewal", () => {
     fail(signed("images/products/1/b.jpg", expired));
     fail(signed("images/products/2/c.jpg", expired));
     expect(invalidate).toHaveBeenCalledOnce();
+  });
+
+  it("shares one reload until its fresh links arrive", async () => {
+    vi.useFakeTimers({ now });
+    const { fail, invalidate } = setup();
+    /** Resolves the pending reload. */
+    let finish = () => {};
+    invalidate.mockImplementationOnce(
+      () =>
+        new Promise<undefined>((resolve) => {
+          finish = () => resolve(undefined);
+        }),
+    );
+    fail(signed("images/products/1/a.jpg", expired));
+    await vi.advanceTimersByTimeAsync(300);
+    fail(signed("images/products/1/b.jpg", expired));
+    expect(invalidate).toHaveBeenCalledOnce();
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    fail(signed("images/products/1/c.jpg", expired));
+    expect(invalidate).toHaveBeenCalledTimes(2);
   });
 
   it("ignores failures whose link has not expired or is unsigned", () => {

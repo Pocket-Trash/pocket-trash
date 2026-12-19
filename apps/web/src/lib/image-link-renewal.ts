@@ -1,6 +1,9 @@
 /** Image links last 120 seconds; an image is renewed at most once in that time. */
 const linkLifetimeMs = 120_000;
 
+/** Links within this long of expiry count as expired. */
+const clockMarginMs = 15_000;
+
 /** Route IDs with an `add`, `edit` or `new` segment hold unsaved work. */
 const editingRoute = /\/(add|edit|new)(\/|$)/u;
 
@@ -9,9 +12,14 @@ export type ImageLinkRenewalRouter = {
   /**
    * Reloads the current page data, which signs fresh image links.
    *
+   * @param options - Reload options.
+   * @param options.sync - Wait for every loader instead of reloading stale data in the background.
    * @returns Completion after the reload.
    */
-  invalidate(): Promise<unknown>;
+  invalidate(options: {
+    /** Wait for every loader instead of reloading stale data in the background. */
+    sync: boolean;
+  }): Promise<unknown>;
   /** Current matched routes. */
   state: {
     /** Matched routes, root first. */
@@ -51,9 +59,15 @@ export function attachImageLinkRenewal(
     } catch {
       return;
     }
-    const expires = Number(url.searchParams.get("expires"));
+    const expires = Number(url.searchParams.get("expires") ?? Number.NaN);
     const now = Date.now();
-    if (!url.searchParams.has("token") || !(expires * 1000 <= now)) return;
+    // The margin covers a device clock running behind the CDN's clock.
+    if (
+      !url.searchParams.has("token") ||
+      !(expires * 1000 - clockMarginMs <= now)
+    )
+      return;
+    if (!navigator.onLine) return;
     if (router.state.matches.some(({ routeId }) => editingRoute.test(routeId)))
       return;
     if (now - (renewedAt.get(url.pathname) ?? -Infinity) < linkLifetimeMs)
@@ -61,7 +75,8 @@ export function attachImageLinkRenewal(
     renewedAt.set(url.pathname, now);
     if (reloading) return;
     reloading = true;
-    void router.invalidate().finally(() => {
+    // `sync` settles only after fresh links arrive, so failures until then share one reload.
+    void router.invalidate({ sync: true }).finally(() => {
       reloading = false;
     });
   };
