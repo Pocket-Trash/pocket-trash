@@ -4,11 +4,11 @@ import { formatTranslation, resolveLocale } from "@pocket-trash/localizations";
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { type Actor, hasPermission } from "../../authorization.js";
 import { hashLogIdentifier } from "../../logging.js";
+import { notificationPageSize } from "../../notification-input.js";
 import type { AuditService } from "../audit/index.js";
 import { notificationAudit } from "../audit/notifications.js";
 
-/** Notifications shown on one page of the notifications list. */
-export const notificationPageSize = 20;
+export { notificationPageSize };
 
 /** One notification as its recipient sees it. */
 export type NotificationItem = {
