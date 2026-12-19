@@ -104,7 +104,7 @@ function parseUserSettingsPatch(input: unknown): UserSettingsPatch {
     throw new Error(
       formatTranslation(result.error.issues[0]?.message as TranslationKey),
     );
-  if (Object.keys(result.data).length === 0)
+  if (Object.values(result.data).every((value) => value === undefined))
     throw new Error(formatTranslation("web.error.missingSetting"));
   return result.data;
 }

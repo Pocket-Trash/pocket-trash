@@ -146,3 +146,16 @@ describe("profile visibility setting", () => {
     expect(auth).not.toHaveBeenCalled();
   });
 });
+
+describe("empty settings patch", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("rejects a patch whose only fields are undefined", async () => {
+    auth.mockResolvedValueOnce({ isAuthenticated: true, userId: "user_123" });
+
+    await expect(async () =>
+      patchCurrentUserSettings({ data: { theme: undefined } }),
+    ).rejects.toThrow();
+    expect(patchForClerkId).not.toHaveBeenCalled();
+  });
+});

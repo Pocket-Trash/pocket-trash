@@ -80,4 +80,4 @@ The API returns `400` instead of changing sale data without warning:
 
 ## Settings
 
-`GET /settings` returns the defaults with `hasSavedSettings: false` until the user saves something. `PATCH /settings` needs at least one field. `isProfilePublic` and `publishTrends` make the profile and trends public, so change them only when the user asks. Account deletion and beta features stay in the web app.
+`GET /settings` returns the defaults with `hasSavedSettings: false` until the user saves something. `PATCH /settings` needs at least one field; an empty patch returns `400` with `fieldErrors` under the empty key `""`. `isProfilePublic` makes the profile public, and `publishTrends` makes trends public only while the profile is public, so change them only when the user asks. `locale: null` clears the saved language, but the web app saves the language it is showing again on the next visit. Account deletion and beta features stay in the web app.

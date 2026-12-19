@@ -25,7 +25,10 @@ import {
 // Derived so the schema has `.openapi`; shared schemas load before it is added.
 export const SettingsPatchBody = userSettingsPatchSchema
   .extend({})
-  .refine((patch) => Object.keys(patch).length > 0, "web.error.missingSetting")
+  .refine(
+    (patch) => Object.values(patch).some((value) => value !== undefined),
+    "web.error.missingSetting",
+  )
   .openapi("UserSettingsPatch");
 
 /** The user's preferences. */
@@ -37,11 +40,13 @@ const SettingsSchema = z
         "Whether public pages may name the account and show its profile.",
     }),
     locale: z.string().nullable().openapi({
-      description: "`null` picks the language from the browser.",
+      description:
+        "`null` clears the saved language. The web app then saves the language it is showing again.",
     }),
     measurementSystem: z.enum(settingsMeasurementSystems),
     publishTrends: z.boolean().openapi({
-      description: "Whether the user's privacy-filtered trends are public.",
+      description:
+        "Whether the user's privacy-filtered trends are public. Takes effect only while `isProfilePublic` is `true`.",
     }),
     theme: z.enum(settingsThemeModes),
   })
@@ -107,7 +112,7 @@ export function registerSettingsRoutes(
       operationId: "updateSettings",
       summary: "Change the user's settings",
       description:
-        "Send at least one field. A field left out stays as it is; `locale: null` returns to automatic language selection.",
+        'Send at least one field; an empty patch returns 400 with the `web.error.missingSetting` message under the `""` key. A field left out stays as it is.',
       tags: ["Settings"],
       security,
       middleware: userWriteMiddleware(resolveRuntime),
