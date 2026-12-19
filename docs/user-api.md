@@ -8,7 +8,7 @@ Send the Clerk session token as `Authorization: Bearer <token>`, with the web ap
 
 The collection, item, catalog, product, notification, settings, feedback, and public browsing routes send no CORS headers yet, so a browser page on another origin, including the web app, cannot call them across origins.
 
-The collection, item, catalog, product, notification, settings, feedback, and public browsing routes act as a regular user, even for staff accounts: another user's collection or item returns `404`. The storage routes keep the account's real role.
+The collection, item, catalog, product, notification, settings, feedback, and public browsing routes act as a regular user, even for staff accounts: another user's private collection or item returns `404`. The storage routes keep the account's real role.
 
 ## Rate limits
 
@@ -92,7 +92,7 @@ Before `POST /feedback`, send the title to `POST /feedback/similar` and vote on 
 
 ## Browsing other collectors
 
-These routes show what the web app shows you about other users, under the same privacy rules: private collections, items, notes, and prices stay hidden, and a private profile's `username` is `null`. Your own records appear with your own access.
+These routes show what the web app shows you about other users, under the same privacy rules: private collections, items, notes, and prices stay hidden, and a private profile's `username` is `null`. The collection and item routes under `/collectors/{userId}/collections` also return your own private collections and items; the lists of collectors, makers, materials, and product items show public records only.
 
 `GET /collectors` lists collectors and their collections; `GET /collectors/{userId}` adds their items, and `GET /collectors/{userId}/collections/{collectionId}` and `.../items/{collectionItemId}` read one collection or item. Installed parts appear as item IDs; read each through the item route. `GET /users/{username}` turns a public username into its `userId`.
 

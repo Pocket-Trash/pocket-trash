@@ -117,7 +117,11 @@ const searchGroups = [
 async function toPublicItem(item: UserCollectionItem, services: UserServices) {
   return {
     ...(await toCollectionItem(item, services)),
-    owner: { userId: item.ownerUserId, username: item.ownerUsername ?? null },
+    // Some services return the raw username, so hide it here as the web does.
+    owner: {
+      userId: item.ownerUserId,
+      username: item.ownerIsProfilePublic ? (item.ownerUsername ?? null) : null,
+    },
   };
 }
 
@@ -205,7 +209,6 @@ export function registerPublicRoutes(
     z
       .string()
       .min(1)
-      .max(128)
       .openapi({ param: { in: "path", name } });
   const collectorPath = z.object({ userId: idParam("userId") });
   const collectionPath = collectorPath.extend({

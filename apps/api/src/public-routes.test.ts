@@ -47,7 +47,7 @@ function setup() {
         images: [
           {
             contentType: "image/png",
-            createdAt: "2026-12-01 08:00:00+00",
+            createdAt: "2026-12-01 08:00:00.123456+00",
             deletedAt: null,
             fileName: "logo.png",
             id: 6,
@@ -64,7 +64,11 @@ function setup() {
     ]),
   };
   const collections = {
+    getPublicCollection: vi.fn(async () => collection),
     getPublicItem: vi.fn(async () => item),
+    listCollectionItems: vi.fn(async () => [
+      { ...item, ownerIsProfilePublic: true },
+    ]),
     listOwners: vi.fn(async () => [owner]),
   };
   const users = {
@@ -134,7 +138,7 @@ describe("public browsing routes", () => {
     ).toBe(404);
   });
 
-  it("reads one public item with its owner", async () => {
+  it("hides a private owner's username on one item", async () => {
     const { app, collections } = setup();
     const response = await app.request(
       "/api/v0/collectors/9/collections/3/items/7",
@@ -142,11 +146,27 @@ describe("public browsing routes", () => {
     );
     expect(await json(response)).toMatchObject({
       collectionItemId: 7,
-      owner: { userId: 9, username: "owner" },
+      owner: { userId: 9, username: null },
     });
     expect(collections.getPublicItem).toHaveBeenCalledWith({
       collectionId: 3,
       collectionItemId: 7,
+      ownerUserId: 9,
+      viewer: expect.objectContaining({ clerkId: "user_staff" }),
+    });
+  });
+
+  it("shows a public owner's username in their collection", async () => {
+    const { app, collections } = setup();
+    const response = await app.request("/api/v0/collectors/9/collections/3", {
+      headers,
+    });
+    expect(await json(response)).toMatchObject({
+      collection: { id: 3 },
+      items: [{ owner: { userId: 9, username: "owner" } }],
+    });
+    expect(collections.listCollectionItems).toHaveBeenCalledWith({
+      collectionId: 3,
       ownerUserId: 9,
       viewer: expect.objectContaining({ clerkId: "user_staff" }),
     });
@@ -163,7 +183,7 @@ describe("public browsing routes", () => {
     const response = await app.request("/api/v0/makers", { headers });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject([
-      { images: [{ createdAt: "2026-12-01T08:00:00.000Z" }], slug: "maker" },
+      { images: [{ createdAt: "2026-12-01T08:00:00.123Z" }], slug: "maker" },
     ]);
   });
 
