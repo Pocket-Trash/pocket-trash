@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath, URL as NodeUrl } from "node:url";
-import { createNoopLogger } from "@package/logger";
+import { createNoopLogger, loggerMessages } from "@package/logger";
 import type { FeedbackService } from "@package/services";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -17,7 +17,9 @@ const now = new Date("2026-09-30T12:05:00Z");
 
 describe("Linear webhooks", () => {
   it("verifies the exact body and forwards a current lifecycle event", async () => {
-    const syncLinearStatus = vi.fn().mockResolvedValue("updated");
+    const syncLinearStatus = vi
+      .fn()
+      .mockResolvedValue({ notifiedClerkId: null, result: "updated" });
     const request = vi
       .fn()
       .mockResolvedValue(new Response(null, { status: 200 }));
@@ -97,10 +99,60 @@ describe("Linear webhooks", () => {
     ).toBe(body);
   });
 
+  it("pushes a completion to the submitter after the update, and a failed push still succeeds", async () => {
+    const warn = vi.fn();
+    const push = vi
+      .fn<(clerkId: string) => Promise<void>>()
+      .mockRejectedValueOnce(new Error("realtime down"))
+      .mockResolvedValue();
+    const handle = createLinearWebhookHandler({
+      feedback: {
+        syncLinearStatus: vi.fn().mockResolvedValue({
+          notifiedClerkId: "submitter",
+          result: "updated",
+        }),
+      },
+      logger: { ...createNoopLogger(), warn },
+      /**
+       * Returns the fixed test time.
+       *
+       * @returns The fixed test time.
+       */
+      now: () => now,
+      push,
+      signingSecret,
+    });
+    const body = JSON.stringify({
+      action: "update",
+      createdAt: "2026-09-30T12:04:00.000Z",
+      data: {
+        archivedAt: null,
+        id: "11111111-1111-4111-8111-111111111111",
+        state: { type: "completed" },
+        updatedAt: "2026-09-30T12:04:00.000Z",
+      },
+      type: "Issue",
+      webhookTimestamp: now.getTime(),
+    });
+
+    expect((await handle(signedRequest(body), "production")).status).toBe(200);
+    expect(warn).toHaveBeenCalledWith(
+      loggerMessages.api.notificationsPushFailed,
+      expect.objectContaining({ error: expect.any(Error) }),
+    );
+    expect((await handle(signedRequest(body), "production")).status).toBe(200);
+    expect(push).toHaveBeenCalledTimes(2);
+    expect(push).toHaveBeenCalledWith("submitter");
+  });
+
   it("never forwards from production", async () => {
     const request = vi.fn();
     const handle = createLinearWebhookHandler({
-      feedback: { syncLinearStatus: vi.fn().mockResolvedValue("updated") },
+      feedback: {
+        syncLinearStatus: vi
+          .fn()
+          .mockResolvedValue({ notifiedClerkId: null, result: "updated" }),
+      },
       fetch: request,
       logger: createNoopLogger(),
       /**
@@ -160,7 +212,11 @@ describe("Linear webhooks", () => {
 
   it("returns a retryable failure when forwarding fails", async () => {
     const handle = createLinearWebhookHandler({
-      feedback: { syncLinearStatus: vi.fn().mockResolvedValue("updated") },
+      feedback: {
+        syncLinearStatus: vi
+          .fn()
+          .mockResolvedValue({ notifiedClerkId: null, result: "updated" }),
+      },
       fetch: vi.fn().mockResolvedValue(new Response(null, { status: 500 })),
       logger: createNoopLogger(),
       /**

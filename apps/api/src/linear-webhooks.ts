@@ -53,6 +53,13 @@ export function createLinearWebhookHandler(options: {
    * @returns The current time.
    */
   now?: () => Date;
+  /**
+   * Tells a notified user's open tabs to refetch, after the update commits.
+   *
+   * @param clerkId - User the update notified.
+   * @returns When the push finishes.
+   */
+  push?: (clerkId: string) => Promise<void>;
   /** Linear webhook signing secret. */
   signingSecret: string;
   /** Shared development webhook target namespace. */
@@ -115,8 +122,9 @@ export function createLinearWebhookHandler(options: {
       });
       return new Response(null, { status: 400 });
     }
+    let notifiedClerkId: string | null;
     try {
-      await options.feedback.syncLinearStatus({
+      ({ notifiedClerkId } = await options.feedback.syncLinearStatus({
         action: parsed.action,
         archived: Boolean(parsed.data.archivedAt),
         entityType: parsed.type === "Issue" ? "issue" : "project",
@@ -126,7 +134,7 @@ export function createLinearWebhookHandler(options: {
           parsed.type === "Issue"
             ? parsed.data.state?.type
             : parsed.data.status?.type,
-      });
+      }));
     } catch {
       await logDelivery(options.logger, {
         deliveryId,
@@ -136,6 +144,16 @@ export function createLinearWebhookHandler(options: {
         targetKind,
       });
       return new Response(null, { status: 500 });
+    }
+    if (notifiedClerkId && options.push) {
+      try {
+        await options.push(notifiedClerkId);
+      } catch (error: unknown) {
+        // The update committed; the user still sees it on their next load.
+        options.logger.warn(loggerMessages.api.notificationsPushFailed, {
+          error,
+        });
+      }
     }
 
     try {

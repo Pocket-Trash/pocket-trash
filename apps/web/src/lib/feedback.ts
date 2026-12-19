@@ -345,7 +345,12 @@ export const mergePendingFeedback = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const actor = await requireFeedbackAdmin();
     const { s } = await import("@/lib/services");
-    await s.db.feedback.mergePending({ ...data, actor });
+    const { notifiedClerkId } = await s.db.feedback.mergePending({
+      ...data,
+      actor,
+    });
+    const { pushUserRefetch } = await import("@/lib/notifications-push");
+    await pushUserRefetch(notifiedClerkId);
   });
 
 /** Approves categorized feedback for planning.
@@ -357,7 +362,12 @@ export const approveFeedback = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const actor = await requireFeedbackAdmin();
     const { s } = await import("@/lib/services");
-    await s.db.feedback.approve({ ...data, actor });
+    const { notifiedClerkId } = await s.db.feedback.approve({
+      ...data,
+      actor,
+    });
+    const { pushUserRefetch } = await import("@/lib/notifications-push");
+    await pushUserRefetch(notifiedClerkId);
   });
 
 /** Denies eligible feedback or reports required plan recovery.
@@ -374,7 +384,9 @@ export const denyFeedback = createServerFn({ method: "POST" })
       "@package/services"
     );
     try {
-      await s.db.feedback.deny({ ...data, actor });
+      const { notifiedClerkId } = await s.db.feedback.deny({ ...data, actor });
+      const { pushUserRefetch } = await import("@/lib/notifications-push");
+      await pushUserRefetch(notifiedClerkId);
       return { ok: true as const };
     } catch (error) {
       if (error instanceof FeedbackPlanRecoveryRequiredError) {
@@ -509,9 +521,11 @@ export const syncFeedbackStatus = createServerFn({ method: "POST" })
       const target = await s.db.feedback.getLinearSyncTarget(data.feedbackId);
       if (!target) throw new Error("Feedback is not linked to Linear.");
       const { getLinearFeedbackStatus } = await import("@/lib/linear");
-      await s.db.feedback.syncLinearStatus(
+      const { notifiedClerkId } = await s.db.feedback.syncLinearStatus(
         await getLinearFeedbackStatus(token, target),
       );
+      const { pushUserRefetch } = await import("@/lib/notifications-push");
+      await pushUserRefetch(notifiedClerkId);
       return { ok: true as const };
     } catch {
       return {

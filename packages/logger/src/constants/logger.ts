@@ -3,6 +3,7 @@ export const loggerMessages = {
   api: {
     clerkWebhookDelivery: "api.clerkWebhook.delivery",
     linearWebhookDelivery: "api.linearWebhook.delivery",
+    notificationsPushFailed: "api.notifications.push.failed",
     rateLimitFailed: "api.rateLimit.failed",
     rateLimitReached: "api.rateLimit.reached",
     cronHourly: "api.cron.hourly",

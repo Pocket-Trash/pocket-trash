@@ -222,6 +222,7 @@ export type {
   AdminFeedbackPage,
   AdminFeedbackSort,
   AdminFeedbackSortField,
+  FeedbackActionResult,
   FeedbackAdminActionInput,
   FeedbackListItem,
   FeedbackMergeTarget,

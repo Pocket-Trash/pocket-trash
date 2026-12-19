@@ -2727,35 +2727,6 @@ export const setProductVisibility = createServerFn({ method: "POST" })
     });
   });
 
-/**
- * Tells the notified owner's open tabs to refetch, after the decision commits.
- *
- * @param clerkId - Owner the decision notified, or `null` when it notified nobody.
- * @returns When the push finishes or fails; it never rejects.
- */
-async function pushOwnerRefetch(clerkId: string | null) {
-  if (!clerkId) return;
-  try {
-    const [{ s }, { serverEnv }, { clientEnv }, { pushNotificationRefetch }] =
-      await Promise.all([
-        import("@/lib/services"),
-        import("@/env/server"),
-        import("@/env/client"),
-        import("@/lib/notifications-push"),
-      ]);
-    await pushNotificationRefetch(
-      { clerkIds: [clerkId], type: "users" },
-      {
-        apiUrl: clientEnv.VITE_API_URL,
-        logger: s.logger,
-        secret: serverEnv.NOTIFICATION_PUSH_SECRET,
-      },
-    );
-  } catch {
-    // The decision already committed; the owner still sees it on their next load.
-  }
-}
-
 /** Applies an authorized product approval transition. */
 export const decideCatalogProductApproval = createServerFn({ method: "POST" })
   .validator((input: unknown) => input)
@@ -2771,7 +2742,8 @@ export const decideCatalogProductApproval = createServerFn({ method: "POST" })
           ...parsed.data,
           actor,
         });
-      await pushOwnerRefetch(notifiedClerkId);
+      const { pushUserRefetch } = await import("@/lib/notifications-push");
+      await pushUserRefetch(notifiedClerkId);
       return { approvalStatus, ok: true as const };
     } catch (error) {
       return mutationFailure(error);
@@ -2814,7 +2786,8 @@ export const decideCollectionItemApproval = createServerFn({ method: "POST" })
           ...parsed.data,
           actor,
         });
-      await pushOwnerRefetch(notifiedClerkId);
+      const { pushUserRefetch } = await import("@/lib/notifications-push");
+      await pushUserRefetch(notifiedClerkId);
       return { approvalStatus, ok: true as const };
     } catch (error) {
       return mutationFailure(error);

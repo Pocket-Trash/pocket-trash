@@ -651,7 +651,7 @@ describe("feedback lifecycle", () => {
           occurredAt: new Date("2026-09-30T12:00:00Z"),
           stateType: "unstarted",
         }),
-      ).resolves.toBe("ignored");
+      ).resolves.toMatchObject({ result: "ignored" });
       expect((await service.listAdminActive()).items[0]?.status).toBe(
         "planned",
       );
@@ -664,7 +664,7 @@ describe("feedback lifecycle", () => {
           occurredAt: new Date("2026-09-30T12:02:00Z"),
           stateType: "started",
         }),
-      ).resolves.toBe("updated");
+      ).resolves.toMatchObject({ result: "updated" });
       await expect(
         service.syncLinearStatus({
           action: "update",
@@ -673,7 +673,7 @@ describe("feedback lifecycle", () => {
           occurredAt: new Date("2026-09-30T12:01:00Z"),
           stateType: "unstarted",
         }),
-      ).resolves.toBe("ignored");
+      ).resolves.toMatchObject({ result: "ignored" });
       expect((await service.listAdminActive()).items[0]?.status).toBe(
         "in_progress",
       );
@@ -686,12 +686,12 @@ describe("feedback lifecycle", () => {
         occurredAt: completedAt,
         stateType: "completed",
       };
-      await expect(service.syncLinearStatus(completed)).resolves.toBe(
-        "updated",
-      );
-      await expect(service.syncLinearStatus(completed)).resolves.toBe(
-        "ignored",
-      );
+      await expect(service.syncLinearStatus(completed)).resolves.toMatchObject({
+        result: "updated",
+      });
+      await expect(service.syncLinearStatus(completed)).resolves.toMatchObject({
+        result: "ignored",
+      });
       expect(await service.listCompleted("viewer")).toEqual([
         expect.objectContaining({
           completedAt,
@@ -744,7 +744,7 @@ describe("feedback lifecycle", () => {
           occurredAt: new Date("2026-09-30T12:07:00Z"),
           stateType: "planned",
         }),
-      ).resolves.toBe("not_found");
+      ).resolves.toMatchObject({ result: "not_found" });
     } finally {
       await client.close();
     }
@@ -816,7 +816,7 @@ describe("feedback lifecycle", () => {
       ).rejects.toBeInstanceOf(FeedbackPlanRecoveryRequiredError);
       await expect(
         service.deny({ actor: adminActor, feedbackId: requested.id }),
-      ).resolves.toBeUndefined();
+      ).resolves.toEqual({ notifiedClerkId: "requested" });
 
       expect(await service.listArchive({ statuses: ["completed"] })).toEqual({
         hasNext: false,

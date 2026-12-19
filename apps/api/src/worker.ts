@@ -160,6 +160,25 @@ export const app = createApp({
     const handle = createLinearWebhookHandler({
       feedback: services.db.feedback,
       logger,
+      /**
+       * Pushes straight to the realtime hub, since the webhook runs in the API itself.
+       *
+       * @param clerkId - User the update notified.
+       * @returns When the hub accepts the push; skipped without a realtime binding.
+       */
+      push: async (clerkId) => {
+        const push = bindings.REALTIME?.push(bindings.REALTIME_HUB ?? "main", {
+          tags: [hashLogIdentifier(clerkId)],
+          type: "users",
+        });
+        // Same 2-second cap as the web push, so a slow hub cannot stall Linear's delivery.
+        await Promise.race([
+          push,
+          scheduler.wait(2_000).then(() => {
+            throw new Error("Realtime push timed out.");
+          }),
+        ]);
+      },
       signingSecret: bindings.LINEAR_WEBHOOK_SIGNING_SECRET as string,
       targets: bindings.CLERK_WEBHOOK_TARGETS,
     });
