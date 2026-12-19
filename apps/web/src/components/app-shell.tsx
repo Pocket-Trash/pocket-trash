@@ -38,6 +38,7 @@ export type AppShellProps = {
           | "/notifications"
           | "/user"
           | "/user/account"
+          | "/user/api-keys"
           | "/user/collections"
           | "/user/trends";
       }

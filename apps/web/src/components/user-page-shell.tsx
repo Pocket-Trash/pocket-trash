@@ -8,6 +8,7 @@ import {
   faGear,
   faShield,
   faUser,
+  faUserLock,
 } from "@awesome.me/kit-64c2f1f813/icons/classic/light";
 import { useAuth, useClerk } from "@clerk/tanstack-react-start";
 import {
@@ -30,6 +31,7 @@ import { useLocale } from "@/providers/locale-provider";
 /** User sidebar section identifiers. */
 export type UserSection =
   | "account"
+  | "api-keys"
   | "beta-features"
   | "collections"
   | "notifications"
@@ -123,6 +125,12 @@ export function UserPageShell({
       icon: faUser,
       label: t("web.navigation.account"),
       to: "/user/account",
+    },
+    {
+      active: section === "api-keys",
+      icon: faUserLock,
+      label: t("web.navigation.apiKeys"),
+      to: "/user/api-keys",
     },
   ];
   const utilityLinks: SidebarLink[] = [

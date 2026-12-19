@@ -51,6 +51,7 @@ import { Route as SignInSplatRouteImport } from './routes/sign-in.$'
 import { Route as SignUpSplatRouteImport } from './routes/sign-up.$'
 import { Route as UserIndexRouteImport } from './routes/user.index'
 import { Route as UserAccountRouteImport } from './routes/user.account'
+import { Route as UserApiKeysRouteImport } from './routes/user.api-keys'
 import { Route as UserCollectionsRouteImport } from './routes/user.collections'
 import { Route as UserNotificationsRouteImport } from './routes/user.notifications'
 import { Route as UserResourcesRouteImport } from './routes/user.resources'
@@ -303,6 +304,11 @@ const UserIndexRoute = UserIndexRouteImport.update({
 const UserAccountRoute = UserAccountRouteImport.update({
   id: '/account',
   path: '/account',
+  getParentRoute: () => UserRoute,
+} as any)
+const UserApiKeysRoute = UserApiKeysRouteImport.update({
+  id: '/api-keys',
+  path: '/api-keys',
   getParentRoute: () => UserRoute,
 } as any)
 const UserCollectionsRoute = UserCollectionsRouteImport.update({
@@ -563,6 +569,7 @@ export interface FileRoutesByFullPath {
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
   '/user/account': typeof UserAccountRoute
+  '/user/api-keys': typeof UserApiKeysRoute
   '/user/collections': typeof UserCollectionsRoute
   '/user/notifications': typeof UserNotificationsRoute
   '/user/resources': typeof UserResourcesRoute
@@ -645,6 +652,7 @@ export interface FileRoutesByTo {
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
   '/user/account': typeof UserAccountRoute
+  '/user/api-keys': typeof UserApiKeysRoute
   '/user/collections': typeof UserCollectionsRoute
   '/user/notifications': typeof UserNotificationsRoute
   '/user/resources': typeof UserResourcesRoute
@@ -732,6 +740,7 @@ export interface FileRoutesById {
   '/sign-in/$': typeof SignInSplatRoute
   '/sign-up/$': typeof SignUpSplatRoute
   '/user/account': typeof UserAccountRoute
+  '/user/api-keys': typeof UserApiKeysRoute
   '/user/collections': typeof UserCollectionsRoute
   '/user/notifications': typeof UserNotificationsRoute
   '/user/resources': typeof UserResourcesRoute
@@ -820,6 +829,7 @@ export interface FileRouteTypes {
     | '/sign-in/$'
     | '/sign-up/$'
     | '/user/account'
+    | '/user/api-keys'
     | '/user/collections'
     | '/user/notifications'
     | '/user/resources'
@@ -902,6 +912,7 @@ export interface FileRouteTypes {
     | '/sign-in/$'
     | '/sign-up/$'
     | '/user/account'
+    | '/user/api-keys'
     | '/user/collections'
     | '/user/notifications'
     | '/user/resources'
@@ -988,6 +999,7 @@ export interface FileRouteTypes {
     | '/sign-in/$'
     | '/sign-up/$'
     | '/user/account'
+    | '/user/api-keys'
     | '/user/collections'
     | '/user/notifications'
     | '/user/resources'
@@ -1375,6 +1387,13 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/user/account'
       preLoaderRoute: typeof UserAccountRouteImport
+      parentRoute: typeof UserRoute
+    }
+    '/user/api-keys': {
+      id: '/user/api-keys'
+      path: '/api-keys'
+      fullPath: '/user/api-keys'
+      preLoaderRoute: typeof UserApiKeysRouteImport
       parentRoute: typeof UserRoute
     }
     '/user/collections': {
@@ -1786,6 +1805,7 @@ const ResourcesRouteWithChildren = ResourcesRoute._addFileChildren(
 
 interface UserRouteChildren {
   UserAccountRoute: typeof UserAccountRoute
+  UserApiKeysRoute: typeof UserApiKeysRoute
   UserCollectionsRoute: typeof UserCollectionsRoute
   UserNotificationsRoute: typeof UserNotificationsRoute
   UserResourcesRoute: typeof UserResourcesRoute
@@ -1801,6 +1821,7 @@ interface UserRouteChildren {
 
 const UserRouteChildren: UserRouteChildren = {
   UserAccountRoute: UserAccountRoute,
+  UserApiKeysRoute: UserApiKeysRoute,
   UserCollectionsRoute: UserCollectionsRoute,
   UserNotificationsRoute: UserNotificationsRoute,
   UserResourcesRoute: UserResourcesRoute,

@@ -51,7 +51,7 @@ export function UserAccountPage() {
  *
  * @returns The user-profile loading skeleton.
  */
-function UserProfileSkeleton() {
+export function UserProfileSkeleton() {
   return (
     <div className="w-full max-w-4xl rounded-lg border border-border bg-card p-6 shadow-sm">
       <div className="flex items-center gap-4">

@@ -90,7 +90,7 @@
     "@package/feature-flags": "workspace:*",
     "@package/logger": "workspace:*",
     "@package/storage": "workspace:*",
-    "@pocket-trash/localizations": "^0.62.0",
+    "@pocket-trash/localizations": "^0.64.0",
     "drizzle-orm": "1.0.0-rc.4",
     "zod": "^4.6.7"
   },

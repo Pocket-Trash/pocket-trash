@@ -46,6 +46,7 @@ type SidebarPath =
   | "/notifications"
   | "/resources/add"
   | "/user/account"
+  | "/user/api-keys"
   | "/user/collections"
   | "/user/collections/add"
   | "/user/notifications"

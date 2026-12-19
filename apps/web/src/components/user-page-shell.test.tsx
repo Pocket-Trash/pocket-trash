@@ -82,6 +82,8 @@ describe("UserPageShell", () => {
     expect(html).toContain('href="/user/collections/add"');
     expect(html).toContain('href="/user/resources"');
     expect(html).toContain('href="/user/account"');
+    expect(html).toContain('href="/user/api-keys"');
+    expect(html).toContain(">API keys</span>");
     expect(html).toContain('href="/user/settings"');
     expect(html).toContain('href="/user/settings/beta-features"');
     expect(html).toContain(">Profile</h2>");
