@@ -282,7 +282,7 @@ export const CollectionItemSchema = z
   .openapi("CollectionItem");
 
 /** One item in the status list, including sold, gifted, and lost items. */
-const StatusItemSchema = z
+export const StatusItemSchema = z
   .object({
     collectionId: z.number().int(),
     collectionItemId: z.number().int(),

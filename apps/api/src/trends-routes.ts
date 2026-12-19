@@ -1,10 +1,14 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import { activityTrendRanges } from "@package/services";
+import {
+  activityTrendRanges,
+  publicLifecycleTrendsSchema,
+} from "@package/services/trends-input";
 import type { ApiEnv } from "./app.js";
 import {
   commonResponses,
   ok,
   type ResolveUserRuntime,
+  StatusItemSchema,
   type UserServices,
   userMiddleware,
   validationHook,
@@ -83,17 +87,11 @@ const CharacteristicTrends = z
   .nullable();
 
 /** One live item status in a public collection. */
-const StatusItem = z.object({
-  collectionId: z.number().int(),
-  collectionItemId: z.number().int(),
-  current: z.boolean(),
-  name: z.string(),
+const StatusItem = StatusItemSchema.extend({
   ownerUserId: z.number().int().openapi({
     description: "The owner's public profile ID, as in web collection links.",
   }),
-  productId: z.number().int(),
-  statuses: z.array(z.string()),
-});
+}).openapi("PublicCollectionItemStatus");
 
 /** A status count, rounded, with a banded contributor count. */
 const StatusCount = {
@@ -342,20 +340,6 @@ const range = z
   .openapi({ param: { in: "query", name: "range" } });
 
 /**
- * Builds an optional positive ID query filter.
- *
- * @param name - Query parameter name.
- * @returns The filter schema.
- */
-const idFilter = (name: string) =>
-  z.coerce
-    .number()
-    .int()
-    .positive()
-    .optional()
-    .openapi({ param: { in: "query", name } });
-
-/**
  * Normalizes a service result to JSON, then keeps only the fields the schema declares.
  *
  * @param schema - Response schema; its objects drop undeclared fields.
@@ -421,12 +405,7 @@ export function registerTrendsRoutes(
       security,
       middleware: [read],
       request: {
-        query: z.object({
-          makerId: idFilter("makerId"),
-          materialId: idFilter("materialId"),
-          productTypeId: idFilter("productTypeId"),
-          range,
-        }),
+        query: publicLifecycleTrendsSchema,
       },
       responses: {
         ...ok(LifecycleSchema, "Acquisitions and departures per bucket."),

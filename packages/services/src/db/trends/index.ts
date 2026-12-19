@@ -50,14 +50,9 @@ export type {
   PublicStatusTrendValue,
 } from "./status.js";
 
-/** Stable time ranges offered by recorded-activity Trends. */
-export const activityTrendRanges = [
-  "week",
-  "30-days",
-  "6-months",
-  "year",
-  "all",
-] as const;
+import { activityTrendRanges } from "../../trends-input.js";
+
+export { activityTrendRanges };
 
 /** Stable time range offered by recorded-activity Trends. */
 export type ActivityTrendRange = (typeof activityTrendRanges)[number];
