@@ -58,7 +58,10 @@ function setup() {
     services: {
       catalog: {} as UserServices["catalog"],
       collections: collections as unknown as UserServices["collections"],
+      feedback: {} as UserServices["feedback"],
+      notifications: {} as UserServices["notifications"],
       trends: trends as unknown as UserServices["trends"],
+      userSettings: {} as UserServices["userSettings"],
     },
   };
   return { app: createApp({ userRuntime: runtime }), collections, trends };

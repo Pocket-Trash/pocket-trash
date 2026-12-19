@@ -60,6 +60,7 @@ function setup() {
       collections: {} as UserServices["collections"],
       notifications: {} as UserServices["notifications"],
       userSettings: {} as UserServices["userSettings"],
+      trends: {} as UserServices["trends"],
       feedback: feedback as unknown as UserServices["feedback"],
     },
   };

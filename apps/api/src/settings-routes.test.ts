@@ -36,6 +36,7 @@ function setup(stored: typeof saved | null = saved) {
       feedback: {} as UserServices["feedback"],
       notifications: {} as UserServices["notifications"],
       userSettings: userSettings as unknown as UserServices["userSettings"],
+      trends: {} as UserServices["trends"],
     },
   };
   return { app: createApp({ userRuntime: runtime }), userSettings };

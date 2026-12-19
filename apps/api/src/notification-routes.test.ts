@@ -36,6 +36,7 @@ function setup(actor: UploadActor | null = staff) {
       feedback: {} as UserServices["feedback"],
       notifications,
       userSettings: {} as UserServices["userSettings"],
+      trends: {} as UserServices["trends"],
     },
   };
   return { app: createApp({ userRuntime: runtime }), notifications, runtime };
