@@ -90,6 +90,7 @@ function MakerPaginationHarness() {
       <h1>Maker pagination regression</h1>
       <PaginatedCards
         ariaLabel="Maker products"
+        getItemKey={(item) => item}
         items={loadedProducts}
         onPageChange={(page, options) => {
           void navigate({
