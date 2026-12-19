@@ -74,9 +74,17 @@ test("pins patched Sharp releases across transitive paths", () => {
 });
 
 test("pins patched Undici releases without changing consumer major versions", () => {
-  for (const version of ["6.29.1", "7.30.1", "8.12.2"])
+  for (const version of ["6.29.2", "7.30.5", "8.14.1"])
     assert.ok(workspaceLockfile.includes(`undici@${version}:`));
-  for (const version of ["6.29.0", "7.29.1", "7.30.0", "8.11.2"])
+  for (const version of [
+    "6.29.0",
+    "6.29.1",
+    "7.29.1",
+    "7.30.0",
+    "7.30.1",
+    "8.11.2",
+    "8.12.2",
+  ])
     assert.ok(!workspaceLockfile.includes(`undici@${version}:`));
 });
 
@@ -456,8 +464,8 @@ test("keeps no audit exceptions and no Zod 3 tooling path", async () => {
 test("locks mature security fixes across qualified package versions", () => {
   for (const version of [
     "seroval@1.6.11",
-    "hono@4.13.11",
-    "@hono/node-server@2.1.3",
+    "hono@4.13.24",
+    "@hono/node-server@2.1.11",
     "@vitest/mocker@5.0.5",
     "smol-toml@1.9.0",
     "fast-uri@3.1.9",
@@ -465,8 +473,8 @@ test("locks mature security fixes across qualified package versions", () => {
     assert.ok(workspaceLockfile.includes(version), version);
   for (const version of [
     "seroval@1.6.7:",
-    "hono@4.13.9:",
-    "@hono/node-server@2.1.1:",
+    "hono@4.13.11:",
+    "@hono/node-server@2.1.3:",
     "@vitest/mocker@4.1.11:",
     "smol-toml@1.7.1:",
     "fast-uri@3.1.8:",
