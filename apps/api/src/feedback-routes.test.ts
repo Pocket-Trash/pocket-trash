@@ -62,6 +62,7 @@ function setup() {
       userSettings: {} as UserServices["userSettings"],
       search: {} as UserServices["search"],
       users: {} as UserServices["users"],
+      resources: {} as UserServices["resources"],
       trends: {} as UserServices["trends"],
       feedback: feedback as unknown as UserServices["feedback"],
     },

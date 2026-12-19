@@ -260,7 +260,7 @@ export const app = createApp({
    * @returns Configured user-route runtime.
    */
   getUserRuntime(bindings) {
-    const { logger, services } = createApiServices(bindings);
+    const { logger, services } = createUserServices(bindings);
     const cdnBaseUrl = bindings.BUNNY_CDN_BASE_URL;
     const tokenKey = bindings.BUNNY_CDN_TOKEN_KEY;
     return {
@@ -296,6 +296,14 @@ export const app = createApp({
         trends: services.db.trends,
         search: services.db.search,
         users: services.db.users,
+        /**
+         * Returns the resource service, which throws when upload storage is not configured.
+         *
+         * @returns Resource service.
+         */
+        get resources() {
+          return services.resources;
+        },
         ...(cdnBaseUrl && tokenKey
           ? {
               /**
@@ -361,6 +369,46 @@ export function validateApiBindings(env: ApiBindings) {
 
   if (invalidVariables.length > 0) {
     throw new ApiEnvValidationError(invalidVariables);
+  }
+}
+
+/**
+ * Creates user-route services, with upload storage when its bindings are usable.
+ * A bad storage binding then breaks only the resource routes, not every user route.
+ *
+ * @param bindings - Worker environment bindings.
+ * @returns API logger and service registry.
+ */
+function createUserServices(bindings: ApiBindings) {
+  let storageError: unknown;
+  if (hasUploadBindings(bindings)) {
+    try {
+      return createApiServices(bindings, { storage: true });
+    } catch (error) {
+      // Fall through: `services.resources` then throws on the resource routes only.
+      storageError = error;
+    }
+  }
+  const runtime = createApiServices(bindings);
+  if (storageError)
+    runtime.logger.error(loggerMessages.api.uploadStorageUnavailable, {
+      error: storageError,
+    });
+  return runtime;
+}
+
+/**
+ * Reports whether every binding upload storage needs is set.
+ *
+ * @param env - Worker environment bindings.
+ * @returns Whether upload storage can be configured.
+ */
+function hasUploadBindings(env: ApiBindings) {
+  try {
+    validateUploadBindings(env);
+    return true;
+  } catch {
+    return false;
   }
 }
 

@@ -6,6 +6,7 @@ import {
   hasPermission,
   type Permission,
 } from "../../authorization.js";
+import { ResourceRuleError } from "../../resources/resource-rule-error.js";
 import type {
   AuditEventDefinition,
   AuditPayload,
@@ -174,7 +175,8 @@ export async function loadResourceAuditContext(
     .from(schema.user)
     .where(eq(schema.user.clerkId, actor.clerkId))
     .limit(1);
-  if (!resource || !actorUser) throw new Error("Resource does not exist.");
+  if (!resource || !actorUser)
+    throw new ResourceRuleError("not_found", "Resource does not exist.");
 
   const categories = await transaction
     .select({ id: schema.resourceCategories.id })

@@ -594,6 +594,7 @@ describe("resources service", () => {
 
   it("lists directory cards and rejects unknown category filters", async () => {
     const categories = [{ id: 1002, name: "3D printing", slug: "3d-printing" }];
+    const rawCategories = [{ ...categories[0], id: "1002" }];
     const resourceRows = [
       {
         categories,
@@ -606,7 +607,8 @@ describe("resources service", () => {
           version: 1,
         },
         downloadCount: 3,
-        id: 1000,
+        // The Neon driver returns raw `bigint` columns as strings.
+        id: "1000",
         name: "Pocket clip",
         coverImageObjectPath: "resources/dev/preview.webp",
         uploaderClerkId: "user_123",
@@ -615,9 +617,9 @@ describe("resources service", () => {
     ];
     const execute = vi
       .fn()
-      .mockResolvedValueOnce({ rows: categories })
+      .mockResolvedValueOnce({ rows: rawCategories })
       .mockResolvedValueOnce({ rows: resourceRows })
-      .mockResolvedValueOnce({ rows: categories });
+      .mockResolvedValueOnce({ rows: rawCategories });
     const service = createResourcesService(
       { execute } as unknown as Database,
       {} as UploadStorage,
@@ -1267,8 +1269,9 @@ describe("resources service", () => {
     };
     const execute = vi
       .fn()
-      .mockResolvedValueOnce({ rows: [item] })
-      .mockResolvedValueOnce({ rows: [item] });
+      // The Neon driver returns raw `bigint` columns as strings.
+      .mockResolvedValueOnce({ rows: [{ ...item, id: "1000" }] })
+      .mockResolvedValueOnce({ rows: [{ ...item, id: "1000" }] });
     const service = createResourcesService(
       { execute } as unknown as Database,
       {} as UploadStorage,

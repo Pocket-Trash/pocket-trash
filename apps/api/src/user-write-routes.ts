@@ -334,12 +334,16 @@ export function findClearedMaterial(
  * Builds the middleware every user write route runs: a body size limit, then the write limiter.
  *
  * @param resolveRuntime - Resolves the user runtime for a request.
+ * @param maxSize - Largest body in bytes; JSON writes allow 256 KB.
  * @returns Route middleware, in order.
  */
-export function userWriteMiddleware(resolveRuntime: ResolveUserRuntime) {
+export function userWriteMiddleware(
+  resolveRuntime: ResolveUserRuntime,
+  maxSize = maxWriteBodyBytes,
+) {
   return [
     bodyLimit({
-      maxSize: maxWriteBodyBytes,
+      maxSize,
       /**
        * Rejects an oversized body.
        *

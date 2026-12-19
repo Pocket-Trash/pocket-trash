@@ -64,6 +64,7 @@ function setup() {
       userSettings: {} as UserServices["userSettings"],
       search: {} as UserServices["search"],
       users: {} as UserServices["users"],
+      resources: {} as UserServices["resources"],
     },
   };
   return { app: createApp({ userRuntime: runtime }), collections, trends };

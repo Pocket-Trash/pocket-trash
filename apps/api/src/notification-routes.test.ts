@@ -38,6 +38,7 @@ function setup(actor: UploadActor | null = staff) {
       users: {} as UserServices["users"],
       notifications,
       userSettings: {} as UserServices["userSettings"],
+      resources: {} as UserServices["resources"],
       trends: {} as UserServices["trends"],
     },
   };
