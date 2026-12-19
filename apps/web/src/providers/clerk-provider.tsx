@@ -1,6 +1,6 @@
-import { esMX } from "@clerk/localizations";
+import { esMX as clerkEsMX } from "@clerk/localizations";
 import { ClerkProvider as TanStackClerkProvider } from "@clerk/tanstack-react-start";
-import type { SupportedLocale } from "@pocket-trash/localizations";
+import { esMX, type SupportedLocale } from "@pocket-trash/localizations";
 import type React from "react";
 import { clientEnv } from "@/env/client";
 import { useLocale } from "./locale-provider";
@@ -55,11 +55,24 @@ export function ClerkProvider({
 }
 
 /**
+ * Clerk's Spanish bundle plus our text for the API keys panel, which Clerk
+ * leaves untranslated (ENG-800 sends it upstream).
+ */
+const spanishClerkLocalization = {
+  ...clerkEsMX,
+  apiKeys: esMX.clerk.apiKeys,
+  userProfile: {
+    ...clerkEsMX.userProfile,
+    apiKeysPage: esMX.clerk.userProfile.apiKeysPage,
+  },
+};
+
+/**
  * Maps an application locale to Clerk's optional translation bundle.
  *
  * @param locale - Active application locale.
  * @returns Spanish Clerk translations, or `undefined` for Clerk's English default.
  */
-function clerkLocalization(locale: SupportedLocale) {
-  return locale === "es-MX" ? esMX : undefined;
+export function clerkLocalization(locale: SupportedLocale) {
+  return locale === "es-MX" ? spanishClerkLocalization : undefined;
 }
