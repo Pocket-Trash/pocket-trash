@@ -36,7 +36,7 @@ function setup(actor: UploadActor | null = staff) {
       notifications,
     },
   };
-  return { app: createApp({ userRuntime: runtime }), notifications };
+  return { app: createApp({ userRuntime: runtime }), notifications, runtime };
 }
 
 /** Headers that carry a test session token. */
@@ -49,7 +49,7 @@ describe("notification routes", () => {
       headers,
     });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ count: 3 });
+    expect(await response.json()).toEqual({ unreadCount: 3 });
     expect(notifications.countUnreadForClerkId).toHaveBeenCalledWith(
       "user_staff",
     );
@@ -91,7 +91,7 @@ describe("notification routes", () => {
   });
 
   it("marks the user's own notifications read and returns what is left", async () => {
-    const { app, notifications } = setup();
+    const { app, notifications, runtime } = setup();
     const response = await app.request("/api/v0/notifications/read", {
       body: JSON.stringify({ ids: [11, 12] }),
       headers: { ...headers, "content-type": "application/json" },
@@ -103,6 +103,10 @@ describe("notification routes", () => {
       "user_staff",
       [11, 12],
     );
+    expect(runtime.authenticate).toHaveBeenCalledWith(expect.any(Request), {
+      limiter: "USER_WRITE_LIMITER",
+      route: "/api/v0/notifications/read",
+    });
   });
 
   it("rejects more than one page of IDs", async () => {

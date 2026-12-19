@@ -76,4 +76,4 @@ The API returns `400` instead of changing sale data without warning:
 
 ## Notifications
 
-`GET /notifications/unread-count` returns the badge count. `GET /notifications?page=1` lists 20 per page, newest first; reading a page does not mark it read. Send the IDs you showed to `POST /notifications/read`, up to 20 at a time. It ignores IDs that are not yours and returns the unread count that is left. `message` is Markdown: sanitize it before rendering it as HTML.
+`GET /notifications/unread-count` returns the badge count as `unreadCount`. `GET /notifications?page=1` lists 20 per page, newest first; reading a page does not mark it read. Send the IDs you showed to `POST /notifications/read`, up to 20 at a time. It ignores IDs that are not yours and returns the unread count that is left. `message` is Markdown: sanitize it before rendering it as HTML.

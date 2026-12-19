@@ -71,7 +71,7 @@ export function registerNotificationRoutes(
       responses: {
         ...ok(
           z
-            .object({ count: z.number().int() })
+            .object({ unreadCount: z.number().int() })
             .openapi("UnreadNotificationCount"),
           "The unread count.",
         ),
@@ -80,10 +80,10 @@ export function registerNotificationRoutes(
     }),
     async (context) => {
       const { services } = context.get("userRuntime");
-      const count = await services.notifications.countUnreadForClerkId(
+      const unreadCount = await services.notifications.countUnreadForClerkId(
         context.get("userActor").clerkId,
       );
-      return context.json({ count }, 200);
+      return context.json({ unreadCount }, 200);
     },
     validationHook,
   );
