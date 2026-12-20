@@ -398,6 +398,9 @@ jobs:
 
       - name: Clear Font Awesome package token
         run: echo "FONTAWESOME_PACKAGE_TOKEN=" >> "$GITHUB_ENV"
+      - name: Check formatting
+        run: pnpm exec biome check --linter-enabled=false .
+
       - name: Run lint
         run: pnpm lint
 
