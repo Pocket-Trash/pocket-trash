@@ -410,10 +410,16 @@ test("selects the union of mutation specs for explicit changed domains", () => {
 
 test("stories keep Storybook coverage without selecting runtime jobs", () => {
   const story = "apps/web/src/pages/user-settings-page.stories.tsx";
-  assert.deepEqual(
-    classifyChanges([story]),
-    expected(["storybook", "validation"]),
-  );
+  for (const file of [
+    story,
+    "apps/web/src/components/collection-gallery.stories.ts",
+  ]) {
+    assert.deepEqual(
+      classifyChanges([file]),
+      expected(["storybook", "validation"]),
+      file,
+    );
+  }
   assert.deepEqual(
     classifyChanges([story, "apps/web/src/pages/catalog-pages.tsx"])
       .mutationSpecs,

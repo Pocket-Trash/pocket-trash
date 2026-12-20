@@ -64,7 +64,7 @@ const changeClassificationRules = [
   },
   {
     category: "stories",
-    patterns: [/^apps\/web\/src\/.+\.stories\.tsx$/u],
+    patterns: [/^apps\/web\/src\/.+\.stories\.tsx?$/u],
     domains: ["storybook", "validation"],
   },
   {
@@ -451,6 +451,17 @@ function findRule(file) {
       rule.prefixes?.some((prefix) => file.startsWith(prefix)) ||
       rule.patterns?.some((pattern) => pattern.test(file)),
   );
+}
+
+/**
+ * Identifies files covered by unit tests or Storybook without runtime changes.
+ *
+ * @param {string} file - Repository-relative path.
+ * @returns {boolean} Whether the path belongs to a test or story rule.
+ */
+export function isTestOrStory(file) {
+  const category = findRule(file)?.category;
+  return category === "unit-tests" || category === "stories";
 }
 
 /**

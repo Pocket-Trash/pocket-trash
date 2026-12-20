@@ -1,6 +1,6 @@
 import { pathToFileURL } from "node:url";
 
-import { getChangedFiles } from "./classify-changes.mjs";
+import { getChangedFiles, isTestOrStory } from "./classify-changes.mjs";
 
 /** Changelog source registry that proves a customer-facing update was considered. */
 const changelogRegistry = "apps/web/src/lib/changelog-content.ts";
@@ -16,7 +16,7 @@ export function needsChangelogReminder(files) {
 
   return files.some(
     (file) =>
-      !/\.(?:test\.tsx?|stories\.tsx)$/u.test(file) &&
+      !isTestOrStory(file) &&
       (file.startsWith("apps/web/src/components/") ||
         file.startsWith("apps/web/src/pages/") ||
         file.startsWith("apps/web/src/routes/") ||
