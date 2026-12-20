@@ -209,8 +209,10 @@ describe("maker profile persistence", () => {
           images: [expect.objectContaining({ fileName: "lead.png" })],
           products: [
             expect.objectContaining({
+              createdAt: expect.any(Date),
               makerSlug: "directory-maker",
               name: "Public product",
+              updatedAt: expect.any(Date),
             }),
           ],
           slug: "directory-maker",
