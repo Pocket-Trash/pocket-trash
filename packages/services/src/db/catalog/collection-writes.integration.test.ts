@@ -398,9 +398,25 @@ describe("collection writes", () => {
       ownerUserId: viewerUserId,
     };
     const stranger = { clerkId: "user_stranger", role: "user" as const };
+    /**
+     * Lists the item IDs every public read returns for the spinner item.
+     *
+     * @returns Item IDs from the collection and product lists, anonymous and as a stranger.
+     */
+    const publicItemIds = async () =>
+      [
+        await service.listCollectionItems({ ...lookup, viewer: stranger }),
+        await service.listProductItems(id("turned-private-spinner")),
+        await service.listProductItems(id("turned-private-spinner"), stranger),
+      ].map((items) => items.map((item) => item.collectionItemId));
     expect(await service.getPublicItem(lookup)).toMatchObject({
       name: "turned-private-spinner",
     });
+    expect(await publicItemIds()).toEqual([
+      [spinnerItemId],
+      [spinnerItemId],
+      [spinnerItemId],
+    ]);
 
     await db
       .update(schema.product)
@@ -445,12 +461,7 @@ describe("collection writes", () => {
     expect(
       await service.getPublicItem({ ...lookup, viewer: stranger }),
     ).toBeNull();
-    expect(
-      await service.listCollectionItems({ ...lookup, viewer: stranger }),
-    ).toEqual([]);
-    expect(
-      await service.listProductItems(id("turned-private-spinner")),
-    ).toEqual([]);
+    expect(await publicItemIds()).toEqual([[], [], []]);
   });
 
   it("leaves Clerk IDs, file hashes, and storage providers out of item and product images", async () => {
