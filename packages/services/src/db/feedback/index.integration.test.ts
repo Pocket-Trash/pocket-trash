@@ -560,7 +560,11 @@ describe("feedback lifecycle", () => {
       ]);
       expect(active.items[0]).not.toHaveProperty("submitterClerkId");
       expect(archive.items).toEqual([
-        expect.objectContaining({ id: archived.id, status: "denied" }),
+        expect.objectContaining({
+          id: archived.id,
+          status: "denied",
+          updatedAt: expect.any(Date),
+        }),
       ]);
       await expect(
         service.listAdminActive({

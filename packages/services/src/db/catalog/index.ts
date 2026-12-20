@@ -11658,7 +11658,10 @@ async function queryProducts(
       buttonDiameterUnit: schema.productDetailSpinner.buttonDiameterUnit,
       compatibleButtonId: schema.productDetailSpinner.compatibleButtonId,
       compatibleButtonName: compatibleButtonProduct.name,
-      createdAt: sql<Date>`coalesce(${schema.productDetailSpinner.createdAt}, ${schema.productDetailSpinnerButton.createdAt}, ${schema.productDetailSlider.createdAt}, ${schema.productDetailSliderPlate.createdAt}, ${schema.productDetailSliderInsert.createdAt}, ${schema.product.createdAt})`,
+      createdAt:
+        sql<Date>`coalesce(${schema.productDetailSpinner.createdAt}, ${schema.productDetailSpinnerButton.createdAt}, ${schema.productDetailSlider.createdAt}, ${schema.productDetailSliderPlate.createdAt}, ${schema.productDetailSliderInsert.createdAt}, ${schema.product.createdAt})`.mapWith(
+          schema.product.createdAt,
+        ),
       description: schema.product.description,
       diameter: schema.productDetailSpinnerButton.diameter,
       diameterUnit: schema.productDetailSpinnerButton.diameterUnit,
