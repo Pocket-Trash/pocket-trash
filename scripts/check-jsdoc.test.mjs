@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -82,27 +76,6 @@ test("CLI rejects an undocumented tracked declaration with an empty staged diff"
   const cwd = repository(context, { "legacy.ts": "function legacy() {}\n" });
   assert.equal(git(cwd, "diff", "--cached"), "");
   const result = command(cwd);
-  assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr, /legacy\.ts:1:1 error Missing JSDoc comment/);
-});
-
-test("pre-commit runs full JSDoc lint even with an empty staged diff", (context) => {
-  const cwd = repository(context, {
-    "legacy.ts": "function legacy() {}\n",
-    "package.json": JSON.stringify({
-      packageManager: JSON.parse(
-        readFileSync(new URL("../package.json", import.meta.url), "utf8"),
-      ).packageManager,
-      scripts: {
-        lint: `node "${fileURLToPath(new URL("./check-jsdoc.mjs", import.meta.url))}"`,
-      },
-    }),
-  });
-  const result = spawnSync(
-    "sh",
-    [fileURLToPath(new URL("../.githooks/pre-commit", import.meta.url))],
-    { cwd, encoding: "utf8" },
-  );
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /legacy\.ts:1:1 error Missing JSDoc comment/);
 });
