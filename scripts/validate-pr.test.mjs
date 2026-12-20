@@ -118,7 +118,7 @@ test("documentation-only validation still verifies formatting and Changesets", (
   assert.deepEqual(selected, ["format", "changeset"]);
 });
 
-test("resolves changed paths from the merge-base", (context) => {
+test("keeps both paths when runtime code moves into a test", (context) => {
   const directory = mkdtempSync(join(tmpdir(), "validate-pr-git-test-"));
   /**
    * Runs Git in the validation fixture.
@@ -134,18 +134,17 @@ test("resolves changed paths from the merge-base", (context) => {
   git("init", "--initial-branch=main");
   git("config", "user.email", "test@example.com");
   git("config", "user.name", "Test User");
-  writeFileSync(join(directory, "README.md"), "base\n");
-  git("add", "README.md");
+  writeFileSync(join(directory, "feature.ts"), "export {};\n");
+  git("add", "feature.ts");
   git("commit", "-m", "base");
   const mergeBase = git("rev-parse", "HEAD");
   git("checkout", "-b", "feature");
-  writeFileSync(join(directory, "feature.ts"), "export {};\n");
-  git("add", "feature.ts");
+  git("mv", "feature.ts", "feature.test.ts");
   git("commit", "-m", "feature");
 
   assert.deepEqual(getValidationContext({ baseRef: "main", cwd: directory }), {
     baseRef: "main",
-    files: ["feature.ts"],
+    files: ["feature.test.ts", "feature.ts"],
     headSha: git("rev-parse", "HEAD"),
     mergeBase,
   });

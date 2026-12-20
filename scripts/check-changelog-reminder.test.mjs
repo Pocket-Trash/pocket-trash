@@ -23,7 +23,11 @@ test("does not warn when the registry is updated or changes are unrelated", () =
     false,
   );
   assert.equal(
-    needsChangelogReminder(["packages/database/src/schema.ts"]),
+    needsChangelogReminder([
+      "packages/database/src/schema.ts",
+      "apps/web/src/pages/example.test.tsx",
+      "apps/web/src/components/example.stories.tsx",
+    ]),
     false,
   );
 });

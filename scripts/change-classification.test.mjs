@@ -80,7 +80,6 @@ test("icon inventory and validator changes select web and browser validation", (
   for (const path of [
     "docs/fontawesome-icons.txt",
     "scripts/check-fontawesome-icons.mjs",
-    "scripts/check-fontawesome-icons.test.mjs",
   ])
     assert.deepEqual(
       classifyChanges([path]),
@@ -91,9 +90,7 @@ test("icon inventory and validator changes select web and browser validation", (
 test("shared local Redis tooling validates both consumers", () => {
   for (const path of [
     "scripts/container-engine.mjs",
-    "scripts/container-engine.test.mjs",
     "scripts/dev-redis.mjs",
-    "scripts/dev-redis.test.mjs",
   ]) {
     assert.deepEqual(
       classifyChanges([path]),
@@ -337,6 +334,27 @@ test("PR visuals wiring validates without deploying or selecting application dom
     assert.deepEqual(classifyChanges([path]), expected(["validation"]));
 });
 
+test("unit tests select validation without building or deploying their runtime", () => {
+  for (const path of [
+    "apps/web/src/components/collection-gallery.test.tsx",
+    "apps/web/src/providers/theme-provider.test.tsx",
+    "apps/api/src/worker-auth.test.ts",
+    "apps/discord-bot/integration/evaluate-summary.test.mjs",
+    "packages/database/test/catalog-schema.test.ts",
+    "packages/services/src/api-keys.test.ts",
+    "scripts/dependabot-config.test.mjs",
+  ]) {
+    assert.deepEqual(classifyChanges([path]), expected(["validation"]), path);
+  }
+  assert.deepEqual(
+    classifyChanges([
+      "apps/web/src/pages/catalog-pages.tsx",
+      "packages/services/src/api-keys.test.ts",
+    ]),
+    classifyChanges(["apps/web/src/pages/catalog-pages.tsx"]),
+  );
+});
+
 test("classifies representative application paths", () => {
   for (const [path, enabled, details] of [
     [
@@ -390,99 +408,17 @@ test("selects the union of mutation specs for explicit changed domains", () => {
   );
 });
 
-test("account, search, editor, and administration PR file sets retain required suites", () => {
-  const files = {
-    438: [
-      ".changeset/better-spiders-brake.md",
-      "apps/web/.storybook/preview.ts",
-      "apps/web/.storybook/story-fixtures.tsx",
-      "apps/web/src/components/app-shell.tsx",
-      "apps/web/src/hooks/use-pen-settings.test.tsx",
-      "apps/web/src/hooks/use-pen-settings.ts",
-      "apps/web/src/lib/locale-api.ts",
-      "apps/web/src/lib/user-settings-store.ts",
-      "apps/web/src/pages/user-settings-page.stories.tsx",
-      "apps/web/src/providers/app-providers.tsx",
-      "apps/web/src/providers/locale-provider.test.tsx",
-      "apps/web/src/providers/locale-provider.tsx",
-      "apps/web/src/providers/theme-provider.tsx",
-      "apps/web/src/providers/user-settings-provider.test.tsx",
-      "apps/web/src/providers/user-settings-provider.tsx",
-    ],
-    441: [
-      ".changeset/route-queries-stay.md",
-      "apps/web/src/components/catalog-filter-bar.stories.tsx",
-      "apps/web/src/components/catalog-filter-bar.test.tsx",
-      "apps/web/src/components/catalog-filter-bar.tsx",
-      "apps/web/src/components/directory-search.test.tsx",
-      "apps/web/src/components/directory-search.tsx",
-      "apps/web/src/hooks/use-directory-search.test.tsx",
-      "apps/web/src/hooks/use-directory-search.ts",
-      "apps/web/src/hooks/use-search-draft.ts",
-      "apps/web/src/lib/directory-search-loader.test.ts",
-      "apps/web/src/lib/directory-search.ts",
-      "apps/web/src/lib/search-navigation.test.ts",
-      "apps/web/src/lib/search-navigation.ts",
-      "apps/web/src/lib/use-catalog-filters.test.tsx",
-      "apps/web/src/lib/use-catalog-filters.ts",
-      "apps/web/src/pages/catalog-pages.test.tsx",
-      "apps/web/src/pages/catalog-pages.tsx",
-      "apps/web/src/pages/makers-directory-page.tsx",
-      "apps/web/src/pages/material-pages.tsx",
-      "apps/web/src/pages/resources-page.tsx",
-      "apps/web/src/pages/search-page.stories.tsx",
-      "apps/web/src/pages/search-page.test.tsx",
-      "apps/web/src/pages/search-page.tsx",
-      "apps/web/src/routes/collections.index.tsx",
-      "apps/web/src/routes/collections_.$userId.$collectionId.tsx",
-      "apps/web/src/routes/makers.index.tsx",
-      "apps/web/src/routes/materials.index.tsx",
-      "apps/web/src/routes/products.index.tsx",
-      "apps/web/src/routes/resources.index.tsx",
-      "apps/web/src/routes/search-navigation.test.tsx",
-      "apps/web/src/routes/search.tsx",
-      "apps/web/src/routes/user.collections.tsx",
-      "apps/web/src/routes/user.collections_.$collectionId.tsx",
-    ],
-    442: [
-      ".changeset/steady-markdown-lifetimes.md",
-      "apps/web/src/components/markdown-editor-lifecycle.test.tsx",
-      "apps/web/src/components/markdown-editor-state.ts",
-      "apps/web/src/components/markdown-editor.stories.tsx",
-      "apps/web/src/components/markdown-editor.test.tsx",
-      "apps/web/src/components/markdown-editor.tsx",
-      "apps/web/src/components/markdown-visual-editor.tsx",
-    ],
-    446: [
-      ".changeset/calm-catalog-administration.md",
-      "apps/web/src/components/ui/combobox.tsx",
-      "apps/web/src/hooks/use-product-type-configuration.test.tsx",
-      "apps/web/src/hooks/use-product-type-configuration.ts",
-      "apps/web/src/pages/admin-catalog-workflows.test.tsx",
-      "apps/web/src/pages/admin-config-pages.test.tsx",
-      "apps/web/src/pages/admin-config-pages.tsx",
-      "apps/web/src/pages/admin-makers-page.stories.tsx",
-      "apps/web/src/pages/admin-makers-page.tsx",
-      "apps/web/src/pages/admin-material-pages.tsx",
-      "apps/web/src/pages/admin-settings-page.tsx",
-      "apps/web/src/pages/admin-slider-magnet-presets-page.stories.tsx",
-      "apps/web/src/pages/admin-slider-magnet-presets-page.tsx",
-      "apps/web/src/pages/catalog-image-trash-page.tsx",
-    ],
-  };
+test("stories keep Storybook coverage without selecting runtime jobs", () => {
+  const story = "apps/web/src/pages/user-settings-page.stories.tsx";
   assert.deepEqual(
-    classifyChanges(files[438]).mutationSpecs,
-    mutationE2eSpecs.settings,
+    classifyChanges([story]),
+    expected(["storybook", "validation"]),
   );
   assert.deepEqual(
-    classifyChanges(files[441]).mutationSpecs,
+    classifyChanges([story, "apps/web/src/pages/catalog-pages.tsx"])
+      .mutationSpecs,
     mutationE2eSpecs.collections,
   );
-  assert.deepEqual(classifyChanges(files[442]).mutationSpecs, []);
-  assert.deepEqual(classifyChanges(files[446]).mutationSpecs, [
-    ...mutationE2eSpecs.makers,
-    ...mutationE2eSpecs.settings,
-  ]);
 });
 
 test("read-only search and editor PRs do not select mutation fixtures", () => {
@@ -1017,6 +953,24 @@ test("CLI fails open and exposes a stable error when the diff is unavailable", (
   }
 });
 
+test("test-only changes respect persistent preview labels and webhook removal", () => {
+  const files = ["apps/web/src/lib/search.test.ts"];
+  for (const label of ["preview:isolated", "preview:webhooks"]) {
+    assert.deepEqual(
+      classifyChanges(files, { labels: [label] }),
+      expected(["preview", "validation"]),
+    );
+  }
+  assert.deepEqual(
+    classifyChanges(files, {
+      action: "unlabeled",
+      eventLabel: "preview:webhooks",
+      labels: ["preview:isolated"],
+    }),
+    expected([]),
+  );
+});
+
 test("applies persistent label overrides additively", () => {
   assert.deepEqual(
     classifyChanges(["docs/coding-standards-references/testing.md"], {
@@ -1521,7 +1475,6 @@ test("local scraper tooling gets scraper checks without a mutation preview", () 
     "scripts/scraper-command.mjs",
     "scripts/scraper-redis.mjs",
     "scripts/check-railway-context.mjs",
-    "scripts/check-railway-context.test.mjs",
     "scripts/workspace-packages.mjs",
   ]) {
     assert.deepEqual(

@@ -52,6 +52,22 @@ const allDomains = [...validationDomains];
  */
 const changeClassificationRules = [
   {
+    category: "unit-tests",
+    patterns: [
+      /^apps\/(?:api|discord-bot|realtime|scraper|web)\/src\/.+\.test\.tsx?$/u,
+      /^apps\/discord-bot\/integration\/.+\.test\.mjs$/u,
+      /^packages\/(?:database|feature-flags|infisical-runner|logger|markdown|queue|services|storage)\/(?:src|test)\/.+\.test\.(?:ts|mjs)$/u,
+      /^packages\/lint\/eslint\/[^/]+\.test\.mjs$/u,
+      /^scripts\/[^/]+\.test\.mjs$/u,
+    ],
+    domains: ["validation"],
+  },
+  {
+    category: "stories",
+    patterns: [/^apps\/web\/src\/.+\.stories\.tsx$/u],
+    domains: ["storybook", "validation"],
+  },
+  {
     category: "pr-visuals",
     paths: [
       ".github/pr-visuals.json",
@@ -67,7 +83,6 @@ const changeClassificationRules = [
     paths: [
       "docs/fontawesome-icons.txt",
       "scripts/check-fontawesome-icons.mjs",
-      "scripts/check-fontawesome-icons.test.mjs",
     ],
     domains: ["web", "storybook", "preview", "safe_e2e", "validation"],
   },
@@ -115,9 +130,7 @@ const changeClassificationRules = [
   {
     category: "web-mutation-catalog-source",
     paths: [
-      "apps/web/src/lib/catalog-api.test.ts",
       "apps/web/src/lib/catalog-api.ts",
-      "apps/web/src/pages/catalog-form-pages.test.tsx",
       "apps/web/src/pages/catalog-form-pages.tsx",
     ],
     domains: ["web", "storybook", "preview", "safe_e2e", "validation"],
@@ -146,9 +159,7 @@ const changeClassificationRules = [
   {
     category: "web-mutation-collections-source",
     paths: [
-      "apps/web/src/lib/upload-sessions.test.ts",
       "apps/web/src/lib/upload-sessions.ts",
-      "apps/web/src/pages/catalog-pages.test.tsx",
       "apps/web/src/pages/catalog-pages.tsx",
     ],
     patterns: [
@@ -192,10 +203,7 @@ const changeClassificationRules = [
   },
   {
     category: "api-web-coverage",
-    paths: [
-      "apps/api/src/web-coverage.ts",
-      "apps/api/src/web-coverage.test.ts",
-    ],
+    paths: ["apps/api/src/web-coverage.ts"],
     domains: ["validation"],
   },
   {
@@ -314,24 +322,18 @@ const changeClassificationRules = [
       ".github/workflows/railway-config.yml",
       "scripts/pnpm-install.sh",
       "scripts/railway-preview-queue.mjs",
-      "scripts/railway-preview-queue.test.mjs",
     ],
     prefixes: [".railway/"],
     domains: ["discord_bot", "scraper", "preview", "validation"],
   },
   {
     category: "local-redis-tooling",
-    paths: [
-      "scripts/container-engine.mjs",
-      "scripts/container-engine.test.mjs",
-      "scripts/dev-redis.mjs",
-      "scripts/dev-redis.test.mjs",
-    ],
+    paths: ["scripts/container-engine.mjs", "scripts/dev-redis.mjs"],
     domains: ["discord_bot", "scraper", "validation"],
   },
   {
     category: "local-database-tooling",
-    paths: ["scripts/dev-postgres.mjs", "scripts/dev-postgres.test.mjs"],
+    paths: ["scripts/dev-postgres.mjs"],
     domains: ["validation"],
   },
   {
@@ -341,8 +343,6 @@ const changeClassificationRules = [
       "scripts/scraper-command.mjs",
       "scripts/scraper-redis.mjs",
       "scripts/check-railway-context.mjs",
-      "scripts/check-railway-context.test.mjs",
-      "scripts/railway-config.test.mjs",
       "scripts/workspace-packages.mjs",
     ],
     domains: ["scraper", "validation"],
@@ -357,25 +357,15 @@ const changeClassificationRules = [
     category: "standalone-validation-scripts",
     paths: [
       "scripts/audit-bunny-services.mjs",
-      "scripts/change-classification.test.mjs",
       "scripts/check-changelog-reminder.mjs",
-      "scripts/check-changelog-reminder.test.mjs",
       "scripts/check-jsdoc.mjs",
-      "scripts/check-jsdoc.test.mjs",
       "scripts/check-pr-changeset.mjs",
-      "scripts/check-pr-changeset.test.mjs",
       "scripts/classify-changes.mjs",
-      "scripts/database-change-detection.test.mjs",
       "scripts/dependency-changes.mjs",
-      "scripts/developer-commands.test.mjs",
-      "scripts/e2e-local-contract.test.mjs",
       "scripts/generate-infrastructure-diagram.mjs",
       "scripts/release.mjs",
-      "scripts/release.test.mjs",
       "scripts/security-audit.mjs",
-      "scripts/security-policy.test.mjs",
       "scripts/validate-pr.mjs",
-      "scripts/validate-pr.test.mjs",
       "scripts/generate-database-schema-diagram.mjs",
       "scripts/database-schema-diagram.template.html",
     ],
@@ -627,6 +617,12 @@ export function classifyChanges(
     for (const domain of allMutationDomains) mutationDomains.add(domain);
   }
 
+  if (
+    !labelEvent &&
+    (labels.includes("preview:isolated") || labels.includes("preview:webhooks"))
+  )
+    enable(domains, "preview");
+
   if (action === "labeled" && eventLabel === "preview:isolated")
     enable(domains, "preview", "validation");
 
@@ -636,7 +632,7 @@ export function classifyChanges(
 }
 
 /**
- * Lists files changed between two commits.
+ * Includes both ends of a rename so a move cannot hide a runtime deletion.
  *
  * @param {object} options - Git comparison inputs.
  * @param {string} options.baseSha - Base commit SHA.
@@ -651,14 +647,13 @@ export function getChangedFiles({ baseSha, headSha, cwd = repoRoot }) {
 
   return execFileSync(
     "git",
-    ["diff", "--name-only", `${baseSha}...${headSha}`],
+    ["diff", "--no-renames", "--name-only", "-z", `${baseSha}...${headSha}`],
     {
       cwd,
       encoding: "utf8",
     },
   )
-    .trim()
-    .split("\n")
+    .split("\0")
     .filter(Boolean);
 }
 
