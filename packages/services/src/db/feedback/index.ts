@@ -1737,7 +1737,10 @@ function adminFeedbackColumns() {
     status: schema.feedback.status,
     submitterUsername: schema.user.username,
     title: schema.feedback.title,
-    updatedAt: sql<Date>`coalesce(${schema.feedback.updatedAt}, ${schema.feedback.createdAt})`,
+    updatedAt:
+      sql<Date>`coalesce(${schema.feedback.updatedAt}, ${schema.feedback.createdAt})`.mapWith(
+        schema.feedback.updatedAt,
+      ),
     voteCount: feedbackVoteCount(),
   };
 }
