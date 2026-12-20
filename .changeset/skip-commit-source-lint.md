@@ -5,4 +5,4 @@
 "@app/web": patch
 ---
 
-Keep commit-message checks without formatting, re-staging or linting source files on commit.
+Check formatting in CI and keep commit-message validation without re-staging files on commit.
