@@ -38,6 +38,15 @@
 
 
 
+
+## 0.16.1
+
+### Patch Changes
+
+* Fix User API errors on product, maker and material details. (@app/api, @package/services)
+* Let the Claude PR reviewer review Dependabot PRs and their Changeset marker commits. (@app/api, @app/discord-bot, @app/scraper, @app/web)
+* Check formatting in CI and keep commit-message validation without re-staging files on commit. (@app/api, @app/discord-bot, @app/scraper, @app/web)
+
 ## 0.16.0
 
 ### Minor Changes
