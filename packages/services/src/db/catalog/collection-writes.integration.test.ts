@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import type { Database } from "@package/database";
@@ -35,6 +36,8 @@ const productFixtures = {
   "public-pen": { type: "pen" },
   "private-pen": { type: "pen", private: true },
   "public-refill": { type: "refill" },
+  "turned-private-spinner": { type: "spinner" },
+  "turned-private-refill": { type: "refill" },
   "private-refill": { type: "refill", private: true },
 } as const satisfies Record<string, ProductFixture>;
 
@@ -58,6 +61,7 @@ describe("collection writes", () => {
   let collectionId = 0;
   let editorCollectionId = 0;
   let finishId = 0;
+  let viewerUserId = 0;
 
   /**
    * Returns a fixture's product ID.
@@ -164,6 +168,7 @@ describe("collection writes", () => {
     if (!viewer || !other || !editorUser || !maker || !titanium || !gloss)
       throw new Error("Fixtures missing.");
     finishId = gloss.id;
+    viewerUserId = viewer.id;
     const types = await db
       .select({ id: schema.productType.id, slug: schema.productType.slug })
       .from(schema.productType);
@@ -360,6 +365,103 @@ describe("collection writes", () => {
     expect(await service.getOwnedItem(actor, penItemId)).toMatchObject({
       displayName: "Renamed pen",
     });
+  });
+
+  it("finds and hides items whose product turned private after they were saved", async () => {
+    const [publicCollection] = await db
+      .insert(schema.userCollection)
+      .values({
+        isPrivate: false,
+        name: "Shown",
+        normalizedName: "shown",
+        ownerId: viewerUserId,
+      })
+      .returning();
+    if (!publicCollection) throw new Error("Collection missing.");
+    const { spinnerItemId } = await addSpinner(
+      "turned-private-spinner",
+      undefined,
+      { actor, collectionId: publicCollection.id },
+    );
+    const penItemId = await addPen("public-pen", "turned-private-refill");
+    const { spinnerItemId: ownItemId } = await addSpinner(
+      "own-pending-spinner",
+    );
+    const { spinnerItemId: shownItemId } = await addSpinner("public-spinner");
+    await db
+      .update(schema.collectionItem)
+      .set({ approvalStatus: "approved" })
+      .where(eq(schema.collectionItem.id, spinnerItemId));
+    const lookup = {
+      collectionId: publicCollection.id,
+      collectionItemId: spinnerItemId,
+      ownerUserId: viewerUserId,
+    };
+    const stranger = { clerkId: "user_stranger", role: "user" as const };
+    /**
+     * Lists the item IDs every public read returns for the spinner item.
+     *
+     * @returns Item IDs from the collection and product lists, anonymous and as a stranger.
+     */
+    const publicItemIds = async () =>
+      [
+        await service.listCollectionItems({ ...lookup, viewer: stranger }),
+        await service.listProductItems(id("turned-private-spinner")),
+        await service.listProductItems(id("turned-private-spinner"), stranger),
+      ].map((items) => items.map((item) => item.collectionItemId));
+    expect(await service.getPublicItem(lookup)).toMatchObject({
+      name: "turned-private-spinner",
+    });
+    expect(await publicItemIds()).toEqual([
+      [spinnerItemId],
+      [spinnerItemId],
+      [spinnerItemId],
+    ]);
+
+    await db
+      .update(schema.product)
+      .set({ isPrivate: true })
+      .where(eq(schema.product.id, id("turned-private-spinner")));
+    await db
+      .update(schema.product)
+      .set({ isPrivate: true })
+      .where(eq(schema.product.id, id("turned-private-refill")));
+
+    const query = readFileSync(
+      fileURLToPath(
+        new URL(
+          "../../../../database/scripts/hidden-product-references.sql",
+          import.meta.url,
+        ),
+      ),
+      "utf8",
+    );
+    const { rows } = await client.query<{
+      /** Item that points at the hidden product. */
+      collection_item_id: number;
+      /** Which product reference on the item is hidden. */
+      kind: string;
+    }>(query);
+    const found = rows.map(({ collection_item_id, kind }) => ({
+      collectionItemId: Number(collection_item_id),
+      kind,
+    }));
+    expect(found).toContainEqual({
+      collectionItemId: spinnerItemId,
+      kind: "spinner",
+    });
+    expect(found).toContainEqual({
+      collectionItemId: penItemId,
+      kind: "installed_refill",
+    });
+    expect(found.map((row) => row.collectionItemId)).not.toContain(ownItemId);
+    expect(found.map((row) => row.collectionItemId)).not.toContain(shownItemId);
+
+    expect(await service.getPublicItem(lookup)).toBeNull();
+    expect(
+      await service.getPublicItem({ ...lookup, viewer: stranger }),
+    ).toBeNull();
+    expect(await publicItemIds()).toEqual([[], [], []]);
   });
 
   it("leaves Clerk IDs, file hashes, and storage providers out of item and product images", async () => {
