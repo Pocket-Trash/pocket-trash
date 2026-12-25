@@ -160,7 +160,8 @@ const initialUi: MapUi = {
 };
 
 /**
- * Applies marker events; only `left` schedules work, the card's hide.
+ * Applies marker events; only `left` schedules work, the card's hide. Only
+ * events about what the pointer is on replace a pending hide.
  *
  * @param state - Current UI state.
  * @param event - What happened.
@@ -172,32 +173,32 @@ const uiReducer: EffectReducer<MapUi, MapUiEvent, MapUiEffect> = (
   event,
   exec,
 ) => {
-  if (event.type === "unmounted") {
-    if (state.hovered !== event.id) return state;
-    exec.stop(state.hide);
-    return { ...state, hide: undefined, hovered: null };
+  switch (event.type) {
+    case "armed":
+      return { ...state, armed: event.slug, dismissed: false };
+    case "dropped":
+      return { ...state, dragging: false };
+    case "focused":
+      return { ...state, dismissed: false, focused: event.slug };
+    case "mapPressed":
+      return { ...state, armed: null, focused: null };
+    case "unmounted":
+      if (state.hovered !== event.id) return state;
   }
   exec.stop(state.hide);
   const next = { ...state, hide: undefined };
   switch (event.type) {
-    case "armed":
-      return { ...next, armed: event.slug, dismissed: false };
     case "dismissed":
       return { ...next, armed: null, dismissed: true, hovered: null };
     case "dragged":
       return { ...next, armed: null, dragging: true, hovered: null };
-    case "dropped":
-      return { ...next, dragging: false };
-    case "focused":
-      return { ...next, dismissed: false, focused: event.slug };
     case "hidden":
+    case "unmounted":
       return { ...next, hovered: null };
     case "hovered":
       return { ...next, dismissed: false, hovered: event.id };
     case "left":
       return { ...next, hide: exec({ type: "hideLater" }) };
-    case "mapPressed":
-      return { ...next, armed: null, focused: null };
   }
 };
 

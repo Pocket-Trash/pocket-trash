@@ -341,3 +341,30 @@ export const EscapeClosesHoverCard: Story = {
     );
   },
 };
+
+/** A hover card still closes when focus leaves the map during its hide delay. */
+export const HoverEndsAsFocusLeaves: Story = {
+  args: { makers: [fixture("grimsmo")] },
+  /**
+   * Hovers and focuses the pin, moves the pointer off, then focuses the link below the map.
+   *
+   * @param context - Story canvas.
+   * @rejects When the attribution link is missing.
+   */
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const pin = await canvas.findByRole("link", { name: /Grimsmo/ });
+    await userEvent.hover(pin);
+    pin.focus();
+    await findCard(canvasElement);
+    const attribution = canvasElement.querySelector<HTMLElement>(
+      'a[href="https://www.openstreetmap.org/copyright"]',
+    );
+    if (!attribution) throw new Error("No attribution link.");
+    await userEvent.unhover(pin);
+    attribution.focus();
+    await waitFor(() =>
+      expect(canvasElement.querySelector(".maker-map-card")).toBeNull(),
+    );
+  },
+};
