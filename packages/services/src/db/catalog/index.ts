@@ -479,6 +479,8 @@ export type CatalogMaker = {
   images: CatalogImage[];
   /** Websites and social links in display order. */
   links: MakerLink[];
+  /** The logo for each theme; with one, it shows in both. */
+  logo: MakerLogos;
   /** Public address and coordinates; public reads round the coordinates to 2 decimals. */
   location: MakerLocation | null;
   /** Display name. */
@@ -497,8 +499,28 @@ export type SavedCatalogMaker = CatalogMaker & {
   pin: GeocodeResult | null;
 };
 
+/** A maker logo for one theme. */
+export type MakerLogo = {
+  /** Pixel height. */
+  height: number;
+  /** Storage object path, for signing. */
+  objectPath: string;
+  /** Unsigned CDN URL. */
+  url: string;
+  /** Pixel width. */
+  width: number;
+};
+
+/** A maker's logos for the light and dark themes. */
+export type MakerLogos = {
+  /** Logo for the dark theme, or `null`. */
+  dark: MakerLogo | null;
+  /** Logo for the light theme, or `null`. */
+  light: MakerLogo | null;
+};
+
 /** Public maker directory entry with visibility-filtered catalog totals. */
-export type PublicMakerSummary = Omit<CatalogMaker, "links"> & {
+export type PublicMakerSummary = Omit<CatalogMaker, "links" | "logo"> & {
   /** Distinct public collection items associated with the maker. */
   collectionItemCount: number;
   /** Distinct approved public products associated with the maker. */
@@ -4049,6 +4071,7 @@ export function createCatalogService(
               ...toCatalogMakerProfile(row),
               images: [],
               links,
+              logo: { dark: null, light: null },
               pin: located?.pin ?? null,
             };
           }),
@@ -4919,6 +4942,7 @@ export function createCatalogService(
           select maker_image.*
           from maker_image
           where maker_image.maker_id = makers.id
+            and maker_image.kind = 'gallery'
             and maker_image.deleted_at is null
           order by maker_image.position, maker_image.id
           limit 1
@@ -13716,12 +13740,15 @@ async function queryMakerProfiles(
       deletedByClerkId: schema.makerImage.deletedByClerkId,
       deletedByRole: schema.makerImage.deletedByRole,
       fileName: schema.makerImage.fileName,
+      height: schema.makerImage.height,
       id: schema.makerImage.id,
+      kind: schema.makerImage.kind,
       makerId: schema.makerImage.makerId,
       objectPath: schema.makerImage.objectPath,
       position: schema.makerImage.position,
       size: schema.makerImage.size,
       url: schema.makerImage.url,
+      width: schema.makerImage.width,
     })
     .from(schema.makerImage)
     .where(
@@ -13738,12 +13765,42 @@ async function queryMakerProfiles(
     db,
     makers.map(({ id }) => id),
   );
+  /**
+   * Finds a maker's active logo of one kind.
+   *
+   * @param makerId - Owning maker.
+   * @param kind - Logo kind.
+   * @returns The logo, or `null` when the maker has none.
+   */
+  const logoOf = (
+    makerId: number,
+    kind: "logo_light" | "logo_dark",
+  ): MakerLogo | null => {
+    const image = images.find(
+      (candidate) =>
+        candidate.makerId === makerId &&
+        candidate.kind === kind &&
+        !candidate.deletedAt,
+    );
+    return image?.width && image.height
+      ? {
+          height: image.height,
+          objectPath: image.objectPath,
+          url: image.url,
+          width: image.width,
+        }
+      : null;
+  };
   return makers.map((maker) => ({
     ...toCatalogMakerProfile(maker),
     images: images
-      .filter((image) => image.makerId === maker.id)
+      .filter((image) => image.makerId === maker.id && image.kind === "gallery")
       .map(toCatalogImage),
     links: toMakerLinks(links.filter((link) => link.makerId === maker.id)),
+    logo: {
+      dark: logoOf(maker.id, "logo_dark"),
+      light: logoOf(maker.id, "logo_light"),
+    },
   }));
 }
 
@@ -13905,7 +13962,7 @@ function storedMakerAddress(row: MakerProfileRow): MakerAddress {
  */
 function toCatalogMakerProfile(
   row: MakerProfileRow,
-): Omit<CatalogMaker, "images" | "links"> {
+): Omit<CatalogMaker, "images" | "links" | "logo"> {
   const { latitude, longitude } = row;
   const address = storedMakerAddress(row);
   return {
@@ -14602,6 +14659,8 @@ async function restoreCatalogImage(
       .select({
         deletedByClerkId: schema.makerImage.deletedByClerkId,
         deletedByRole: schema.makerImage.deletedByRole,
+        kind: schema.makerImage.kind,
+        makerId: schema.makerImage.makerId,
         ownerClerkId: sql<string | null>`null`,
       })
       .from(schema.makerImage)
@@ -14613,6 +14672,22 @@ async function restoreCatalogImage(
       )
       .limit(1);
     assertCanRestoreImage(image, input.actor, "products.manage");
+    // A restored logo replaces its theme's current logo, as an upload does.
+    if (image && image.kind !== "gallery")
+      await db
+        .update(schema.makerImage)
+        .set({
+          deletedAt: new Date(),
+          deletedByClerkId: input.actor.clerkId,
+          deletedByRole: "admin",
+        })
+        .where(
+          and(
+            eq(schema.makerImage.makerId, image.makerId),
+            eq(schema.makerImage.kind, image.kind),
+            isNull(schema.makerImage.deletedAt),
+          ),
+        );
     await db
       .update(schema.makerImage)
       .set({ deletedAt: null, deletedByClerkId: null, deletedByRole: null })

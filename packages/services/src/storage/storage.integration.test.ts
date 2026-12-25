@@ -242,6 +242,104 @@ describe.skipIf(!url)("storage sessions against PostgreSQL", () => {
       ),
     ).rejects.toMatchObject({ code: "duplicate_active" });
   });
+  it("replaces a maker's logo of one theme and keeps the gallery", async () => {
+    const logo = { height: 64, kind: "logo_light", width: 180 } as const;
+    /**
+     * Uploads one logo for the test maker.
+     *
+     * @param bytes - Image bytes.
+     * @param name - File name.
+     * @returns Completion after the session completes.
+     * @rejects When the session is refused.
+     */
+    const uploadLogo = async (bytes: Uint8Array, name: string) => {
+      const session = await service.create(
+        {
+          files: [await manifest(bytes, "image", name, "image/png")],
+          payload: logo,
+          target: { id: makerId, type: "maker" },
+        },
+        admin,
+      );
+      await put(session, { [name]: bytes }, admin);
+      await service.completeUpload(session.id, admin);
+    };
+    await uploadLogo(new Uint8Array([...image, 41]), "light-1.png");
+    await uploadLogo(new Uint8Array([...image, 42]), "light-2.png");
+
+    const rows = (
+      await pool.query(
+        "select kind, width, height, deleted_by_role, file_name from maker_image where maker_id=$1 and kind <> 'gallery' order by id",
+        [makerId],
+      )
+    ).rows;
+    expect(rows).toEqual([
+      expect.objectContaining({
+        deleted_by_role: "admin",
+        file_name: "light-1.png",
+      }),
+      {
+        deleted_by_role: null,
+        file_name: "light-2.png",
+        height: 64,
+        kind: "logo_light",
+        width: 180,
+      },
+    ]);
+    const gallery = await pool.query(
+      "select 1 from maker_image where maker_id=$1 and kind = 'gallery' and deleted_at is null",
+      [makerId],
+    );
+    expect(gallery.rowCount).toBe(2);
+  });
+
+  it.each([
+    ["a logo without a size", { kind: "logo_dark" }, "maker"],
+    [
+      "a logo on a product",
+      { height: 64, kind: "logo_dark", width: 180 },
+      "product",
+    ],
+  ] as const)("refuses %s", async (_, payload, type) => {
+    const bytes = new Uint8Array([...image, 43]);
+    await expect(
+      service.create(
+        {
+          files: [await manifest(bytes, "image", "logo.png", "image/png")],
+          payload,
+          target: { id: type === "maker" ? makerId : productId, type },
+        },
+        admin,
+      ),
+    ).rejects.toMatchObject({ code: "invalid_request" });
+  });
+
+  it("refuses two images in one logo upload", async () => {
+    await expect(
+      service.create(
+        {
+          files: [
+            await manifest(
+              new Uint8Array([...image, 44]),
+              "image",
+              "a.png",
+              "image/png",
+            ),
+            await manifest(
+              new Uint8Array([...image, 45]),
+              "image",
+              "b.png",
+              "image/png",
+            ),
+          ],
+          payload: { height: 64, kind: "logo_dark", width: 180 },
+          target: { id: makerId, type: "maker" },
+        },
+        admin,
+      ),
+    ).rejects.toMatchObject({ code: "invalid_request" });
+  });
+
   it("creates no draft, completes atomically, reserves versions and retains original image bytes", async () => {
     const files = [
       await manifest(pdf, "file", "design.pdf", "application/pdf"),
