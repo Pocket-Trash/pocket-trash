@@ -239,3 +239,137 @@ summary,
 @utility pr-safe {
   padding-right: env(safe-area-inset-right);
 }
+
+/* Maker map. Pins and group bubbles are round, an exception to --radius: 0. */
+.maker-map {
+  position: relative;
+  outline-offset: 2px;
+}
+
+.maker-map:focus-visible {
+  outline: 2px solid var(--ring);
+}
+
+.maker-map-controls {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 2;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.maker-map-surface {
+  position: relative;
+  height: min(60svh, 42rem);
+  overflow: clip;
+  border: 1px solid var(--border);
+  background: var(--background);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.maker-map-surface:active {
+  cursor: grabbing;
+}
+
+.maker-map-world {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.world-land {
+  fill: var(--card);
+  stroke: var(--control-border);
+  stroke-width: 1;
+}
+
+.world-lakes {
+  fill: var(--background);
+  stroke: var(--control-border);
+  stroke-width: 1;
+}
+
+.world-borders {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.maker-map-leader {
+  stroke: color-mix(in srgb, var(--foreground) 55%, transparent);
+  stroke-width: 1;
+}
+
+.maker-map-markers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.maker-map-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  min-width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 9999px;
+  pointer-events: auto;
+  translate: -50% -50%;
+}
+
+.maker-map-marker:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.maker-map-pin::before {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: var(--primary);
+  box-shadow: 0 0 0 2px var(--card);
+  content: "";
+}
+
+.maker-map-pin[data-armed]::before {
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 4px var(--primary);
+}
+
+.maker-map-group {
+  padding-inline: 4px;
+  background: var(--primary);
+  box-shadow: 0 0 0 2px var(--card);
+  color: var(--primary-foreground);
+  cursor: zoom-in;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.maker-map-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  max-width: 16rem;
+  translate: -50% calc(-100% - 16px);
+}
+
+.maker-map-card[data-below] {
+  translate: -50% 16px;
+}
+
+@media (forced-colors: active) {
+  .maker-map-pin::before {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}
