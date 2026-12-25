@@ -194,5 +194,12 @@ export const LinkErrors: Story = {
     ).toBeVisible();
     await expect(url).toHaveAttribute("aria-invalid", "true");
     await expect(saveAdminMaker).not.toHaveBeenCalled();
+    // Choosing a kind that fits the address clears the row's error.
+    await userEvent.selectOptions(
+      canvas.getByRole("combobox", { name: "Kind" }),
+      "website",
+    );
+    await expect(url).toHaveAttribute("aria-invalid", "false");
+    await expect(canvas.queryByText(/This address isn't for/u)).toBeNull();
   },
 };

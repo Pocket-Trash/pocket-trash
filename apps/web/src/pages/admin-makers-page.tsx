@@ -632,12 +632,23 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
                             <select
                               className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                               disabled={busy}
-                              onChange={(event) =>
+                              onChange={(event) => {
                                 form.setFieldValue(
                                   `links[${index}].kind`,
                                   event.target.value as MakerLinkKind,
-                                )
-                              }
+                                );
+                                // The URL's error named the old kind; the next save checks again.
+                                form.setFieldMeta(
+                                  `links[${index}].url`,
+                                  (meta) => ({
+                                    ...meta,
+                                    errorMap: {
+                                      ...meta.errorMap,
+                                      onSubmit: undefined,
+                                    },
+                                  }),
+                                );
+                              }}
                               value={link.kind}
                             >
                               {makerLinkKinds.map((kind) => (
