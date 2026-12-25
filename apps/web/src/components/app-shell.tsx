@@ -4,13 +4,14 @@ import {
 } from "@awesome.me/kit-64c2f1f813/icons/classic/light";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { DEFAULT_LOCALE, formatTranslation } from "@pocket-trash/localizations";
-import { Link, useMatches } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import type React from "react";
 import { GlobalSearch } from "@/components/global-search";
 import { LanguageSelect } from "@/components/language-select";
 import { NotificationBell } from "@/components/notification-bell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
+import { markLocaleChanged, showsClerkPanel } from "@/lib/clerk-locale-reload";
 import { cn } from "@/lib/utils";
 import { useLocale, useOptionalLocale } from "@/providers/locale-provider";
 
@@ -211,16 +212,7 @@ export function AppShell({
  */
 function AppShellControls() {
   const { locale, setLocale } = useLocale();
-  const reloadOnLocaleChange = useMatches({
-    /**
-     * Checks whether any active route reloads after a language change.
-     *
-     * @param matches - Active route matches.
-     * @returns Whether the page reloads once a new locale saves.
-     */
-    select: (matches) =>
-      matches.some((match) => match.staticData.reloadOnLocaleChange),
-  });
+  const router = useRouter();
   return (
     <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2">
       <LanguageSelect
@@ -228,8 +220,10 @@ function AppShellControls() {
         locale={locale}
         onLocaleChange={(next) => {
           void setLocale(next).then((saved) => {
-            // shortcut: a second switch sent before the first save returns is lost to the reload; queue saves if users hit it.
-            if (saved && reloadOnLocaleChange) window.location.reload();
+            if (!saved) return;
+            markLocaleChanged();
+            // Read the page now: the user may have left it while the save ran.
+            if (showsClerkPanel(router.state.matches)) window.location.reload();
           });
         }}
       />

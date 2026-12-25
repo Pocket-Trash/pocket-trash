@@ -3,6 +3,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { reloadClerkPanelAfterLocaleChange } from "@/lib/clerk-locale-reload";
 import { AppShell } from "./app-shell";
 
 /** Route and locale state that each test controls. */
@@ -20,7 +21,8 @@ vi.mock("@clerk/tanstack-react-start", () => ({
   useAuth: () => ({ isLoaded: true, isSignedIn: false }),
 }));
 
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   /**
    * Renders router links as plain anchors.
    *
@@ -35,36 +37,26 @@ vi.mock("@tanstack/react-router", () => ({
     children: React.ReactNode;
   }) => <a href="/">{children}</a>,
   /**
-   * Selects from one route match carrying the test's static data.
+   * Returns a router whose single match carries the test's static data.
    *
-   * @param options - Match selection options.
-   * @param options.select - Selector applied to the matches.
-   * @returns The selected value.
+   * @returns The router state read by the shell.
    */
-  useMatches: ({
-    select,
-  }: {
-    /**
-     * Selector applied to the matches.
-     *
-     * @param matches - Active route matches.
-     * @returns The selected value.
-     */
-    select: (
-      matches: {
-        /** Route static data. */
-        staticData: {
-          /** Whether the route reloads after a language change. */
-          reloadOnLocaleChange?: boolean;
-        };
-      }[],
-    ) => boolean;
-  }) =>
-    select([
-      {
-        staticData: { reloadOnLocaleChange: harness.reloadOnLocaleChange },
+  useRouter: () => ({
+    state: {
+      /**
+       * Reads the active matches at call time.
+       *
+       * @returns One match with the test's static data.
+       */
+      get matches() {
+        return [
+          {
+            staticData: { reloadOnLocaleChange: harness.reloadOnLocaleChange },
+          },
+        ];
       },
-    ]),
+    },
+  }),
 }));
 
 vi.mock("@/components/language-select", () => ({
@@ -195,6 +187,62 @@ describe("AppShell language switch", () => {
   it("reloads once the locale saves on a page that asks for it", async () => {
     await switchToSpanish({ reloadOnLocaleChange: true, saved: true });
     expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the page reached while the save ran when it has no Clerk panel", async () => {
+    let finishSave: ((saved: boolean) => void) | undefined;
+    harness.reloadOnLocaleChange = true;
+    harness.setLocale.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        finishSave = resolve;
+      }),
+    );
+    await act(async () => {
+      root.render(
+        <AppShell title="Account">
+          <main>content</main>
+        </AppShell>,
+      );
+    });
+    await act(async () => {
+      document.querySelector("button")?.click();
+    });
+    harness.reloadOnLocaleChange = false;
+    await act(async () => finishSave?.(true));
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("loads a Clerk panel page in full after a saved language change", async () => {
+    await switchToSpanish({ reloadOnLocaleChange: false, saved: true });
+    const panelMatches = [{ staticData: { reloadOnLocaleChange: true } }];
+    expect(() =>
+      reloadClerkPanelAfterLocaleChange({
+        location: { href: "/user/account" },
+        matches: panelMatches,
+        preload: true,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      reloadClerkPanelAfterLocaleChange({
+        location: { href: "/user/account" },
+        matches: [{ staticData: {} }],
+        preload: false,
+      }),
+    ).not.toThrow();
+    expect(() =>
+      reloadClerkPanelAfterLocaleChange({
+        location: { href: "/user/account" },
+        matches: panelMatches,
+        preload: false,
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        options: expect.objectContaining({
+          href: "/user/account",
+          reloadDocument: true,
+        }),
+      }),
+    );
   });
 
   it("keeps the page when the locale save fails", async () => {
