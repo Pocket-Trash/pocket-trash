@@ -95,6 +95,7 @@ describe("maker administration pages", () => {
             description: null,
             id: 1000,
             images: [],
+            links: [],
             location: null,
             name: "Autmog",
             rootUrl: "https://autmog.com",
@@ -118,6 +119,7 @@ describe("maker administration pages", () => {
           description: "Profile",
           id: 1000,
           images: [],
+          links: [],
           location: null,
           name: "Renamed Autmog",
           rootUrl: null,
@@ -138,6 +140,7 @@ describe("maker administration pages", () => {
         maker={{
           description: null,
           id: 1000,
+          links: [],
           location: null,
           images: [
             {

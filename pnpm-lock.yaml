@@ -425,8 +425,8 @@ importers:
   apps/web:
     dependencies:
       '@awesome.me/kit-64c2f1f813':
-        specifier: 1.0.4
-        version: 1.0.4
+        specifier: 1.0.5
+        version: 1.0.5
       '@base-ui/react':
         specifier: 1.9.0
         version: 1.9.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -877,8 +877,8 @@ packages:
     peerDependencies:
       zod: ^4.6.7
 
-  '@awesome.me/kit-64c2f1f813@1.0.4':
-    resolution: {integrity: sha512-Z5NxQOI6pVudV+/uw81n7ipRKMAxwlLTCMWN496dPbyKbMLor9lGzz1yxXDHhmrotvJPcwvKUsQivqFByOE0wg==}
+  '@awesome.me/kit-64c2f1f813@1.0.5':
+    resolution: {integrity: sha512-gYkgQkRKp5K9ZCpI3QHavYFPTH1u6pZYhesUyJ6TvbJ3xT0i9qw1c2CBAQEir6zMyh6WQOwKGAtReyB2uTS3SQ==}
     engines: {node: '>=16'}
 
   '@babel/code-frame@7.29.7':
@@ -8276,7 +8276,7 @@ snapshots:
       openapi3-ts: 4.6.1
       zod: 4.6.7
 
-  '@awesome.me/kit-64c2f1f813@1.0.4':
+  '@awesome.me/kit-64c2f1f813@1.0.5':
     dependencies:
       '@fortawesome/fontawesome-common-types': 7.3.1
 

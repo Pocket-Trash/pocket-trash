@@ -5,6 +5,7 @@ import type {
   PublicCollectionOwner,
   UserCollectionItem,
 } from "@package/services";
+import { makerLinkKinds } from "@package/services/maker-links";
 import { SEARCH_QUERY_MAX_LENGTH } from "@package/services/search-limits";
 import type { ApiEnv } from "./app.js";
 import {
@@ -69,6 +70,18 @@ const MakerLocationSchema = z
     description:
       "Address the maker publishes. Coordinates are rounded to 2 decimals (about 1 km). Coordinates © OpenStreetMap contributors, ODbL.",
   });
+
+/** One of a maker's websites or social links. */
+const MakerLinkSchema = z
+  .object({
+    kind: z.enum(makerLinkKinds),
+    label: z
+      .string()
+      .nullable()
+      .openapi({ description: "Name to show as the link text, if any." }),
+    url: z.string().openapi({ description: "Full https address." }),
+  })
+  .openapi("MakerLink");
 
 /** A maker with gallery images. */
 const MakerSchema = z.object({
@@ -530,6 +543,9 @@ export function registerPublicRoutes(
         ...ok(
           MakerSchema.extend({
             collectionItems: z.array(PublicItemSchema),
+            links: z.array(MakerLinkSchema).openapi({
+              description: "Websites and social links in display order.",
+            }),
             products: z.array(ProductSchema),
           }).openapi("MakerDetail"),
           "The maker, its products, and public items.",
@@ -550,6 +566,7 @@ export function registerPublicRoutes(
           description: maker.description,
           id: maker.id,
           images: await toImages(maker.images, services),
+          links: maker.links,
           location: maker.location,
           name: maker.name,
           products: await toProducts(maker.products, services),

@@ -1,5 +1,7 @@
 import {
+  faArrowDown,
   faArrowRotateLeft,
+  faArrowUp,
   faIndustry,
   faPencil,
   faTrash,
@@ -12,6 +14,13 @@ import {
   maxImageSessionBytes,
   maxImageSessionFiles,
 } from "@package/services/constants";
+import {
+  detectMakerLinkKind,
+  type MakerLinkKind,
+  makerLinkKinds,
+  maxMakerLinkLabelLength,
+  maxMakerLinks,
+} from "@package/services/maker-links";
 import { countryCodes } from "@package/services/maker-location";
 import {
   formatTranslation,
@@ -23,6 +32,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { type EffectEntity, useEffectReducer } from "use-effect-reducer";
+import type { z } from "zod";
 import { AdminPageShell } from "@/components/admin-page-shell";
 import { CatalogMarkdownEditor } from "@/components/catalog-markdown-editor";
 import { FileDropInput } from "@/components/resource-file-input";
@@ -157,6 +167,29 @@ export function AdminMakersPage({ makers }: AdminMakersPageProperties) {
   );
 }
 
+/**
+ * Maps each schema issue to its form field path; the first issue for a field wins.
+ *
+ * @param issues - Issues from a failed maker profile parse.
+ * @returns Error keys by field path, such as `links[0].url`.
+ */
+function fieldErrorKeys(
+  issues: readonly z.core.$ZodIssue[],
+): Record<string, string> {
+  const fields: Record<string, string> = {};
+  for (const { message, path } of issues) {
+    const name = path
+      .map((part, i) =>
+        typeof part === "number"
+          ? `[${part}]`
+          : `${i ? "." : ""}${String(part)}`,
+      )
+      .join("");
+    fields[name] ??= message;
+  }
+  return fields;
+}
+
 /** Address fields of the maker form, in display order. */
 const addressFields = ["street", "city", "region", "postalCode"] as const;
 /** Maker form fields that can show their own error. */
@@ -165,13 +198,30 @@ type MakerFieldName =
   | "rootUrl"
   | "description"
   | (typeof addressFields)[number]
-  | "countryCode";
+  | "countryCode"
+  | "links";
+/** One link row as the form edits it; a blank name means none. */
+type MakerLinkDraft = {
+  /** Link kind. */
+  kind: MakerLinkKind;
+  /** Optional name. */
+  label: string;
+  /** Address. */
+  url: string;
+};
+/** A link row control that takes focus after the list changes. */
+type LinkFocus = {
+  /** Row index, or -1 for the "Add link" button. */
+  index: number;
+  /** Which control. */
+  control: "add" | "down" | "remove" | "up" | "url";
+};
 /** Maker schema/form feedback normalized by TanStack Form. */
 type MakerValidation = {
   /** Existing global error key. */
   form?: string;
-  /** Existing per-field error keys. */
-  fields?: Partial<Record<MakerFieldName, string>>;
+  /** Per-field error keys by field path, such as `links[0].url`. */
+  fields?: Partial<Record<string, string>>;
 };
 /** Maker failure feedback and any captured files still needing upload. */
 type MakerSaveOutcome = MakerValidation & {
@@ -204,6 +254,8 @@ type MakerEditorEvent =
         countryCode: string;
         /** Existing profile description. */
         description: string;
+        /** Link rows in display order. */
+        links: MakerLinkDraft[];
         /** Existing maker identity. */
         makerId: number | null;
         /** Existing name. */
@@ -266,6 +318,13 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
       region: maker?.location?.region ?? "",
       postalCode: maker?.location?.postalCode ?? "",
       countryCode: maker?.location?.countryCode ?? "",
+      links: (maker?.links ?? []).map(
+        ({ kind, label, url }): MakerLinkDraft => ({
+          kind,
+          label: label ?? "",
+          url,
+        }),
+      ),
       images: [] as File[],
       existingImages: maker?.images ?? [],
     },
@@ -283,14 +342,7 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
         if (!result.success)
           return {
             form: "web.catalog.error.form",
-            fields: Object.fromEntries(
-              Object.entries(result.error.flatten().fieldErrors).map(
-                ([name, errors]) => [
-                  name,
-                  Array.isArray(errors) ? errors[0] : undefined,
-                ],
-              ),
-            ),
+            fields: fieldErrorKeys(result.error.issues),
           };
         return undefined;
       },
@@ -311,17 +363,27 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
           region: value.region,
           postalCode: value.postalCode,
           countryCode: value.countryCode,
+          links: value.links,
           makerId: savedMakerId.current,
         },
         images: value.images,
       });
     },
   });
-  const { name, rootUrl, description, images, existingImages, ...address } =
-    useStore(form.store, (state) => state.values);
+  const {
+    name,
+    rootUrl,
+    description,
+    images,
+    existingImages,
+    links,
+    ...address
+  } = useStore(form.store, (state) => state.values);
   const fieldErrors = useStore(form.store, (state) => state.fieldMeta);
   const formError = useStore(form.store, (state) => state.errorMap.onSubmit);
   const savedMakerId = useRef(maker?.id ?? null);
+  // Read by the next commit's ref callbacks, after a row is added, moved or removed.
+  const linkFocus = useRef<LinkFocus | null>(null);
   const task = useRef<{
     /** Descriptor whose profile mutation must not replay. */
     effect: MakerEditorEffect;
@@ -462,6 +524,38 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
     return key ? t(key as TranslationKey) : undefined;
   }
 
+  /**
+   * Returns the first localized error for one link row field.
+   *
+   * @param index - Row index.
+   * @param field - `url` or `label`.
+   * @returns The localized error, or `undefined` when valid.
+   */
+  function linkErrorFor(index: number, field: "label" | "url") {
+    const key = fieldErrors[`links[${index}].${field}`]?.errors[0];
+    const kind = links[index]?.kind ?? "website";
+    return key
+      ? t(key as TranslationKey, { kind: t(`web.makers.linkKind.${kind}`) })
+      : undefined;
+  }
+
+  /**
+   * Gives a link control focus when the last list change asked for it.
+   *
+   * @param index - Row index, or -1 for "Add link".
+   * @param control - Which control.
+   * @returns A ref callback.
+   */
+  function focusLink(index: number, control: LinkFocus["control"]) {
+    return (node: HTMLElement | null) => {
+      const target = linkFocus.current;
+      if (!node || target?.index !== index || target.control !== control)
+        return;
+      linkFocus.current = null;
+      node.focus();
+    };
+  }
+
   return (
     <AdminPageShell
       breadcrumbItems={[
@@ -513,6 +607,214 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
               value={rootUrl}
             />
           </MakerField>
+          <form.Field mode="array" name="links">
+            {(linksField) => (
+              <fieldset className="grid gap-4 rounded-lg border border-border p-4">
+                <legend className="px-1 text-sm font-semibold">
+                  {t("web.admin.makers.links")}
+                </legend>
+                <p className="m-0 text-sm text-muted-foreground">
+                  {t("web.admin.makers.linksHint")}
+                </p>
+                {links.length ? (
+                  <ol className="m-0 grid list-none gap-3 p-0">
+                    {links.map((link, index) => {
+                      const number = index + 1;
+                      const urlError = linkErrorFor(index, "url");
+                      const labelError = linkErrorFor(index, "label");
+                      return (
+                        // Rows have no id; TanStack Form moves values and errors by index.
+                        <li
+                          className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-[11rem_minmax(0,1fr)]"
+                          key={index}
+                        >
+                          <MakerField label={t("web.admin.makers.linkKind")}>
+                            <select
+                              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                              disabled={busy}
+                              onChange={(event) => {
+                                form.setFieldValue(
+                                  `links[${index}].kind`,
+                                  event.target.value as MakerLinkKind,
+                                );
+                                // The URL's error named the old kind; the next save checks again.
+                                form.setFieldMeta(
+                                  `links[${index}].url`,
+                                  (meta) => ({
+                                    ...meta,
+                                    errorMap: {
+                                      ...meta.errorMap,
+                                      onSubmit: undefined,
+                                    },
+                                  }),
+                                );
+                              }}
+                              value={link.kind}
+                            >
+                              {makerLinkKinds.map((kind) => (
+                                <option key={kind} value={kind}>
+                                  {t(`web.makers.linkKind.${kind}`)}
+                                </option>
+                              ))}
+                            </select>
+                          </MakerField>
+                          <form.Field name={`links[${index}].url`}>
+                            {(field) => (
+                              <MakerField
+                                error={urlError}
+                                label={t("web.admin.makers.linkUrl")}
+                              >
+                                <Input
+                                  aria-invalid={Boolean(urlError)}
+                                  autoComplete="off"
+                                  disabled={busy}
+                                  onChange={(event) =>
+                                    field.handleChange(event.target.value)
+                                  }
+                                  onPaste={(event) => {
+                                    const kind = detectMakerLinkKind(
+                                      event.clipboardData
+                                        .getData("text")
+                                        .trim(),
+                                    );
+                                    if (kind)
+                                      form.setFieldValue(
+                                        `links[${index}].kind`,
+                                        kind,
+                                      );
+                                  }}
+                                  ref={focusLink(index, "url")}
+                                  type="url"
+                                  value={field.state.value}
+                                />
+                              </MakerField>
+                            )}
+                          </form.Field>
+                          <form.Field name={`links[${index}].label`}>
+                            {(field) => (
+                              <MakerField
+                                error={labelError}
+                                label={t("web.admin.makers.linkName")}
+                              >
+                                <Input
+                                  aria-invalid={Boolean(labelError)}
+                                  autoComplete="off"
+                                  disabled={busy}
+                                  maxLength={maxMakerLinkLabelLength}
+                                  onChange={(event) =>
+                                    field.handleChange(event.target.value)
+                                  }
+                                  value={field.state.value}
+                                />
+                              </MakerField>
+                            )}
+                          </form.Field>
+                          <div className="flex gap-2 sm:col-span-2 sm:justify-end">
+                            <Button
+                              aria-label={t("web.admin.makers.moveLinkUp", {
+                                number,
+                              })}
+                              disabled={busy || index === 0}
+                              onClick={() => {
+                                // At the top the up button is disabled, so focus its neighbour.
+                                linkFocus.current = {
+                                  index: index - 1,
+                                  control: index === 1 ? "down" : "up",
+                                };
+                                linksField.moveValue(index, index - 1);
+                              }}
+                              ref={focusLink(index, "up")}
+                              size="icon"
+                              type="button"
+                              variant="outline"
+                            >
+                              <FontAwesomeIcon
+                                aria-hidden="true"
+                                icon={faArrowUp}
+                              />
+                            </Button>
+                            <Button
+                              aria-label={t("web.admin.makers.moveLinkDown", {
+                                number,
+                              })}
+                              disabled={busy || index === links.length - 1}
+                              onClick={() => {
+                                linkFocus.current = {
+                                  index: index + 1,
+                                  control:
+                                    index + 2 === links.length ? "up" : "down",
+                                };
+                                linksField.moveValue(index, index + 1);
+                              }}
+                              ref={focusLink(index, "down")}
+                              size="icon"
+                              type="button"
+                              variant="outline"
+                            >
+                              <FontAwesomeIcon
+                                aria-hidden="true"
+                                icon={faArrowDown}
+                              />
+                            </Button>
+                            <Button
+                              aria-label={t("web.admin.makers.removeLink", {
+                                number,
+                              })}
+                              disabled={busy}
+                              onClick={() => {
+                                linkFocus.current =
+                                  links.length > 1
+                                    ? {
+                                        index: Math.min(
+                                          index,
+                                          links.length - 2,
+                                        ),
+                                        control: "remove",
+                                      }
+                                    : { index: -1, control: "add" };
+                                linksField.removeValue(index);
+                              }}
+                              ref={focusLink(index, "remove")}
+                              size="icon"
+                              type="button"
+                              variant="outline"
+                            >
+                              <FontAwesomeIcon
+                                aria-hidden="true"
+                                icon={faTrash}
+                              />
+                            </Button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                ) : null}
+                {errorFor("links") ? (
+                  <p className="m-0 text-xs text-destructive" role="alert">
+                    {errorFor("links")}
+                  </p>
+                ) : null}
+                <Button
+                  className="w-fit"
+                  disabled={busy || links.length >= maxMakerLinks}
+                  onClick={() => {
+                    linkFocus.current = { index: links.length, control: "url" };
+                    linksField.pushValue({
+                      kind: "website",
+                      label: "",
+                      url: "",
+                    });
+                  }}
+                  ref={focusLink(-1, "add")}
+                  type="button"
+                  variant="outline"
+                >
+                  {t("web.admin.makers.addLink")}
+                </Button>
+              </fieldset>
+            )}
+          </form.Field>
           <fieldset className="grid gap-4 rounded-lg border border-border p-4">
             <legend className="px-1 text-sm font-semibold">
               {t("web.admin.makers.location")}

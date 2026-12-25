@@ -234,13 +234,18 @@ describe("public browsing routes", () => {
     expect(catalog.getPublicMakerDetail).not.toHaveBeenCalled();
   });
 
-  it("returns a maker's location", async () => {
+  it("returns a maker's location and links", async () => {
     const { app, catalog } = setup();
+    const links = [
+      { kind: "website", label: "Store", url: "https://store.example" },
+      { kind: "instagram", label: null, url: "https://instagram.com/maker" },
+    ];
     catalog.getPublicMakerDetail.mockResolvedValueOnce({
       collectionItems: [],
       description: null,
       id: 4,
       images: [],
+      links,
       location,
       name: "Maker",
       products: [],
@@ -249,7 +254,11 @@ describe("public browsing routes", () => {
     } as never);
     const response = await app.request("/api/v0/makers/maker", { headers });
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ location, slug: "maker" });
+    expect(await response.json()).toMatchObject({
+      links,
+      location,
+      slug: "maker",
+    });
   });
 
   it("returns 404 for an unknown maker", async () => {
