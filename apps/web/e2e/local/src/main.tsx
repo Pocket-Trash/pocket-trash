@@ -167,7 +167,7 @@ function MakerMapHarness() {
           },
         ]}
         search={search}
-        searching={false}
+        query={search.q ?? ""}
       />
     </div>
   );

@@ -55,15 +55,18 @@ function MakerMapRoute() {
   const { pins, productTypes } = mapRoute.useLoaderData();
   const { directorySearch } = Route.useLoaderData();
   const search = Route.useSearch();
-  const searching = useRouterState({
+  const query = useRouterState({
     /**
-     * Compares the router's location, which moves to a new search before its
-     * results load, with the shown search.
+     * Reads the query from the router's location, which moves to a new search
+     * before its results load; the shown query once the location leaves.
      *
      * @param state - Router state.
-     * @returns Whether a new query is loading.
+     * @returns The query the search box shows.
      */
-    select: (state) => (state.location.search as MakerMapSearch).q !== search.q,
+    select: (state) =>
+      (state.location.pathname === "/makers/map"
+        ? (state.location.search as MakerMapSearch).q
+        : search.q) ?? "",
   });
   const navigate = useNavigate();
   const router = useRouter();
@@ -89,8 +92,8 @@ function MakerMapRoute() {
       }}
       pins={pins}
       productTypes={productTypes}
+      query={query}
       search={search}
-      searching={searching}
     />
   );
 }

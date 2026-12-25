@@ -12,6 +12,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MapView } from "@/lib/maker-map-projection";
+import { SEARCH_QUERY_DELAY_MS } from "@/lib/search-constants";
 
 /** Controls the `maker-map` flag. */
 const isMakerMapEnabled = vi.hoisted(() => vi.fn());
@@ -350,6 +351,36 @@ describe("maker map route", () => {
       types: "slider",
     });
     expect(container.textContent).not.toContain("Searching…");
+  });
+
+  it("clears a search while it loads", async () => {
+    const router = await open("/makers/map");
+    const release = holdSearch();
+    act(() => {
+      void router.navigate({
+        replace: true,
+        search: { q: "harbour" },
+        to: "/makers/map",
+      });
+    });
+    await wait(0);
+    const box = container.querySelector<HTMLInputElement>(
+      'input[type="search"]',
+    );
+    expect(box?.value).toBe("harbour");
+    act(() => {
+      if (!box) return;
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set?.call(box, "");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await wait(SEARCH_QUERY_DELAY_MS + 50);
+    await release();
+    await wait(0);
+    expect(router.state.location.search).toEqual({});
+    expect(container.textContent).toContain("Map: 2 shown, 2 fitted");
   });
 
   it("loads pins, types and the flag once across searches", async () => {

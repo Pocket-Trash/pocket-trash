@@ -43,10 +43,13 @@ export type MakerMapPageProps = {
   pins: readonly PublicMakerPin[];
   /** Product types, for the chips and the card's type names. */
   productTypes: readonly CatalogProductTypeSummary[];
+  /**
+   * The query in the search box: the router's latest, which runs ahead of
+   * `search.q` while its results load.
+   */
+  query: string;
   /** The URL search: query, types and view. */
   search: MakerMapSearch;
-  /** Whether results for a new query are still loading. */
-  searching: boolean;
 };
 
 /**
@@ -59,8 +62,8 @@ export type MakerMapPageProps = {
  * @param props.onSearchChange - Replaces some keys of the URL search.
  * @param props.pins - Located makers.
  * @param props.productTypes - Product types, for the chips and type names.
- * @param props.search - The URL search.
- * @param props.searching - Whether a new query's results are loading.
+ * @param props.query - The query in the search box.
+ * @param props.search - The URL search, whose results are shown.
  * @returns The maker map page.
  */
 export function MakerMapPage({
@@ -68,8 +71,8 @@ export function MakerMapPage({
   onSearchChange,
   pins,
   productTypes,
+  query,
   search,
-  searching,
 }: MakerMapPageProps) {
   const t = useCatalogCopy();
   const { locale } = useLocale();
@@ -87,19 +90,19 @@ export function MakerMapPage({
       })),
     [locale, pins],
   );
-  const query = search.q ?? "";
+  const shownQuery = search.q ?? "";
   const types = search.types?.split(",") ?? [];
   const { matches, shown } = useMemo(
     () =>
       filterMapMakers(makers, {
-        query,
+        query: shownQuery,
         rankedIds: rankedDirectoryIds(
           directorySearch.items,
           new Set(["maker"]),
         ),
         types: search.types?.split(",") ?? [],
       }),
-    [directorySearch.items, makers, query, search.types],
+    [directorySearch.items, makers, shownQuery, search.types],
   );
   const typeNames: MapProductType[] = productTypes
     .filter(({ isPartOrAccessory }) => !isPartOrAccessory)
@@ -143,7 +146,7 @@ export function MakerMapPage({
             />
             <DirectorySearchStatus
               query={query}
-              status={searching ? "loading" : directorySearch.status}
+              status={query === shownQuery ? directorySearch.status : "loading"}
             />
             {typeNames.length ? (
               <ToggleGroup
@@ -166,7 +169,7 @@ export function MakerMapPage({
               {!makers.length
                 ? t("web.makers.map.noneYet")
                 : !matches.length
-                  ? t("web.makers.map.emptySearch", { query })
+                  ? t("web.makers.map.emptySearch", { query: shownQuery })
                   : !shown.length
                     ? t("web.makers.map.emptyFilters")
                     : t("web.makers.map.shown", { count: shown.length })}
@@ -174,7 +177,7 @@ export function MakerMapPage({
             {makers.length && !matches.length ? (
               <Link
                 className="w-fit underline underline-offset-4"
-                search={{ q: query }}
+                search={{ q: shownQuery }}
                 to="/makers"
               >
                 {t("web.makers.map.searchAll")}
