@@ -31,7 +31,9 @@ The command:
 1. Requires a clean worktree on `main`.
 2. Fetches `origin/main` and tags only after local `HEAD` matches it.
 3. Runs a frozen install, the all-scope high/critical audit, `pnpm format`,
-   `pnpm test`, `pnpm lint`, and `pnpm typecheck`.
+   `pnpm test`, `pnpm lint:code`, and `pnpm typecheck`. The API suite runs the
+   [contract checks](coding-standards-references/testing.md#focused-checks-and-audits)
+   during `pnpm test`.
 4. Reads pending Changesets and chooses the highest bump.
 5. Updates the root and every workspace package version.
 6. Adds Changeset descriptions to `CHANGELOG.md`.
