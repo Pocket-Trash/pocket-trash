@@ -52,10 +52,12 @@ function setup() {
       {
         city: "Stoney Creek",
         countryCode: "CA",
+        id: 4,
         latitude: 43.22,
         longitude: -79.76,
         name: "Maker",
         productTypes: ["pen"],
+        region: "Ontario",
         slug: "maker",
       },
     ]),
