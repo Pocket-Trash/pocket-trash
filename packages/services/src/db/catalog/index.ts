@@ -58,6 +58,7 @@ import {
   geocoderUnavailable,
 } from "../../geocoding.js";
 import { hashLogIdentifier, loggedMutation } from "../../logging.js";
+import { type MakerLink, makerLinksSchema } from "../../maker-links.js";
 import {
   isCompleteOrEmptyAddress,
   type MakerAddress,
@@ -471,6 +472,8 @@ export type CatalogMaker = {
   id: number;
   /** Ordered active images, plus archived images for authorized administration reads. */
   images: CatalogImage[];
+  /** Websites and social links in display order. */
+  links: MakerLink[];
   /** Public address and coordinates; public reads round the coordinates to 2 decimals. */
   location: MakerLocation | null;
   /** Display name. */
@@ -488,7 +491,7 @@ export type SavedCatalogMaker = CatalogMaker & {
 };
 
 /** Public maker directory entry with visibility-filtered catalog totals. */
-export type PublicMakerSummary = CatalogMaker & {
+export type PublicMakerSummary = Omit<CatalogMaker, "links"> & {
   /** Distinct public collection items associated with the maker. */
   collectionItemCount: number;
   /** Distinct approved public products associated with the maker. */
@@ -1512,6 +1515,8 @@ export type CatalogService = {
     address?: MakerAddress;
     /** Optional Markdown profile description. */
     description?: string | null;
+    /** Websites and social links in display order. @default [] */
+    links?: readonly MakerLink[];
     /** Language for the looked-up place name. @default "en-US" */
     locale?: string;
     /**
@@ -2151,6 +2156,8 @@ export type CatalogService = {
     address?: MakerAddress;
     /** Optional Markdown profile description. */
     description: string | null;
+    /** Websites and social links in display order; omit them to keep the stored list. */
+    links?: readonly MakerLink[];
     /** Language for the looked-up place name. @default "en-US" */
     locale?: string;
     /** Maker identifier. */
@@ -3963,6 +3970,7 @@ export function createCatalogService(
         .where(eq(sql`lower(${schema.maker.name})`, input.name.toLowerCase()))
         .limit(1);
       if (taken) throw new Error("Maker name already exists.");
+      const links = parseMakerLinks(input.links ?? []);
       const located = await lookUpChangedAddress(
         input.address,
         emptyMakerAddress,
@@ -4008,11 +4016,12 @@ export function createCatalogService(
               .returning(makerProfileColumns)
               .catch(mapCatalogNameConflict);
             if (!row) throw new Error("Failed to create maker.");
+            await replaceMakerLinks(tx, row.id, links);
             if (dependencies && actorUser) {
               await writeProductAdminAudit(dependencies.audit, tx, {
                 actor: input.actor,
                 actorUser,
-                after: row,
+                after: { ...row, links },
                 definition: productAudit.makerCreated,
                 targetId: row.id,
               });
@@ -4020,6 +4029,7 @@ export function createCatalogService(
             return {
               ...toCatalogMakerProfile(row),
               images: [],
+              links,
               pin: located?.pin ?? null,
             };
           }),
@@ -6202,6 +6212,7 @@ export function createCatalogService(
         .where(eq(schema.maker.id, input.makerId))
         .limit(1);
       if (!stored) throw new Error("Maker does not exist.");
+      const links = input.links && parseMakerLinks(input.links);
       const located = await lookUpChangedAddress(
         input.address,
         storedMakerAddress(stored),
@@ -6243,21 +6254,21 @@ export function createCatalogService(
               .returning(makerProfileColumns)
               .catch(mapCatalogNameConflict);
             if (!after) throw new Error("Maker does not exist.");
+            const linksBefore = await queryMakerLinks(tx, [after.id]);
+            if (links) await replaceMakerLinks(tx, after.id, links);
             if (dependencies && actorUser) {
               await writeProductAdminAudit(dependencies.audit, tx, {
                 actor: input.actor,
                 actorUser,
-                after,
-                before,
+                after: { ...after, links: links ?? toMakerLinks(linksBefore) },
+                before: { ...before, links: toMakerLinks(linksBefore) },
                 definition: productAudit.makerUpdated,
                 targetId: after.id,
               });
             }
             const [profile] = await queryMakerProfiles(tx, true, after.id);
-            return {
-              ...(profile ?? { ...toCatalogMakerProfile(after), images: [] }),
-              pin: located?.pin ?? null,
-            };
+            if (!profile) throw new Error("Maker does not exist.");
+            return { ...profile, pin: located?.pin ?? null };
           }),
         attributes,
       );
@@ -13694,12 +13705,95 @@ async function queryMakerProfiles(
       ),
     )
     .orderBy(asc(schema.makerImage.position), asc(schema.makerImage.id));
+  const links = await queryMakerLinks(
+    db,
+    makers.map(({ id }) => id),
+  );
   return makers.map((maker) => ({
     ...toCatalogMakerProfile(maker),
     images: images
       .filter((image) => image.makerId === maker.id)
       .map(toCatalogImage),
+    links: toMakerLinks(links.filter((link) => link.makerId === maker.id)),
   }));
+}
+
+/**
+ * Loads the links of some makers in display order.
+ *
+ * @param db - Application database or transaction.
+ * @param makerIds - Makers to load links for.
+ * @returns Link rows with their maker ids.
+ * @rejects When the query fails.
+ */
+async function queryMakerLinks(
+  db: Pick<Database, "select">,
+  makerIds: readonly number[],
+) {
+  return await db
+    .select({
+      kind: schema.makerLink.kind,
+      label: schema.makerLink.label,
+      makerId: schema.makerLink.makerId,
+      url: schema.makerLink.url,
+    })
+    .from(schema.makerLink)
+    .where(inArray(schema.makerLink.makerId, [...makerIds]))
+    .orderBy(asc(schema.makerLink.position));
+}
+
+/**
+ * Drops the maker id from link rows.
+ *
+ * @param rows - Link rows in display order.
+ * @returns The links.
+ */
+function toMakerLinks(
+  rows: readonly (MakerLink & {
+    /** Owning maker. */
+    makerId: number;
+  })[],
+): MakerLink[] {
+  return rows.map(({ kind, label, url }) => ({ kind, label, url }));
+}
+
+/**
+ * Replaces a maker's whole link list, keeping the given order.
+ *
+ * @param tx - Transaction that also writes the maker.
+ * @param makerId - Maker to update.
+ * @param links - Validated links in display order.
+ * @returns Completion after the write.
+ * @rejects When the delete or insert fails.
+ */
+async function replaceMakerLinks(
+  tx: Pick<Database, "delete" | "insert">,
+  makerId: number,
+  links: readonly MakerLink[],
+) {
+  await tx
+    .delete(schema.makerLink)
+    .where(eq(schema.makerLink.makerId, makerId));
+  if (links.length)
+    await tx
+      .insert(schema.makerLink)
+      .values(links.map((link, position) => ({ ...link, makerId, position })));
+}
+
+/**
+ * Validates a submitted link list with the shared rules.
+ *
+ * @param links - Links from the caller.
+ * @returns The trimmed links.
+ * @throws With the first problem's translation key when a link is invalid.
+ */
+function parseMakerLinks(links: readonly MakerLink[]): MakerLink[] {
+  const parsed = makerLinksSchema.safeParse(links);
+  if (!parsed.success)
+    throw new Error(
+      parsed.error.issues[0]?.message ?? "web.catalog.error.form",
+    );
+  return parsed.data;
 }
 
 /** Maker columns selected for profile reads, save results and audit snapshots. */
@@ -13779,7 +13873,7 @@ function storedMakerAddress(row: MakerProfileRow): MakerAddress {
  */
 function toCatalogMakerProfile(
   row: MakerProfileRow,
-): Omit<CatalogMaker, "images"> {
+): Omit<CatalogMaker, "images" | "links"> {
   const { latitude, longitude } = row;
   const address = storedMakerAddress(row);
   return {

@@ -200,6 +200,7 @@ const maker: CatalogMaker = {
   rootUrl: null,
   description: "Profile",
   images: [],
+  links: [],
   location: null,
 };
 /** Existing canonical material profile. */

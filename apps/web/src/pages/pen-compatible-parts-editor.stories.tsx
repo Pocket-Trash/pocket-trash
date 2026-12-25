@@ -116,6 +116,7 @@ const options: CatalogOptions = {
       description: null,
       id: 1000,
       images: [],
+      links: [],
       location: null,
       name: "Test Maker",
       rootUrl: null,

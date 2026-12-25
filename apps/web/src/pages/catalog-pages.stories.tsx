@@ -263,6 +263,7 @@ const maker: PublicMakerDetail = {
   description: "KAP EDC makes **precision-machined** everyday carry products.",
   id: product.makerId,
   images: [productImage],
+  links: [],
   location: {
     city: "Hamilton",
     countryCode: "CA",
