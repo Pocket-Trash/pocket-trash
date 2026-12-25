@@ -50,6 +50,7 @@ export type UserServices = {
     | "listProducts"
     | "listProductTypes"
     | "listPublicProductTypeTrends"
+    | "listPublicMakerPins"
     | "listPublicMakers"
     | "listPublicMaterials"
     | "listRefillCompatibilityGroups"

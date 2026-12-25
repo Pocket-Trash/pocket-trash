@@ -81,6 +81,26 @@ const MakerSchema = z.object({
   slug: z.string(),
 });
 
+/** A located maker as the maker map shows it. */
+const MakerPinSchema = z
+  .object({
+    city: z.string().nullable(),
+    countryCode: z
+      .string()
+      .openapi({ description: "ISO 3166-1 alpha-2 country code." }),
+    latitude: z
+      .number()
+      .openapi({ description: "Rounded to 2 decimals, about 1 km." }),
+    longitude: z.number().openapi({ description: "Rounded to 2 decimals." }),
+    name: z.string(),
+    productTypes: z.array(z.string()).openapi({
+      description:
+        "Top-level product type slugs of the maker's public products, by type name.",
+    }),
+    slug: z.string(),
+  })
+  .openapi("MakerPin");
+
 /** Catalog and collection counts for a maker or material. */
 const counts = {
   collectionItemCount: z.number().int(),
@@ -467,6 +487,31 @@ export function registerPublicRoutes(
         ),
         200,
       );
+    },
+    validationHook,
+  );
+
+  api.openapi(
+    createRoute({
+      method: "get",
+      // Before /makers/{makerSlug}; no maker can take the slug "map".
+      path: "/makers/map",
+      operationId: "listPublicMakerPins",
+      summary: "List makers for the map",
+      tags: ["Public"],
+      security,
+      middleware: [read],
+      responses: {
+        ...ok(
+          z.array(MakerPinSchema),
+          "Located makers with their top-level product types.",
+        ),
+        ...commonResponses,
+      },
+    }),
+    async (context) => {
+      const { services } = context.get("userRuntime");
+      return context.json(await services.catalog.listPublicMakerPins(), 200);
     },
     validationHook,
   );
