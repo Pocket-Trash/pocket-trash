@@ -1488,11 +1488,8 @@ export async function seedMakerProfiles(
         if (matching.objectPath !== target.objectPath)
           await db
             .update(makerImage)
-            .set({
-              objectPath: target.objectPath,
-              uploadedByClerkId: storageOwned ? seedOwnerClerkId : null,
-              url: target.url,
-            })
+            // The uploader stays, since an admin may have uploaded these bytes.
+            .set({ objectPath: target.objectPath, url: target.url })
             .where(eq(makerImage.id, matching.id));
         continue;
       }

@@ -213,7 +213,7 @@ describe("maker profile seed", () => {
     expect(light?.objectPath).toMatch(
       new RegExp(`^images/preview/makers/${makerId}/`),
     );
-    expect(light?.uploadedByClerkId).toBeNull();
+    expect(light?.uploadedByClerkId).toBe(seedOwnerClerkId);
     // The shared preview object already exists, so nothing is uploaded.
     expect(uploads).toHaveLength(0);
   });
