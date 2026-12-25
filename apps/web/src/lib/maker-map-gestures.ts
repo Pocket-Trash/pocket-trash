@@ -34,7 +34,7 @@ const ZOOM_DURATION = 250;
 
 /** What the map gestures need from the component. */
 export type MapGestureOptions = {
-  /** Every maker on the map, for the first view and "show all". */
+  /** Places the first view and "show all" fit: the search's matches, or every maker. */
   allPoints: readonly GeoPoint[];
   /** View to open at, or `null` to fit every maker. */
   initialView: MapView | null;
@@ -51,6 +51,8 @@ export type MapGestureOptions = {
    * @param view - The view at rest.
    */
   onViewSettled?: (view: MapView) => void;
+  /** Whether to fit `allPoints` once attached to a shown map, because they changed. */
+  refit?: boolean;
   /** Store the transform is written to. */
   viewport: ViewportSource;
 };
@@ -278,6 +280,7 @@ export function mountMapGestures(
     );
     viewport.register(commands);
     started = true;
+    if (current.ready && options.refit) commands.fit(options.allPoints);
   };
   const observer = new ResizeObserver(() => {
     const before = { ...size };

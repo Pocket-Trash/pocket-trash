@@ -32,6 +32,7 @@ import {
 } from "@/lib/maker-map-clusters";
 import { mountMapGestures } from "@/lib/maker-map-gestures";
 import {
+  type GeoPoint,
   type MapView,
   NORTH_Y,
   WORLD_HEIGHT,
@@ -54,7 +55,12 @@ export type MapProductType = {
 
 /** What the maker map shows. */
 export type MakerMapProps = {
-  /** View to open at; omitted, the map fits every maker. */
+  /**
+   * Places the first view and "show all" fit: the search's matches, or every
+   * maker. The map fits them again when they change.
+   */
+  home: readonly GeoPoint[];
+  /** View to open at; omitted, the map fits `home`. */
   initialView?: MapView | null;
   /** Located makers. */
   makers: readonly MapMaker[];
@@ -238,10 +244,11 @@ function focusIsLost(region: HTMLElement | null): boolean {
  * Shows located makers on a pannable, zoomable world map. Nearby makers merge
  * into count groups; same-spot makers fan out at the closest zoom.
  *
- * @param props - Makers, product type names and view callbacks.
+ * @param props - Makers, the places to fit, product type names and view callbacks.
  * @returns The map region with its controls, attribution and hint.
  */
 export function MakerMap({
+  home,
   initialView = null,
   makers,
   onViewSettled,
@@ -272,6 +279,8 @@ export function MakerMap({
     },
   });
   const firstView = useRef(initialView);
+  // The places last fitted, so a new `home` with the same places doesn't refit.
+  const fitted = useRef<string | null>(null);
   const region = useRef<HTMLDivElement | null>(null);
   // Read through a ref so a parent's new callback doesn't re-attach gestures.
   const settled = useRef(onViewSettled);
@@ -281,8 +290,13 @@ export function MakerMap({
     (node: HTMLDivElement | null) => {
       region.current = node;
       if (!node) return;
+      const places = home
+        .map(({ latitude, longitude }) => `${latitude},${longitude}`)
+        .join(";");
+      const refit = fitted.current !== null && fitted.current !== places;
+      fitted.current = places;
       return mountMapGestures(node, {
-        allPoints: makers,
+        allPoints: home,
         initialView: firstView.current,
         /** Hides the card. */
         onEscape: () => {
@@ -304,10 +318,11 @@ export function MakerMap({
         onViewSettled: (settledView) => {
           settled.current?.(settledView);
         },
+        refit,
         viewport,
       });
     },
-    [dispatch, makers, viewport],
+    [dispatch, home, viewport],
   );
 
   /** Moves focus to the region when the focused marker unmounts and nothing holds its maker. */
