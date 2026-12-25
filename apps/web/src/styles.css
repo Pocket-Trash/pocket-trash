@@ -6,7 +6,9 @@
 
 @custom-variant dark (&:is(.dark *));
 
-:root {
+/* .light previews the light theme inside the dark one. */
+:root,
+.light {
   color-scheme: light;
   --background: #f7f7f7;
   --foreground: #333333;

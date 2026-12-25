@@ -10,6 +10,7 @@ import type {
   CatalogProductTypeSummary,
   CatalogService,
   CatalogTerminologyAlias,
+  MakerLogos,
   PensAdminWriteInput,
   PublicActivityTrends,
   PublicCollectionItemTrends,
@@ -980,12 +981,13 @@ export const getPublicMakerDetail = createServerFn({ method: "GET" })
     const { s } = await import("@/lib/services");
     const maker = await s.db.catalog.getPublicMakerDetail(data.slug);
     if (!maker) return null;
-    const [images, products, collectionItems] = await Promise.all([
+    const [images, products, collectionItems, logo] = await Promise.all([
       signCatalogImageUrls(maker.images),
       signPublicCatalogProducts(maker.products),
       Promise.all(maker.collectionItems.map(signPublicCollectionItem)),
+      signMakerLogos(maker.logo),
     ]);
-    return { ...maker, collectionItems, images, products };
+    return { ...maker, collectionItems, images, logo, products };
   });
 
 /**
@@ -1004,7 +1006,11 @@ export const getAdminMaker = createServerFn({ method: "GET" })
       makerId: data.makerId,
     });
     return maker
-      ? { ...maker, images: await signCatalogImageUrls(maker.images) }
+      ? {
+          ...maker,
+          images: await signCatalogImageUrls(maker.images),
+          logo: await signMakerLogos(maker.logo),
+        }
       : null;
   });
 
@@ -2637,6 +2643,22 @@ async function signCollectionOwners(
 }
 
 /**
+ * Signs a maker's logo URLs when Bunny CDN credentials are configured.
+ *
+ * @param logo - The maker's logo for each theme.
+ * @returns The logos with signed URLs.
+ * @rejects If the signing modules fail to load or sign a logo.
+ */
+async function signMakerLogos(logo: MakerLogos): Promise<MakerLogos> {
+  const [dark = null, light = null] = await Promise.all(
+    [logo.dark, logo.light].map(async (image) =>
+      image ? ((await signCatalogImageUrls([image]))[0] ?? null) : null,
+    ),
+  );
+  return { dark, light };
+}
+
+/**
  * Signs catalog image URLs when Bunny CDN credentials are configured.
  *
  * @param images - Catalog images whose URLs may need signing.
@@ -2644,7 +2666,7 @@ async function signCollectionOwners(
  * @rejects If the signing modules fail to load or sign an image.
  * @template T - Catalog image subtype preserved by the operation.
  */
-async function signCatalogImageUrls<T extends CatalogImage>(
+async function signCatalogImageUrls<T extends Pick<CatalogImage, "objectPath">>(
   images: T[],
 ): Promise<T[]> {
   const [{ signImageUrl, signImages }, { serverEnv }] = await Promise.all([
