@@ -29,3 +29,19 @@ export function useCatalogCopy() {
     return formatTranslation(key as TranslationKey, values, "en-US");
   };
 }
+
+/**
+ * Returns the type's name; the harness has no actuator types to relabel.
+ *
+ * @param _t - Catalog formatter.
+ * @param _slug - Product type slug.
+ * @param fallback - The type's name.
+ * @returns The name.
+ */
+export function catalogProductTypeLabel(
+  _t: ReturnType<typeof useCatalogCopy>,
+  _slug: string | null | undefined,
+  fallback: string,
+) {
+  return fallback;
+}
