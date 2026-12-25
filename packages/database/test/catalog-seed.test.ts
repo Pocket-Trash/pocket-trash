@@ -20,6 +20,7 @@ import {
   sliderFixtureCatalog,
   sliderFixtureOwnerClerkId,
 } from "../scripts/seed.js";
+import { machinedpensMakers } from "../scripts/seed-data/machinedpens-makers.js";
 import type { createDb } from "../src/client.js";
 import {
   color,
@@ -170,6 +171,9 @@ function createSeedDb() {
           };
           insert();
           return {
+            returning: vi.fn(async () =>
+              table === maker ? [makers.get(value.name.toLowerCase())] : [],
+            ),
             onConflictDoUpdate: vi.fn(
               async (config?: {
                 /** Values updated on conflict. */
@@ -678,7 +682,11 @@ describe("catalog seed", () => {
       imageAlt: "No image set",
       imageUrl: "https://cdn.pocket-trash.app/assets/static/no-image.png",
     });
-    expect(state.makers.size).toBe(seedMakers.length);
+    // Makers on both lists (Autmog, Inventery, Novel Carry, Magnus) are seeded once.
+    expect(state.makers.size).toBe(
+      new Set([...seedMakers, ...machinedpensMakers].map(({ slug }) => slug))
+        .size,
+    );
     expect(state.materials.size).toBe(seedMaterials.length);
     expect(state.materials.has("m390-steel")).toBe(false);
     expect(state.db.insert).toHaveBeenCalledWith(materialSpecific);
