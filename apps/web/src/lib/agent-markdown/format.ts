@@ -142,6 +142,7 @@ export function signedImageUrl(value: string) {
  *
  * @param images - Stored images.
  * @returns Images without trashed ones, sorted by position.
+ * @template T - Image record.
  */
 export function liveImages<T extends MarkdownImage>(images: readonly T[]) {
   return images
@@ -184,6 +185,7 @@ export function leadImage(image: MarkdownImage | undefined, alt: string) {
  * @param images - Stored images.
  * @param alt - Describes what one image shows.
  * @returns Markdown section, or `undefined` when there are no live images.
+ * @template T - Image record.
  */
 export function imageSection<T extends MarkdownImage>(
   images: readonly T[],

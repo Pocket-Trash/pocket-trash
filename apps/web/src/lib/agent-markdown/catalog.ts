@@ -83,8 +83,12 @@ function typeName(
  * @param product.slug - Product slug.
  * @returns Site path.
  */
-const productHref = (product: { productTypeSlug: string; slug: string }) =>
-  `/products/${product.productTypeSlug}/${product.slug}`;
+const productHref = (product: {
+  /** Type slug. */
+  productTypeSlug: string;
+  /** Product slug. */
+  slug: string;
+}) => `/products/${product.productTypeSlug}/${product.slug}`;
 
 /**
  * Builds a material component's address.
@@ -231,12 +235,14 @@ function searchStatus(query: string, status: DirectorySearchState["status"]) {
  * @param query - Search text.
  * @param ids - Ranked record IDs.
  * @returns Records to show.
+ * @template T - Record with an ID.
  */
-function ranked<T extends { id: number }>(
-  records: readonly T[],
-  query: string,
-  ids: number[],
-) {
+function ranked<
+  T extends {
+    /** Record ID. */
+    id: number;
+  },
+>(records: readonly T[], query: string, ids: number[]) {
   if (!query.trim()) return [...records];
   const byId = new Map(records.map((record) => [record.id, record]));
   return ids.flatMap((id) => byId.get(id) ?? []);
@@ -417,6 +423,13 @@ export function productPage({ loaderData }: MarkdownMatch) {
   const detail = (label: string, value: string | false | null | undefined) =>
     value ? `- ${label}: ${value}` : undefined;
   const isSlider = product.productTypeSlug === "slider";
+  /**
+   * Links an included part, or names the fallback when there is none.
+   *
+   * @param component - Included part.
+   * @param fallback - Text for no part.
+   * @returns Link or text.
+   */
   const included = (
     component: CatalogProduct["includedPlate"],
     fallback: TranslationKey,
@@ -573,44 +586,6 @@ type MakersData = {
 };
 
 /**
- * Lists makers or materials with their counts and lead image.
- *
- * @param records - Records in display order.
- * @param href - Builds a record's address.
- * @param image - Picks a record's lead image and what it shows.
- * @returns Markdown list lines.
- */
-function directoryList<
-  T extends {
-    /** Public collection items. */
-    collectionItemCount: number;
-    /** Display name. */
-    name: string;
-    /** Public products. */
-    productCount: number;
-  },
->(
-  records: readonly T[],
-  href: (record: T) => string,
-  image: (record: T) => [MarkdownImage | undefined, string],
-) {
-  return records
-    .map((record) =>
-      [
-        `- ${link(record.name, href(record))}`,
-        t("web.makers.productCount", { count: record.productCount }),
-        t("web.makers.collectionItemCount", {
-          count: record.collectionItemCount,
-        }),
-        leadImage(...image(record)),
-      ]
-        .filter(Boolean)
-        .join(" · "),
-    )
-    .join("\n");
-}
-
-/**
  * Makers directory: popular makers, then every maker or the search matches.
  *
  * @param match - Loaded route.
@@ -660,7 +635,20 @@ export function makersPage({ loaderData, search }: MarkdownMatch) {
           .join("\n"),
       ).trimEnd(),
     makers.length
-      ? directoryList(makers, (maker) => `/makers/${maker.slug}`, image)
+      ? makers
+          .map((maker) =>
+            [
+              `- ${link(maker.name, `/makers/${maker.slug}`)}`,
+              t("web.makers.productCount", { count: maker.productCount }),
+              t("web.makers.collectionItemCount", {
+                count: maker.collectionItemCount,
+              }),
+              leadImage(...image(maker)),
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          )
+          .join("\n")
       : t("web.makers.empty"),
     listExpiry(makers.map((maker) => image(maker)[0])),
   );
