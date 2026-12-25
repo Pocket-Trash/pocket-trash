@@ -237,6 +237,7 @@ export {
 export { hashLogIdentifier } from "./logging.js";
 export type { MakerLink, MakerLinkKind } from "./maker-links.js";
 export type { MakerAddress, MakerLocation } from "./maker-location.js";
+export type { MakerPhone } from "./maker-phone.js";
 export type {
   DimensionMeasurement,
   DimensionUnit,

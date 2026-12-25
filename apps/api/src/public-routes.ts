@@ -83,6 +83,18 @@ const MakerLinkSchema = z
   })
   .openapi("MakerLink");
 
+/** A maker's phone number in two forms. */
+const MakerPhoneSchema = z
+  .object({
+    display: z.string().openapi({
+      description: "International format, such as +1 604 555 0142.",
+    }),
+    e164: z.string().openapi({
+      description: "E.164 form for tel: links, such as +16045550142.",
+    }),
+  })
+  .openapi("MakerPhone");
+
 /** A maker with gallery images. */
 const MakerSchema = z.object({
   description: z.string().nullable(),
@@ -546,6 +558,7 @@ export function registerPublicRoutes(
             links: z.array(MakerLinkSchema).openapi({
               description: "Websites and social links in display order.",
             }),
+            phone: MakerPhoneSchema.nullable(),
             products: z.array(ProductSchema),
           }).openapi("MakerDetail"),
           "The maker, its products, and public items.",
@@ -569,6 +582,7 @@ export function registerPublicRoutes(
           links: maker.links,
           location: maker.location,
           name: maker.name,
+          phone: maker.phone,
           products: await toProducts(maker.products, services),
           rootUrl: maker.rootUrl,
           slug: maker.slug,

@@ -14,10 +14,13 @@ import {
   faXTwitter,
   faYoutube,
 } from "@awesome.me/kit-64c2f1f813/icons/classic/brands";
-import { faLinkSimple } from "@awesome.me/kit-64c2f1f813/icons/classic/light";
+import {
+  faLinkSimple,
+  faMessage,
+} from "@awesome.me/kit-64c2f1f813/icons/classic/light";
 import type { IconDefinition } from "@fortawesome/fontawesome-svg-core";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import type { MakerLink, MakerLinkKind } from "@package/services";
+import type { MakerLink, MakerLinkKind, MakerPhone } from "@package/services";
 import { useId } from "react";
 import { useCatalogCopy } from "@/lib/catalog-copy";
 
@@ -52,23 +55,29 @@ export function displayLinkUrl(url: string): string {
   return url.replace(/^https:\/\/(?:www\.)?/, "").replace(/\/$/, "");
 }
 
+/** The icon shown before the phone number. */
+// shortcut: the Kit has no light phone yet; switch to faPhone once Roy adds it.
+const phoneIcon = faMessage;
+
 /** Properties for a maker's contact and links section. */
 interface MakerLinkListProps {
   /** Websites and social links in the admin's order. */
   links: readonly MakerLink[];
+  /** Phone number, listed before the links. */
+  phone: MakerPhone | null;
   /** The maker's main website, listed first. */
   rootUrl: string | null;
 }
 
 /**
- * Lists a maker's websites, then social links, under "Contact and links".
- * Each line is the kind's icon, a colon and the link; a named link shows its
+ * Lists a maker's phone, websites, then social links, under "Contact and
+ * links". Each line is an icon, a colon and the link; a named link shows its
  * name as the link text.
  *
- * @param props - Links and main website.
- * @returns The section, or nothing when the maker has no links.
+ * @param props - Phone, links and main website.
+ * @returns The section, or nothing when the maker has no phone or links.
  */
-export function MakerLinkList({ links, rootUrl }: MakerLinkListProps) {
+export function MakerLinkList({ links, phone, rootUrl }: MakerLinkListProps) {
   const t = useCatalogCopy();
   const headingId = useId();
   const lines: MakerLink[] = [
@@ -78,13 +87,32 @@ export function MakerLinkList({ links, rootUrl }: MakerLinkListProps) {
     ...links.filter(({ kind }) => kind === "website"),
     ...links.filter(({ kind }) => kind !== "website"),
   ];
-  if (!lines.length) return null;
+  if (!lines.length && !phone) return null;
   return (
     <section aria-labelledby={headingId} className="grid gap-3">
       <h2 className="m-0 text-xl font-semibold" id={headingId}>
         {t("web.makers.contactAndLinks")}
       </h2>
       <ul className="m-0 grid list-none gap-2 p-0 text-sm">
+        {phone && (
+          <li className="flex items-baseline gap-2">
+            <FontAwesomeIcon
+              aria-hidden="true"
+              className="size-4 shrink-0 self-center text-muted-foreground"
+              icon={phoneIcon}
+            />
+            <span className="min-w-0">
+              <span className="sr-only">{t("web.makers.phone")}: </span>
+              <span aria-hidden="true">: </span>
+              <a
+                className="underline underline-offset-2"
+                href={`tel:${phone.e164}`}
+              >
+                {phone.display}
+              </a>
+            </span>
+          </li>
+        )}
         {lines.map(({ kind, label, url }, index) => (
           // The main website may repeat as a link, so the URL alone is not unique.
           <li className="flex items-baseline gap-2" key={`${index}-${url}`}>

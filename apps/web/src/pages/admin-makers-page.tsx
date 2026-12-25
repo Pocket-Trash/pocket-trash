@@ -196,6 +196,7 @@ const addressFields = ["street", "city", "region", "postalCode"] as const;
 type MakerFieldName =
   | "name"
   | "rootUrl"
+  | "phone"
   | "description"
   | (typeof addressFields)[number]
   | "countryCode"
@@ -260,6 +261,8 @@ type MakerEditorEvent =
         makerId: number | null;
         /** Existing name. */
         name: string;
+        /** Phone number as typed. */
+        phone: string;
         /** Postal code. */
         postalCode: string;
         /** Province or state. */
@@ -312,6 +315,7 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
     defaultValues: {
       name: maker?.name ?? "",
       rootUrl: maker?.rootUrl ?? "",
+      phone: maker?.phone?.display ?? "",
       description: maker?.description ?? "",
       street: maker?.location?.street ?? "",
       city: maker?.location?.city ?? "",
@@ -357,6 +361,7 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
         values: {
           name: value.name,
           rootUrl: value.rootUrl,
+          phone: value.phone,
           description: value.description,
           street: value.street,
           city: value.city,
@@ -373,6 +378,7 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
   const {
     name,
     rootUrl,
+    phone,
     description,
     images,
     existingImages,
@@ -605,6 +611,21 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
               }
               type="url"
               value={rootUrl}
+            />
+          </MakerField>
+          <MakerField
+            error={errorFor("phone")}
+            label={t("web.admin.makers.phone")}
+          >
+            <Input
+              aria-invalid={Boolean(errorFor("phone"))}
+              autoComplete="off"
+              disabled={busy}
+              onChange={(event) =>
+                form.setFieldValue("phone", event.target.value)
+              }
+              type="tel"
+              value={phone}
             />
           </MakerField>
           <form.Field mode="array" name="links">

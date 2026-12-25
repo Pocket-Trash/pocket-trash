@@ -209,6 +209,8 @@ export const makerProfileSchema = z
     locale: z.enum(SUPPORTED_LOCALES).optional(),
     makerId: idSchema.nullable(),
     name: slugNameSchema,
+    /** Phone as typed; the server checks it with the address country. */
+    phone: z.string().trim().max(40, "web.admin.makers.phoneInvalid"),
     rootUrl: optionalUrlSchema,
   })
   .refine(isCompleteOrEmptyAddress, incompleteAddressIssue);
@@ -1028,6 +1030,7 @@ export const saveAdminMaker = createServerFn({ method: "POST" })
       links: parsed.data.links,
       locale: parsed.data.locale,
       name: parsed.data.name,
+      phone: parsed.data.phone || null,
       rootUrl: parsed.data.rootUrl,
     };
     try {
@@ -2378,6 +2381,16 @@ function mutationFailure(error: unknown) {
             : "name"]: [error.message],
       },
       formError: error.message,
+      ok: false as const,
+      requiresConfirmation: false as const,
+    };
+  if (
+    error instanceof Error &&
+    error.message.startsWith("web.admin.makers.phone")
+  )
+    return {
+      fieldErrors: { phone: [error.message] },
+      formError: "web.catalog.error.form",
       ok: false as const,
       requiresConfirmation: false as const,
     };

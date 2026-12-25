@@ -251,6 +251,7 @@ function maker(): PublicMakerDetail {
     id: 1,
     images: [],
     links: [],
+    phone: null,
     location: null,
     name: "Maker",
     products: [],

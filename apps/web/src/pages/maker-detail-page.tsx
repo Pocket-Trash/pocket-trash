@@ -100,7 +100,11 @@ export function MakerDetailPage({
             markdown={maker.description}
           />
         ) : null}
-        <MakerLinkList links={maker.links} rootUrl={maker.rootUrl} />
+        <MakerLinkList
+          links={maker.links}
+          phone={maker.phone}
+          rootUrl={maker.rootUrl}
+        />
         <RelatedProducts
           onPageChange={onProductsPageChange}
           page={productsPage}
