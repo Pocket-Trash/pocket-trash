@@ -41,6 +41,7 @@ import {
   userNotification,
   userSettings,
 } from "../src/schema/index.js";
+import { machinedpensMakers } from "./seed-data/machinedpens-makers.js";
 
 /**
  * Users required in shared non-production databases.
@@ -1008,7 +1009,10 @@ export async function seedCatalog(db: ReturnType<typeof createDb>) {
   }
 
   const existingMakers = await db.select().from(maker);
-  for (const value of seedMakers as readonly SeedMaker[]) {
+  for (const value of [
+    ...seedMakers,
+    ...machinedpensMakers,
+  ] as readonly SeedMaker[]) {
     const rootUrl = normalizeSeedUrl(value.rootUrl);
     if (rootUrl && !rootUrl.startsWith("https://"))
       throw new Error(`Seed maker ${value.slug} website must use HTTPS.`);
@@ -1020,12 +1024,18 @@ export async function seedCatalog(db: ReturnType<typeof createDb>) {
       continue;
     }
     if (!existing) {
-      await db.insert(maker).values({
-        ...(value.location ? seedLocationColumns(value.location) : {}),
-        name: value.name,
-        rootUrl,
-        slug: value.slug,
-      });
+      // Later entries can name the same maker, so they must see this row.
+      existingMakers.push(
+        ...(await db
+          .insert(maker)
+          .values({
+            ...(value.location ? seedLocationColumns(value.location) : {}),
+            name: value.name,
+            rootUrl,
+            slug: value.slug,
+          })
+          .returning()),
+      );
       continue;
     }
     // An existing maker keeps its name and website (N15); only a rename alias changes them.
@@ -1039,6 +1049,8 @@ export async function seedCatalog(db: ReturnType<typeof createDb>) {
         updatedAt: new Date(),
       })
       .where(eq(maker.id, existing.id));
+    if (renamed)
+      Object.assign(existing, { name: value.name, slug: value.slug });
   }
 
   for (const value of seedMaterials) {

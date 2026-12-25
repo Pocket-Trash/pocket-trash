@@ -85,6 +85,7 @@ test("database detection includes schema and seed changes", (context) => {
     ["pnpm-lock.yaml", false],
     ["packages/database/scripts/seed.ts", true],
     ["packages/database/seed-data/catalog.json", true],
+    ["packages/database/scripts/seed-data/machinedpens-makers.ts", true],
     ["packages/database/src/schema/topic.ts", true],
     ["packages/database/drizzle/20261008000000_topic/migration.sql", true],
     ["packages/database/drizzle/20261008000000_topic/snapshot.json", true],
