@@ -113,6 +113,7 @@ const MakerPinSchema = z
     countryCode: z
       .string()
       .openapi({ description: "ISO 3166-1 alpha-2 country code." }),
+    id: z.number().int(),
     latitude: z
       .number()
       .openapi({ description: "Rounded to 2 decimals, about 1 km." }),
@@ -122,6 +123,7 @@ const MakerPinSchema = z
       description:
         "Top-level product type slugs of the maker's public products, by type name.",
     }),
+    region: z.string().nullable(),
     slug: z.string(),
   })
   .openapi("MakerPin");

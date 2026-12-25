@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-router";
 import { slugPattern } from "@/lib/catalog";
 import { getPublicMakerDetail } from "@/lib/catalog-api";
+import { isMakerMapEnabled } from "@/lib/feature-flags";
 import {
   isCanonicalMakerSearch,
   type MakerDetailSearch,
@@ -59,18 +60,22 @@ export const Route = createFileRoute("/makers/$slug")({
     }
   },
   /**
-   * Loads the requested public maker detail.
+   * Loads the requested public maker detail and whether the map is on.
    *
    * @param context - Route loader context.
    * @param context.params - Validated maker parameters.
-   * @returns The public maker profile and related catalog data.
+   * @returns The public maker profile with its related catalog data, and the map flag.
    * @throws When the maker does not exist.
    * @rejects When maker detail loading fails.
    */
   loader: async ({ params }) => {
-    const maker = await getPublicMakerDetail({ data: { slug: params.slug } });
+    const [maker, mapEnabled] = await Promise.all([
+      getPublicMakerDetail({ data: { slug: params.slug } }),
+      // A failed flag check hides the link instead of failing the page.
+      isMakerMapEnabled().catch(() => false),
+    ]);
     if (!maker) throw notFound();
-    return maker;
+    return { maker, mapEnabled };
   },
   component: MakerDetailRoute,
 });
@@ -81,7 +86,7 @@ export const Route = createFileRoute("/makers/$slug")({
  * @returns The routed maker detail page.
  */
 function MakerDetailRoute() {
-  const maker = Route.useLoaderData();
+  const { maker, mapEnabled } = Route.useLoaderData();
   const search = Route.useSearch();
   const navigate = useNavigate();
   /**
@@ -107,6 +112,7 @@ function MakerDetailRoute() {
     <MakerDetailPage
       collectionItemsPage={(search.collectionItemsPage ?? 1) - 1}
       maker={maker}
+      mapEnabled={mapEnabled}
       onCollectionItemsPageChange={(page, options) =>
         updatePage("collectionItemsPage", page, options)
       }

@@ -7,6 +7,7 @@ import type { MapMaker } from "@/lib/maker-map-clusters";
  */
 export const mapMakerFixtures: readonly MapMaker[] = [
   {
+    id: 1,
     place: "Vancouver, Canada",
     latitude: 49.26,
     longitude: -123.11,
@@ -15,6 +16,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "autmog",
   },
   {
+    id: 2,
     place: "Edmonton, Canada",
     latitude: 53.55,
     longitude: -113.49,
@@ -23,6 +25,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "confounded-machine",
   },
   {
+    id: 3,
     place: "Stoney Creek, Canada",
     latitude: 43.22,
     longitude: -79.76,
@@ -31,6 +34,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "grimsmo",
   },
   {
+    id: 4,
     place: "San Francisco, United States",
     latitude: 37.79,
     longitude: -122.41,
@@ -39,6 +43,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "maxmadco",
   },
   {
+    id: 5,
     place: "San Francisco, United States",
     latitude: 37.79,
     longitude: -122.41,
@@ -47,6 +52,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "melrose-machine-works",
   },
   {
+    id: 6,
     place: "Los Angeles, United States",
     latitude: 34.05,
     longitude: -118.24,
@@ -55,6 +61,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "inventery",
   },
   {
+    id: 7,
     place: "Los Angeles, United States",
     latitude: 34.05,
     longitude: -118.24,
@@ -63,6 +70,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "ensso",
   },
   {
+    id: 8,
     place: "Mesa, United States",
     latitude: 33.42,
     longitude: -111.83,
@@ -71,6 +79,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "karas-pen-co",
   },
   {
+    id: 9,
     place: "Mesa, United States",
     latitude: 33.42,
     longitude: -111.83,
@@ -79,6 +88,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "everyday-karas",
   },
   {
+    id: 10,
     place: "New York, United States",
     latitude: 40.71,
     longitude: -74.01,
@@ -87,6 +97,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "baronfig",
   },
   {
+    id: 11,
     place: "New York, United States",
     latitude: 40.71,
     longitude: -74.01,
@@ -95,6 +106,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "sergey-rogovets",
   },
   {
+    id: 12,
     place: "Brooklyn, United States",
     latitude: 40.65,
     longitude: -73.95,
@@ -103,6 +115,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "cwandt",
   },
   {
+    id: 13,
     place: "Dallas, United States",
     latitude: 32.78,
     longitude: -96.8,
@@ -111,6 +124,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "tactile-turn",
   },
   {
+    id: 14,
     place: "Austin, United States",
     latitude: 30.26,
     longitude: -97.75,
@@ -119,6 +133,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "studio-neat",
   },
   {
+    id: 15,
     place: "Manchester, United Kingdom",
     latitude: 53.48,
     longitude: -2.25,
@@ -127,6 +142,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "ajoto",
   },
   {
+    id: 16,
     place: "London, United Kingdom",
     latitude: 51.51,
     longitude: -0.13,
@@ -135,6 +151,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "wingback",
   },
   {
+    id: 17,
     place: "Kasai, Japan",
     latitude: 34.93,
     longitude: 134.86,
@@ -143,6 +160,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "araki-f-machine",
   },
   {
+    id: 18,
     place: "Kuramae, Japan",
     latitude: 35.7,
     longitude: 139.79,
@@ -151,6 +169,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "kyuseido",
   },
   {
+    id: 19,
     place: "Mount Maunganui, New Zealand",
     latitude: -37.64,
     longitude: 176.18,
@@ -159,6 +178,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "magnus",
   },
   {
+    id: 20,
     place: "Bethlehem, South Africa",
     latitude: -28.23,
     longitude: 28.31,
@@ -167,6 +187,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "arno-bernard-pens",
   },
   {
+    id: 21,
     place: "Charlotte, United States",
     latitude: 35.23,
     longitude: -80.84,
@@ -175,6 +196,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "novel-carry",
   },
   {
+    id: 22,
     place: "Kunming, China",
     latitude: 25.04,
     longitude: 102.72,
@@ -183,6 +205,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "lautie",
   },
   {
+    id: 23,
     place: "Antwerp, Belgium",
     latitude: 51.22,
     longitude: 4.4,
@@ -191,6 +214,7 @@ export const mapMakerFixtures: readonly MapMaker[] = [
     slug: "conid",
   },
   {
+    id: 24,
     place: "Kirkcaldy, United Kingdom",
     latitude: 56.11,
     longitude: -3.16,

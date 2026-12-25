@@ -21,6 +21,8 @@ const EDGE_PADDING = 40;
 
 /** A located maker as the map shows it. */
 export type MapMaker = {
+  /** Maker id, matching directory search results. */
+  id: number;
   /** Latitude, rounded to 2 decimals. */
   latitude: number;
   /** Longitude, rounded to 2 decimals. */

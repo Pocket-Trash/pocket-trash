@@ -1,36 +1,80 @@
 import { formatTranslation } from "@pocket-trash/localizations";
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  defaultParseSearch,
+  notFound,
+  redirect,
+} from "@tanstack/react-router";
 import {
   listCatalogProductTypes,
   listPublicMakerPins,
 } from "@/lib/catalog-api";
 import { isMakerMapEnabled } from "@/lib/feature-flags";
-import { MakerMapPage } from "@/pages/maker-map-page";
+import {
+  isCanonicalMakerMapSearch,
+  parseMakerMapSearch,
+} from "@/lib/maker-map";
 
-/** Shows located makers on a world map, behind the `maker-map` flag. */
+/**
+ * Loads the maker map's makers and product types once per visit, behind the
+ * `maker-map` flag. The index route below it loads the search for `q`.
+ */
 export const Route = createFileRoute("/makers/map")({
+  validateSearch: parseMakerMapSearch,
   /**
-   * Hides the page unless the `maker-map` flag is on for this visitor.
+   * Replaces any other form of the search with its canonical one: sorted
+   * types, a rounded whole view, no unknown keys.
    *
-   * @rejects When the flag is off, or flag evaluation fails.
+   * @param context - Route location.
+   * @param context.location - The location being loaded.
+   * @throws A replacing redirect when the URL isn't canonical.
    */
-  beforeLoad: async () => {
-    if (!(await isMakerMapEnabled())) throw notFound();
+  beforeLoad: ({ location }) => {
+    const raw = defaultParseSearch(location.searchStr);
+    if (!isCanonicalMakerMapSearch(raw))
+      throw redirect({
+        replace: true,
+        search: parseMakerMapSearch(raw),
+        to: "/makers/map",
+      });
   },
   /**
-   * Loads located makers and product type names.
+   * Checks the flag, then loads located makers and product types. With no
+   * loader deps and `shouldReload: false`, searches, filters and view writes
+   * reuse this data, and the flag check doesn't repeat.
    *
+   * @param context - Loader context.
+   * @param context.location - The location being loaded, for its types.
    * @returns Pins and product types.
-   * @rejects When the pins or product types cannot be loaded.
+   * @rejects With not found while the flag is off, or a replacing redirect
+   *   when the URL names unknown types.
    */
-  loader: async () => {
+  loader: async ({ location }) => {
+    if (!(await isMakerMapEnabled())) throw notFound();
     const [pins, productTypes] = await Promise.all([
       listPublicMakerPins(),
       listCatalogProductTypes(),
     ]);
+    const search = parseMakerMapSearch(location.search);
+    const known = new Set(
+      productTypes
+        .filter(({ isPartOrAccessory }) => !isPartOrAccessory)
+        .map(({ slug }) => slug),
+    );
+    const types = search.types
+      ?.split(",")
+      .filter((slug) => known.has(slug))
+      .join(",");
+    if (types !== search.types)
+      throw redirect({
+        replace: true,
+        search: parseMakerMapSearch({ ...search, types }),
+        to: "/makers/map",
+      });
     return { pins, productTypes };
   },
-  component: MakerMapRoute,
+  pendingMs: Infinity,
+  shouldReload: false,
   /**
    * Builds document metadata for the maker map.
    *
@@ -40,13 +84,3 @@ export const Route = createFileRoute("/makers/map")({
     meta: [{ title: formatTranslation("web.makers.map.title") }],
   }),
 });
-
-/**
- * Renders the maker map route.
- *
- * @returns The maker map page.
- */
-function MakerMapRoute() {
-  const { pins, productTypes } = Route.useLoaderData();
-  return <MakerMapPage pins={pins} productTypes={productTypes} />;
-}

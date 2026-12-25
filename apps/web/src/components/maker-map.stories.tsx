@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/tanstack-react";
+import { useReducer } from "react";
 import {
   expect,
   fireEvent,
@@ -10,7 +11,7 @@ import {
 } from "storybook/test";
 import { StoryProviders } from "../../.storybook/story-fixtures";
 import { withThemePanels } from "../../.storybook/theme-panels";
-import { MakerMap } from "./maker-map";
+import { MakerMap, type MakerMapProps } from "./maker-map";
 import { mapMakerFixtures } from "./maker-map-fixtures";
 
 /** Product types in chip order. */
@@ -47,6 +48,7 @@ function position(element: Element) {
 /** Maker map with real d3-zoom gestures and grouping. */
 const meta = {
   args: {
+    home: mapMakerFixtures,
     makers: mapMakerFixtures,
     onViewSettled: fn(),
     productTypes,
@@ -102,6 +104,7 @@ export const Themes: Story = {
 /** Same-spot makers at the closest zoom fan out with leader lines. */
 export const SameSpot: Story = {
   args: {
+    home: [fixture("maxmadco"), fixture("melrose-machine-works")],
     makers: [fixture("maxmadco"), fixture("melrose-machine-works")],
   },
   /**
@@ -198,7 +201,7 @@ export const EnterGroup: Story = {
 
 /** A pin's card names the maker, place and product types. */
 export const PinCard: Story = {
-  args: { makers: [fixture("grimsmo")] },
+  args: { home: [fixture("grimsmo")], makers: [fixture("grimsmo")] },
   /**
    * Hovers the pin and reads its card.
    *
@@ -220,7 +223,10 @@ export const PinCard: Story = {
 
 /** A maker with no products has no types line. */
 export const PinCardWithoutProducts: Story = {
-  args: { makers: [fixture("confounded-machine")] },
+  args: {
+    home: [fixture("confounded-machine")],
+    makers: [fixture("confounded-machine")],
+  },
   /**
    * Hovers the pin and checks the card has two lines.
    *
@@ -300,7 +306,7 @@ export const GroupThenShowAll: Story = {
 
 /** Tabbing out of the map closes the focused pin's card. */
 export const FocusLeavesMap: Story = {
-  args: { makers: [fixture("grimsmo")] },
+  args: { home: [fixture("grimsmo")], makers: [fixture("grimsmo")] },
   /**
    * Focuses the pin, then the attribution link below the map.
    *
@@ -324,7 +330,7 @@ export const FocusLeavesMap: Story = {
 
 /** Esc closes a card opened by hover while focus is elsewhere on the page. */
 export const EscapeClosesHoverCard: Story = {
-  args: { makers: [fixture("grimsmo")] },
+  args: { home: [fixture("grimsmo")], makers: [fixture("grimsmo")] },
   /**
    * Hovers the pin with focus on the page, then presses Esc.
    *
@@ -344,7 +350,7 @@ export const EscapeClosesHoverCard: Story = {
 
 /** A hover card still closes when focus leaves the map during its hide delay. */
 export const HoverEndsAsFocusLeaves: Story = {
-  args: { makers: [fixture("grimsmo")] },
+  args: { home: [fixture("grimsmo")], makers: [fixture("grimsmo")] },
   /**
    * Hovers and focuses the pin, moves the pointer off, then focuses the link below the map.
    *
@@ -367,4 +373,62 @@ export const HoverEndsAsFocusLeaves: Story = {
       expect(canvasElement.querySelector(".maker-map-card")).toBeNull(),
     );
   },
+};
+
+/**
+ * Switches the map from every maker to a search's match, as the page does
+ * when a search commits, and back when it clears.
+ *
+ * @param props - Map properties.
+ * @returns The map and a search toggle.
+ */
+function SearchHarness(props: MakerMapProps) {
+  const [searching, toggle] = useReducer((on: boolean) => !on, false);
+  const match = [fixture("magnus")];
+  return (
+    <>
+      <button onClick={toggle} type="button">
+        {searching ? "Clear search" : "Search Magnus"}
+      </button>
+      <MakerMap
+        {...props}
+        home={searching ? match : props.home}
+        makers={searching ? match : props.makers}
+      />
+    </>
+  );
+}
+
+/** A committed search fits its matches; the fit is a command, so it settles. */
+export const SearchRefits: Story = {
+  /**
+   * Searches, checks the map settles once near New Zealand, then clears.
+   *
+   * @param context - Story canvas and args.
+   */
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() =>
+      expect(canvasElement.querySelector(".maker-map-marker")).not.toBeNull(),
+    );
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Search Magnus" }),
+    );
+    await waitFor(() => expect(args.onViewSettled).toHaveBeenCalledTimes(1));
+    const view = mocked(args.onViewSettled)?.mock.calls[0]?.[0];
+    expect(view?.latitude).toBeCloseTo(-37.64, 0);
+    expect(view?.zoom).toBe(8);
+    await userEvent.click(canvas.getByRole("button", { name: "Clear search" }));
+    await waitFor(() => expect(args.onViewSettled).toHaveBeenCalledTimes(2));
+    expect(mocked(args.onViewSettled)?.mock.calls[1]?.[0]?.zoom).toBeLessThan(
+      3,
+    );
+  },
+  /**
+   * Renders the map inside the search toggle.
+   *
+   * @param args - Map properties.
+   * @returns The harness.
+   */
+  render: (args) => <SearchHarness {...args} />,
 };

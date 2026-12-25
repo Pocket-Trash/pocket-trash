@@ -511,6 +511,8 @@ export type PublicMakerPin = {
   city: string | null;
   /** ISO 3166-1 alpha-2 country code. */
   countryCode: string;
+  /** Maker id, matching directory search results. */
+  id: number;
   /** Latitude, rounded to 2 decimals (about 1 km). */
   latitude: number;
   /** Longitude, rounded to 2 decimals. */
@@ -519,6 +521,8 @@ export type PublicMakerPin = {
   name: string;
   /** Top-level product type slugs of the maker's public products, by type name. */
   productTypes: string[];
+  /** Province or state, or `null`. */
+  region: string | null;
   /** Stable maker slug. */
   slug: string;
 };
@@ -4790,8 +4794,9 @@ export function createCatalogService(
             and not product.is_private
             and not product_types.is_part_or_accessory
         )
-        select makers.slug, makers.name,
+        select makers.id, makers.slug, makers.name,
           makers.address_city as city,
+          makers.address_region as region,
           makers.address_country_code as "countryCode",
           makers.latitude, makers.longitude,
           coalesce(

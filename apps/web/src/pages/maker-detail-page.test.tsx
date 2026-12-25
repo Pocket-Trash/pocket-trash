@@ -33,18 +33,32 @@ vi.mock("@tanstack/react-router", () => ({
    *
    * @param root0 - Test link properties.
    * @param root0.children - Linked content.
+   * @param root0.search - Route search, as a query string.
    * @param root0.to - Route destination.
    * @returns A static route anchor.
    */
   Link: ({
     children,
+    search,
     to,
   }: {
     /** Linked content. */
     children: React.ReactNode;
+    /** Route search. */
+    search?: Record<string, string | number>;
     /** Route destination. */
     to: string;
-  }) => <a href={to}>{children}</a>,
+  }) => (
+    <a
+      href={
+        search
+          ? `${to}?${new URLSearchParams(Object.entries(search).map(([key, value]) => [key, String(value)]))}`
+          : to
+      }
+    >
+      {children}
+    </a>
+  ),
   /**
    * Supplies a navigation stub to unrelated imported catalog pages.
    *
@@ -167,6 +181,44 @@ describe("MakerDetailPage", () => {
     expect(html).toContain(
       "web.makers.location: Mount Maunganui, Bay of Plenty, New Zealand",
     );
+    expect(html).not.toContain("web.makers.viewOnMap");
+  });
+
+  it("links a located maker to its spot on the map while the map is on", () => {
+    const located = {
+      ...maker(),
+      location: {
+        city: "Mount Maunganui",
+        countryCode: "NZ",
+        latitude: -37.64,
+        longitude: 176.19,
+        postalCode: null,
+        region: null,
+        street: null,
+      },
+    };
+    /**
+     * Renders the page with the map flag set.
+     *
+     * @param page - The maker.
+     * @returns Static markup.
+     */
+    const render = (page: typeof located | ReturnType<typeof maker>) =>
+      renderToStaticMarkup(
+        <MakerDetailPage
+          collectionItemsPage={0}
+          mapEnabled
+          maker={page}
+          onCollectionItemsPageChange={vi.fn()}
+          onProductsPageChange={vi.fn()}
+          productsPage={0}
+        />,
+      );
+
+    expect(render(located)).toContain(
+      '<a href="/makers/map?lat=-37.64&amp;lng=176.19&amp;z=8">web.makers.viewOnMap</a>',
+    );
+    expect(render(maker())).not.toContain("web.makers.viewOnMap");
   });
 
   it("renders active images, Markdown, and a safe external website link", () => {

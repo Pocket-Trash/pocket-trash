@@ -1,3 +1,4 @@
+import type { PublicMakerPin } from "@package/services";
 import {
   createRootRoute,
   createRoute,
@@ -9,15 +10,16 @@ import {
 } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { MakerMap } from "@/components/maker-map";
 import { mapMakerFixtures } from "@/components/maker-map-fixtures";
 import { PaginatedCards } from "@/components/paginated-cards";
 import { markHydrated } from "@/lib/hydration-marker";
+import { parseMakerMapSearch } from "@/lib/maker-map";
 import {
   isCanonicalMakerSearch,
   parseMakerDetailSearch,
   withMakerPage,
 } from "@/lib/maker-pagination";
+import { MakerMapPage } from "@/pages/maker-map-page";
 import "@/styles.css";
 
 /** Deterministic products spanning three mobile pages. */
@@ -72,7 +74,33 @@ const makerRoute = createRoute({
   component: MakerPaginationHarness,
 });
 
-/** Maker map with fixture makers, as `/makers/map` renders it. */
+/** Country codes for the fixtures' country names. */
+const countryCodes: Record<string, string> = {
+  Belgium: "BE",
+  Canada: "CA",
+  China: "CN",
+  Japan: "JP",
+  "New Zealand": "NZ",
+  "South Africa": "ZA",
+  "United Kingdom": "GB",
+  "United States": "US",
+};
+
+/** The map fixtures as the pins endpoint returns them. */
+const pins: PublicMakerPin[] = mapMakerFixtures.map(
+  ({ place, productTypes, ...maker }) => {
+    const [city = null, country = ""] = place.split(", ");
+    return {
+      ...maker,
+      city,
+      countryCode: countryCodes[country] ?? "US",
+      productTypes: [...productTypes],
+      region: null,
+    };
+  },
+);
+
+/** Maker map page with fixture pins, as `/makers/map` renders it. */
 const makerMapRoute = createRoute({
   /**
    * Resolves the parent route for the maker map fixture.
@@ -81,29 +109,69 @@ const makerMapRoute = createRoute({
    */
   getParentRoute: () => rootRoute,
   path: "/makers/map",
-  /**
-   * Renders the map around Grimsmo at full zoom.
-   *
-   * @returns The maker map fixture.
-   */
-  component: () => (
-    <main ref={markHydrated}>
-      <MakerMap
-        initialView={{ latitude: 43.22, longitude: -79.76, zoom: 8 }}
-        makers={mapMakerFixtures}
-        productTypes={[
-          { name: "Pen", slug: "pen" },
-          { name: "Slider", slug: "slider" },
-        ]}
-      />
-    </main>
-  ),
+  validateSearch: parseMakerMapSearch,
+  component: MakerMapHarness,
 });
 
 /** Complete route tree for the local regression harness. */
 const routeTree = rootRoute.addChildren([makerMapRoute, makerRoute]);
 /** Browser router under test. */
 const router = createRouter({ routeTree });
+
+/**
+ * Runs the production map page with its URL writes through a real browser
+ * router, with fixture pins and no search server.
+ *
+ * @returns The maker map fixture.
+ */
+function MakerMapHarness() {
+  const search = makerMapRoute.useSearch();
+  const navigate = useNavigate();
+  return (
+    <div ref={markHydrated}>
+      <MakerMapPage
+        directorySearch={{ items: [], status: "idle" }}
+        onSearchChange={(changes) => {
+          void navigate({
+            replace: true,
+            resetScroll: false,
+            /**
+             * Merges the changes into the latest location, which may hold a
+             * search still loading.
+             *
+             * @param previous - The latest search.
+             * @returns The next canonical search.
+             */
+            search: (previous) =>
+              parseMakerMapSearch({ ...previous, ...changes }),
+            to: "/makers/map",
+          });
+        }}
+        pins={pins}
+        productTypes={[
+          {
+            id: 1,
+            imageAlt: "",
+            imageUrl: "",
+            isPartOrAccessory: false,
+            name: "Pen",
+            slug: "pen",
+          },
+          {
+            id: 2,
+            imageAlt: "",
+            imageUrl: "",
+            isPartOrAccessory: false,
+            name: "Slider",
+            slug: "slider",
+          },
+        ]}
+        search={search}
+        query={search.q ?? ""}
+      />
+    </div>
+  );
+}
 
 /**
  * Runs the production maker pagination component through a real browser router.
