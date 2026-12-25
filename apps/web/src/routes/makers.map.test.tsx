@@ -94,6 +94,7 @@ vi.mock("@/components/maker-map", () => ({
 }));
 
 import { Route } from "./makers.map";
+import { Route as MapIndexRoute } from "./makers.map.index";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -118,6 +119,16 @@ function createMapRouter(entry: string) {
     id: "/makers/map",
     path: "/makers/map",
   } as never);
+  const mapIndexRoute = MapIndexRoute.update({
+    /**
+     * Supplies the map layout route.
+     *
+     * @returns The layout route.
+     */
+    getParentRoute: () => mapRoute,
+    id: "/",
+    path: "/",
+  } as never);
   const makerRoute = createRoute({
     /**
      * Supplies the test root route.
@@ -135,7 +146,10 @@ function createMapRouter(entry: string) {
   });
   return createRouter({
     history: createMemoryHistory({ initialEntries: [entry] }),
-    routeTree: rootRoute.addChildren([mapRoute as never, makerRoute]),
+    routeTree: rootRoute.addChildren([
+      mapRoute.addChildren([mapIndexRoute as never]) as never,
+      makerRoute,
+    ]),
     scrollRestoration: true,
   });
 }
@@ -229,8 +243,12 @@ describe("maker map route", () => {
   it("is not found while the maker-map flag is off", async () => {
     isMakerMapEnabled.mockResolvedValue(false);
     const router = await open("/makers/map");
-    expect(router.state.matches.at(-1)?.status).toBe("notFound");
+    expect(
+      router.state.matches.find(({ routeId }) => routeId === "/makers/map")
+        ?.status,
+    ).toBe("notFound");
     expect(listPublicMakerPins).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain("Settle");
   });
 
   it("replaces a settled view without adding history or scrolling", async () => {
@@ -290,6 +308,77 @@ describe("maker map route", () => {
     const router = await open("/makers/map?types=clip,lathe,pen");
     expect(router.state.location.search).toEqual({ types: "pen" });
     expect(router.history.length).toBe(1);
+  });
+
+  /**
+   * Makes the next search wait until the test resolves it.
+   *
+   * @returns Resolves the search with no results.
+   */
+  const holdSearch = () => {
+    /** Settles the held search; replaced once the search starts. */
+    let resolve = () => {};
+    searchPublic.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = () => done({ items: [] });
+        }),
+    );
+    return () => act(async () => resolve());
+  };
+
+  it("keeps a loading search when a chip or a settled view writes", async () => {
+    const router = await open("/makers/map");
+    const release = holdSearch();
+    act(() => {
+      void router.navigate({
+        replace: true,
+        search: { q: "ontario" },
+        to: "/makers/map",
+      });
+    });
+    await wait(0);
+    expect(container.textContent).toContain("Searching…");
+    click("Slider");
+    click("Settle");
+    await wait(350);
+    await release();
+    await wait(0);
+    expect(router.state.location.search).toEqual({
+      ...toronto,
+      q: "ontario",
+      types: "slider",
+    });
+    expect(container.textContent).not.toContain("Searching…");
+  });
+
+  it("loads pins, types and the flag once across searches", async () => {
+    const router = await open("/makers/map");
+    await act(() =>
+      router.navigate({
+        replace: true,
+        search: { q: "ontario" },
+        to: "/makers/map",
+      }),
+    );
+    expect(searchPublic).toHaveBeenCalledOnce();
+    expect(isMakerMapEnabled).toHaveBeenCalledOnce();
+    expect(listPublicMakerPins).toHaveBeenCalledOnce();
+    expect(listCatalogProductTypes).toHaveBeenCalledOnce();
+  });
+
+  it("searches again after a failed search", async () => {
+    searchPublic.mockRejectedValueOnce(new Error("offline"));
+    const router = await open("/makers/map?q=ontario");
+    expect(container.textContent).toContain(
+      "We couldn’t complete your search. Try again.",
+    );
+    for (const search of [{}, { q: "ontario" }])
+      await act(() =>
+        router.navigate({ replace: true, search, to: "/makers/map" }),
+      );
+    expect(searchPublic).toHaveBeenCalledTimes(2);
+    expect(container.textContent).not.toContain("Try again.");
   });
 
   it("replaces an unsorted list and a partial view", async () => {

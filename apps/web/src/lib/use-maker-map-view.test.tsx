@@ -75,7 +75,7 @@ describe("useMakerMapView", () => {
     );
   };
 
-  it("writes the latest settled view 300 ms after it settles", async () => {
+  it("writes only the latest settled view, 300 ms after it settles", async () => {
     const write = vi.fn();
     render({ q: "lathe" }, write);
     act(() => controls?.onViewSettled({ ...toronto, zoom: 3 }));
@@ -85,12 +85,7 @@ describe("useMakerMapView", () => {
     expect(write).not.toHaveBeenCalled();
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(write).toHaveBeenCalledOnce();
-    expect(write).toHaveBeenCalledWith({
-      lat: 43.654,
-      lng: -79.381,
-      q: "lathe",
-      z: 5.3,
-    });
+    expect(write).toHaveBeenCalledWith({ lat: 43.654, lng: -79.381, z: 5.3 });
   });
 
   it("writes nothing when the view matches the URL", async () => {
@@ -121,16 +116,15 @@ describe("useMakerMapView", () => {
     expect(write).not.toHaveBeenCalled();
   });
 
-  it("flushes a pending view into the next write", async () => {
+  it("flushes a pending view with the next change", async () => {
     const write = vi.fn();
     render({ q: "lathe" }, write);
     act(() => controls?.onViewSettled(toronto));
     await act(() => vi.advanceTimersByTimeAsync(100));
-    act(() => controls?.flush({ q: "lathe", types: "pen" }));
+    act(() => controls?.flush({ types: "pen" }));
     expect(write).toHaveBeenCalledWith({
       lat: 43.654,
       lng: -79.381,
-      q: "lathe",
       types: "pen",
       z: 5.3,
     });

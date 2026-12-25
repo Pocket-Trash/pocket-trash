@@ -131,11 +131,19 @@ function MakerMapHarness() {
     <div ref={markHydrated}>
       <MakerMapPage
         directorySearch={{ items: [], status: "idle" }}
-        onSearchChange={(next) => {
+        onSearchChange={(changes) => {
           void navigate({
             replace: true,
             resetScroll: false,
-            search: next,
+            /**
+             * Merges the changes into the latest location, which may hold a
+             * search still loading.
+             *
+             * @param previous - The latest search.
+             * @returns The next canonical search.
+             */
+            search: (previous) =>
+              parseMakerMapSearch({ ...previous, ...changes }),
             to: "/makers/map",
           });
         }}
@@ -159,6 +167,7 @@ function MakerMapHarness() {
           },
         ]}
         search={search}
+        searching={false}
       />
     </div>
   );

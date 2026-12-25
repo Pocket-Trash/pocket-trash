@@ -4,24 +4,21 @@ import {
   defaultParseSearch,
   notFound,
   redirect,
-  useNavigate,
-  useRouter,
 } from "@tanstack/react-router";
 import {
   listCatalogProductTypes,
   listPublicMakerPins,
 } from "@/lib/catalog-api";
-import { loadDirectorySearch } from "@/lib/directory-search";
 import { isMakerMapEnabled } from "@/lib/feature-flags";
 import {
   isCanonicalMakerMapSearch,
-  type MakerMapSearch,
   parseMakerMapSearch,
 } from "@/lib/maker-map";
-import { canCommitSearch } from "@/lib/search-navigation";
-import { MakerMapPage } from "@/pages/maker-map-page";
 
-/** Shows located makers on a world map, behind the `maker-map` flag. */
+/**
+ * Loads the maker map's makers and product types once per visit, behind the
+ * `maker-map` flag. The index route below it loads the search for `q`.
+ */
 export const Route = createFileRoute("/makers/map")({
   validateSearch: parseMakerMapSearch,
   /**
@@ -42,32 +39,21 @@ export const Route = createFileRoute("/makers/map")({
       });
   },
   /**
-   * Keys the data by search text only, so types and view changes reuse it.
-   *
-   * @param context - Route context.
-   * @param context.search - The canonical search.
-   * @returns Loader dependencies.
-   */
-  loaderDeps: ({ search }) => ({ q: search.q ?? "" }),
-  /**
-   * Checks the flag, then loads located makers, product types and the search.
-   * The flag check lives here, not in `beforeLoad`, so view writes don't
-   * repeat it.
+   * Checks the flag, then loads located makers and product types. With no
+   * loader deps and `shouldReload: false`, searches, filters and view writes
+   * reuse this data, and the flag check doesn't repeat.
    *
    * @param context - Loader context.
-   * @param context.abortController - Cancels the search.
-   * @param context.deps - The search text.
    * @param context.location - The location being loaded, for its types.
-   * @returns Pins, product types and search results for `q`.
+   * @returns Pins and product types.
    * @rejects With not found while the flag is off, or a replacing redirect
    *   when the URL names unknown types.
    */
-  loader: async ({ abortController, deps, location }) => {
+  loader: async ({ location }) => {
     if (!(await isMakerMapEnabled())) throw notFound();
-    const [pins, productTypes, directorySearch] = await Promise.all([
+    const [pins, productTypes] = await Promise.all([
       listPublicMakerPins(),
       listCatalogProductTypes(),
-      loadDirectorySearch(deps.q, "makers", abortController.signal),
     ]);
     const search = parseMakerMapSearch(location.search);
     const known = new Set(
@@ -85,11 +71,10 @@ export const Route = createFileRoute("/makers/map")({
         search: parseMakerMapSearch({ ...search, types }),
         to: "/makers/map",
       });
-    return { directorySearch, pins, productTypes };
+    return { pins, productTypes };
   },
   pendingMs: Infinity,
   shouldReload: false,
-  component: MakerMapRoute,
   /**
    * Builds document metadata for the maker map.
    *
@@ -99,32 +84,3 @@ export const Route = createFileRoute("/makers/map")({
     meta: [{ title: formatTranslation("web.makers.map.title") }],
   }),
 });
-
-/**
- * Renders the maker map route.
- *
- * @returns The maker map page.
- */
-function MakerMapRoute() {
-  const { directorySearch, pins, productTypes } = Route.useLoaderData();
-  const search = Route.useSearch();
-  const navigate = useNavigate();
-  const router = useRouter();
-  return (
-    <MakerMapPage
-      directorySearch={directorySearch}
-      onSearchChange={(next: MakerMapSearch) => {
-        if (!canCommitSearch(router, Route.id)) return;
-        void navigate({
-          replace: true,
-          resetScroll: false,
-          search: next,
-          to: "/makers/map",
-        });
-      }}
-      pins={pins}
-      productTypes={productTypes}
-      search={search}
-    />
-  );
-}

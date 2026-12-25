@@ -143,12 +143,12 @@ const reducer: EffectReducer<ViewState, ViewEvent, ViewEffect> = (
  * the view the user left.
  *
  * @param search - The current URL search.
- * @param write - Replaces the URL search.
+ * @param write - Replaces some keys of the URL search.
  * @returns `onViewSettled` for the map, and `flush`.
  */
 export function useMakerMapView(
   search: MakerMapSearch,
-  write: (search: MakerMapSearch) => void,
+  write: (changes: MakerMapSearch) => void,
 ) {
   const urlKey = viewKey(search);
   const [state, dispatch] = useEffectReducer(
@@ -182,7 +182,7 @@ export function useMakerMapView(
         queueMicrotask(() => {
           if (signal.aborted) return;
           send({ type: "sent", key: viewKey(effect.view) });
-          write({ ...search, ...effect.view });
+          write(effect.view);
         });
       },
     },
@@ -193,14 +193,14 @@ export function useMakerMapView(
     [dispatch],
   );
   /**
-   * Writes the next search with any unsaved view now.
+   * Writes search changes with any unsaved view now.
    *
-   * @param next - The next search; omit to write only an unsaved view.
+   * @param changes - Keys to change; omit to write only an unsaved view.
    */
-  const flush = (next?: MakerMapSearch) => {
+  const flush = (changes?: MakerMapSearch) => {
     const view = state.pending;
     if (view) dispatch({ type: "sent", key: viewKey(view) });
-    if (view || next) write({ ...(next ?? search), ...view });
+    if (view || changes) write({ ...changes, ...view });
   };
   return { flush, onViewSettled };
 }

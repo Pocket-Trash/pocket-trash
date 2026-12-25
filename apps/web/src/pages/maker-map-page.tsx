@@ -21,7 +21,6 @@ import {
   filterMapMakers,
   type MakerMapSearch,
   mapSearchView,
-  parseMakerMapSearch,
 } from "@/lib/maker-map";
 import type { MapMaker } from "@/lib/maker-map-clusters";
 import { useMakerMapView } from "@/lib/use-maker-map-view";
@@ -35,17 +34,19 @@ export type MakerMapPageProps = {
   /** Directory search results for `search.q`. */
   directorySearch: DirectorySearchState;
   /**
-   * Replaces the URL search.
+   * Replaces some keys of the URL search; an undefined key is removed.
    *
-   * @param search - The next search.
+   * @param changes - The keys to replace.
    */
-  onSearchChange(search: MakerMapSearch): void;
+  onSearchChange(changes: MakerMapSearch): void;
   /** Located makers. */
   pins: readonly PublicMakerPin[];
   /** Product types, for the chips and the card's type names. */
   productTypes: readonly CatalogProductTypeSummary[];
   /** The URL search: query, types and view. */
   search: MakerMapSearch;
+  /** Whether results for a new query are still loading. */
+  searching: boolean;
 };
 
 /**
@@ -55,10 +56,11 @@ export type MakerMapPageProps = {
  *
  * @param props - Pins, product types, search results and the URL search.
  * @param props.directorySearch - Directory search results for `search.q`.
- * @param props.onSearchChange - Replaces the URL search.
+ * @param props.onSearchChange - Replaces some keys of the URL search.
  * @param props.pins - Located makers.
  * @param props.productTypes - Product types, for the chips and type names.
  * @param props.search - The URL search.
+ * @param props.searching - Whether a new query's results are loading.
  * @returns The maker map page.
  */
 export function MakerMapPage({
@@ -67,6 +69,7 @@ export function MakerMapPage({
   pins,
   productTypes,
   search,
+  searching,
 }: MakerMapPageProps) {
   const t = useCatalogCopy();
   const { locale } = useLocale();
@@ -134,24 +137,20 @@ export function MakerMapPage({
               {t("web.makers.map.description")}
             </p>
             <DirectorySearch
-              onQueryChange={(next) =>
-                flush(parseMakerMapSearch({ ...search, q: next }))
-              }
+              onQueryChange={(next) => flush({ q: next || undefined })}
               placeholderKey="web.search.directory.makersPlaceholder"
               query={query}
             />
             <DirectorySearchStatus
               query={query}
-              status={directorySearch.status}
+              status={searching ? "loading" : directorySearch.status}
             />
             {typeNames.length ? (
               <ToggleGroup
                 aria-label={t("web.makers.map.typesLabel")}
                 className="flex-wrap"
                 onValueChange={(next) =>
-                  flush(
-                    parseMakerMapSearch({ ...search, types: next.join(",") }),
-                  )
+                  flush({ types: next.join(",") || undefined })
                 }
                 type="multiple"
                 value={types}
