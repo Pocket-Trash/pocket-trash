@@ -52,6 +52,10 @@ export function MakerMapPage({ pins, productTypes }: MakerMapPageProps) {
       name: catalogProductTypeLabel(t, slug, name),
       slug,
     }));
+  const typeList = useMemo(
+    () => new Intl.ListFormat(locale, { style: "short", type: "unit" }),
+    [locale],
+  );
 
   return (
     <AppShell
@@ -87,18 +91,30 @@ export function MakerMapPage({ pins, productTypes }: MakerMapPageProps) {
             className="m-0 grid list-none gap-1 p-0 sm:grid-cols-2 lg:grid-cols-3"
             id={LIST_ID}
           >
-            {makers.map(({ name, place, slug }) => (
-              <li key={slug}>
-                <Link
-                  className="underline-offset-4 hover:underline"
-                  params={{ slug }}
-                  to="/makers/$slug"
-                >
-                  {name}
-                </Link>
-                <span className="text-muted-foreground"> · {place}</span>
-              </li>
-            ))}
+            {makers.map(({ name, place, productTypes: types, slug }) => {
+              // The map card's types line, here for screen readers too.
+              const typeLine = typeList.format(
+                typeNames
+                  .filter(({ slug: type }) => types.includes(type))
+                  .map(({ name: type }) => type),
+              );
+              return (
+                <li key={slug}>
+                  <Link
+                    className="underline-offset-4 hover:underline"
+                    params={{ slug }}
+                    to="/makers/$slug"
+                  >
+                    {name}
+                  </Link>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {place}
+                    {typeLine ? ` · ${typeLine}` : null}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </section>
       </main>
