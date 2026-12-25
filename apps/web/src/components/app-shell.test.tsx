@@ -25,6 +25,12 @@ vi.mock("@tanstack/react-router", () => ({
     /** Link contents. */
     children: React.ReactNode;
   }) => <a href="/">{children}</a>,
+  /**
+   * Reports no route that reloads on a language change.
+   *
+   * @returns False.
+   */
+  useMatches: () => false,
 }));
 
 vi.mock("@/components/language-select", () => ({

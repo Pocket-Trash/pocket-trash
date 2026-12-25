@@ -4,7 +4,7 @@ import {
 } from "@awesome.me/kit-64c2f1f813/icons/classic/light";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { DEFAULT_LOCALE, formatTranslation } from "@pocket-trash/localizations";
-import { Link } from "@tanstack/react-router";
+import { Link, useMatches } from "@tanstack/react-router";
 import type React from "react";
 import { GlobalSearch } from "@/components/global-search";
 import { LanguageSelect } from "@/components/language-select";
@@ -211,12 +211,27 @@ export function AppShell({
  */
 function AppShellControls() {
   const { locale, setLocale } = useLocale();
+  const reloadOnLocaleChange = useMatches({
+    /**
+     * Checks whether any active route reloads after a language change.
+     *
+     * @param matches - Active route matches.
+     * @returns Whether the page reloads once a new locale saves.
+     */
+    select: (matches) =>
+      matches.some((match) => match.staticData.reloadOnLocaleChange),
+  });
   return (
     <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2">
       <LanguageSelect
         className="w-[9.5rem] max-sm:w-[8.5rem]"
         locale={locale}
-        onLocaleChange={setLocale}
+        onLocaleChange={(next) => {
+          void setLocale(next).then((saved) => {
+            // shortcut: a second switch sent before the first save returns is lost to the reload; queue saves if users hit it.
+            if (saved && reloadOnLocaleChange) window.location.reload();
+          });
+        }}
       />
       <ThemeToggle />
       <NotificationBell />
