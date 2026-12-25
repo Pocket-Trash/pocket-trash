@@ -82,6 +82,7 @@ export const fountainCatalogOptions: CatalogOptions = {
       description: null,
       images: [],
       links: [],
+      logo: { dark: null, light: null },
       location: null,
     },
   ],

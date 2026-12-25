@@ -79,6 +79,22 @@ export function MakerDetailPage({
     >
       <main className="grid gap-8 p-4 md:p-[18px_22px_22px]">
         <div className="grid gap-1">
+          {[
+            // With one logo, it shows in both themes.
+            { image: maker.logo.light, theme: "dark:hidden" },
+            { image: maker.logo.dark, theme: "hidden dark:block" },
+          ].map(({ image, theme }) =>
+            image ? (
+              <img
+                alt={t("web.makers.logoAlt", { name: maker.name })}
+                className={`mb-2 h-16 w-auto max-w-60 object-contain object-left ${maker.logo.light && maker.logo.dark ? theme : ""}`}
+                height={image.height}
+                key={image.url}
+                src={image.url}
+                width={image.width}
+              />
+            ) : null,
+          )}
           <h1 className="m-0 text-2xl font-semibold">{maker.name}</h1>
           {maker.location ? (
             <p className="m-0 text-sm text-muted-foreground">

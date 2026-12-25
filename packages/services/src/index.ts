@@ -101,6 +101,8 @@ export type {
   ListAdminFeedbackOptions,
   ListAuditEventsInput,
   ListMyFeedbackOptions,
+  MakerLogo,
+  MakerLogos,
   MaterialCombination,
   MaterialSelection,
   MaterialSpecific,

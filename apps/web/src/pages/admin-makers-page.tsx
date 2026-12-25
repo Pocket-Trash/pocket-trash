@@ -47,7 +47,11 @@ import {
   softDeleteCatalogImage,
 } from "@/lib/catalog-api";
 import { getImageUploadGuidance } from "@/lib/help-content";
-import { formatMiB, uploadImages } from "@/lib/upload-sessions";
+import {
+  formatMiB,
+  type ImageUploadError,
+  uploadImages,
+} from "@/lib/upload-sessions";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
@@ -224,10 +228,19 @@ type MakerValidation = {
   /** Per-field error keys by field path, such as `links[0].url`. */
   fields?: Partial<Record<string, string>>;
 };
+/** Form fields holding a pending logo, with the theme each is for. */
+const makerLogoFields = [
+  { field: "logoLight", kind: "logo_light", theme: "light" },
+  { field: "logoDark", kind: "logo_dark", theme: "dark" },
+] as const;
+/** Form field holding a pending logo. */
+type MakerLogoField = (typeof makerLogoFields)[number]["field"];
 /** Maker failure feedback and any captured files still needing upload. */
 type MakerSaveOutcome = MakerValidation & {
   /** Failed captured uploads retained for retry. */
   failedImages?: File[];
+  /** Logo fields whose files uploaded before the failure. */
+  uploadedLogos?: MakerLogoField[];
 };
 /** Maker profile save and editor readiness. */
 type MakerEditorState = {
@@ -274,6 +287,8 @@ type MakerEditorEvent =
       };
       /** Pending image files captured at submission. */
       images: File[];
+      /** Pending logo files captured at submission. */
+      logos: Partial<Record<MakerLogoField, File>>;
     }
   | {
       /** Stops a completed profile save. */
@@ -331,6 +346,8 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
       ),
       images: [] as File[],
       existingImages: maker?.images ?? [],
+      logoLight: [] as File[],
+      logoDark: [] as File[],
     },
     validators: {
       /**
@@ -372,6 +389,7 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
           makerId: savedMakerId.current,
         },
         images: value.images,
+        logos: { logoDark: value.logoDark[0], logoLight: value.logoLight[0] },
       });
     },
   });
@@ -383,6 +401,8 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
     images,
     existingImages,
     links,
+    logoDark,
+    logoLight,
     ...address
   } = useStore(form.store, (state) => state.values);
   const fieldErrors = useStore(form.store, (state) => state.fieldMeta);
@@ -427,6 +447,7 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
           task.current = {
             effect,
             promise: (async (): Promise<MakerSaveOutcome | undefined> => {
+              const uploadedLogos: MakerLogoField[] = [];
               try {
                 const result = await saveAdminMaker({
                   data: {
@@ -458,6 +479,22 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
                       locale,
                     ),
                   );
+                for (const { field, kind } of makerLogoFields) {
+                  const file = effect.logos[field];
+                  if (!file) continue;
+                  const bitmap = await createImageBitmap(file);
+                  const { height, width } = bitmap;
+                  bitmap.close();
+                  await uploadImages({
+                    files: [file],
+                    getToken,
+                    locale,
+                    logo: { height, kind, width },
+                    targetId: result.maker.id,
+                    targetType: "maker",
+                  });
+                  uploadedLogos.push(field);
+                }
                 if (effect.images.length) {
                   const uploads = await uploadImages({
                     files: effect.images,
@@ -470,11 +507,19 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
                     return {
                       form: "web.catalog.error.form",
                       failedImages: uploads.failed,
+                      uploadedLogos,
                     };
                 }
                 return undefined;
-              } catch {
-                return { form: "web.catalog.error.form" };
+              } catch (error) {
+                return {
+                  form:
+                    (error as ImageUploadError | null)?.key ===
+                    "web.admin.makers.logoDuplicate"
+                      ? "web.admin.makers.logoDuplicate"
+                      : "web.catalog.error.form",
+                  uploadedLogos,
+                };
               }
             })(),
           };
@@ -488,6 +533,10 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
                 ...current.filter((file) => !effect.images.includes(file)),
                 ...failed,
               ]);
+            for (const field of error.uploadedLogos ?? [])
+              form.setFieldValue(field, (current) =>
+                current[0] === effect.logos[field] ? [] : current,
+              );
             form.setErrorMap({ onSubmit: error });
           } else void navigate({ to: "/admin/makers" });
         });
@@ -916,6 +965,54 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
             onChange={(value) => form.setFieldValue("description", value)}
             onLoadingChange={receiveEditorLoading}
           />
+          <fieldset className="grid gap-3">
+            <legend className="mb-1 text-sm font-medium">
+              {t("web.admin.makers.logo")}
+            </legend>
+            <div className="grid gap-4 md:grid-cols-2">
+              {makerLogoFields.map(({ field, theme }) => {
+                // What a visitor sees in this theme: one logo shows in both.
+                const saved =
+                  maker?.logo[theme] ??
+                  maker?.logo[theme === "light" ? "dark" : "light"];
+                return (
+                  <div className="grid content-start gap-2" key={field}>
+                    <FileDropInput
+                      accept=".avif,.jpeg,.jpg,.png,.webp"
+                      browseLabel={t("web.resources.upload.browseFiles")}
+                      description={t("web.admin.makers.logoHint")}
+                      fileTypes={t("web.resources.upload.imageTypes")}
+                      files={field === "logoLight" ? logoLight : logoDark}
+                      id={`maker-logo-${theme}`}
+                      label={t(
+                        field === "logoLight"
+                          ? "web.admin.makers.logoLight"
+                          : "web.admin.makers.logoDark",
+                      )}
+                      onFilesChange={(files) =>
+                        form.setFieldValue(field, files)
+                      }
+                      onRemove={() => form.setFieldValue(field, [])}
+                      removeFileLabel={t("web.action.close")}
+                    />
+                    {saved ? (
+                      <div
+                        className={`${theme} grid h-24 place-items-center rounded-lg border border-border bg-card p-3`}
+                      >
+                        <img
+                          alt={t("web.makers.logoAlt", { name: maker?.name })}
+                          className="h-16 w-auto max-w-60 object-contain"
+                          height={saved.height}
+                          src={saved.url}
+                          width={saved.width}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </fieldset>
           <MakerImageFields
             existingImages={existingImages}
             images={images}

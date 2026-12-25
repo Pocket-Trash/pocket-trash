@@ -15,6 +15,7 @@ const maker: CatalogMaker = {
   description: "Maker profile.",
   images: [],
   links: [],
+  logo: { dark: null, light: null },
   location: null,
 };
 /** Maker form setup using the existing shell, auth mocks, and editor. */
@@ -41,6 +42,24 @@ type Story = StoryObj<typeof meta>;
 export const Add: Story = { args: {} };
 /** Existing profile with a stable read-only slug. */
 export const Edit: Story = { args: { maker } };
+
+/** A maker with one saved logo, previewed on both themes' cards. */
+export const EditWithLogo: Story = {
+  args: {
+    maker: {
+      ...maker,
+      logo: {
+        dark: null,
+        light: {
+          height: 64,
+          objectPath: "images/makers/logo.svg",
+          url: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='64'%3E%3Ctext x='0' y='46' font-family='sans-serif' font-size='44' font-weight='700' fill='%23c2410c'%3EKAP EDC%3C/text%3E%3C/svg%3E",
+          width: 180,
+        },
+      },
+    },
+  },
+};
 /** Failed saves retain the actual editor's name/document draft. */
 export const FailedSave: Story = {
   args: { maker },

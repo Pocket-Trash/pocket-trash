@@ -236,8 +236,9 @@ describe("public browsing routes", () => {
     expect(catalog.getPublicMakerDetail).not.toHaveBeenCalled();
   });
 
-  it("returns a maker's location, phone and links", async () => {
+  it("returns a maker's location, phone, links and logos", async () => {
     const { app, catalog } = setup();
+    const light = { height: 64, url: "https://cdn.test/light.png", width: 180 };
     const links = [
       { kind: "website", label: "Store", url: "https://store.example" },
       { kind: "instagram", label: null, url: "https://instagram.com/maker" },
@@ -250,6 +251,10 @@ describe("public browsing routes", () => {
       images: [],
       links,
       location,
+      logo: {
+        dark: null,
+        light: { ...light, objectPath: "images/makers/4/light.png" },
+      },
       name: "Maker",
       phone,
       products: [],
@@ -258,12 +263,9 @@ describe("public browsing routes", () => {
     } as never);
     const response = await app.request("/api/v0/makers/maker", { headers });
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
-      links,
-      location,
-      phone,
-      slug: "maker",
-    });
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({ links, location, phone, slug: "maker" });
+    expect(body.logo).toEqual({ dark: null, light });
   });
 
   it("returns 404 for an unknown maker", async () => {

@@ -168,6 +168,8 @@ export type {
   EffectiveSliderSetup,
   InstalledPenActuation,
   InstalledPenActuationInput,
+  MakerLogo,
+  MakerLogos,
   MaterialCombination,
   MaterialSelection,
   MaterialSpecific,

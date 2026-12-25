@@ -1,9 +1,11 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import type {
-  CatalogImage,
-  CatalogProduct,
-  PublicCollectionOwner,
-  UserCollectionItem,
+import {
+  type CatalogImage,
+  type CatalogProduct,
+  type MakerLogo,
+  type PublicCollectionOwner,
+  signImages,
+  type UserCollectionItem,
 } from "@package/services";
 import { makerLinkKinds } from "@package/services/maker-links";
 import { SEARCH_QUERY_MAX_LENGTH } from "@package/services/search-limits";
@@ -70,6 +72,41 @@ const MakerLocationSchema = z
     description:
       "Address the maker publishes. Coordinates are rounded to 2 decimals (about 1 km). Coordinates © OpenStreetMap contributors, ODbL.",
   });
+
+/** A maker logo for one theme. */
+const MakerLogoSchema = z
+  .object({
+    height: z.number().int().openapi({ description: "Pixel height." }),
+    url: z.string().openapi({ description: "Image URL." }),
+    width: z.number().int().openapi({ description: "Pixel width." }),
+  })
+  .openapi("MakerLogo");
+
+/**
+ * Signs a maker's logos and keeps only their public fields.
+ *
+ * @param logo - The maker's logo for each theme.
+ * @param services - User services that may sign URLs.
+ * @returns Each theme's logo URL and size, or `null`.
+ * @rejects When signing fails.
+ */
+async function toLogos(
+  logo: Record<"dark" | "light", MakerLogo | null>,
+  services: UserServices,
+) {
+  const [dark, light] = await Promise.all(
+    [logo.dark, logo.light].map(async (image) => {
+      if (!image) return null;
+      const [signed] = services.signImageUrl
+        ? await signImages([image], services.signImageUrl)
+        : [image];
+      return signed
+        ? { height: signed.height, url: signed.url, width: signed.width }
+        : null;
+    }),
+  );
+  return { dark: dark ?? null, light: light ?? null };
+}
 
 /** One of a maker's websites or social links. */
 const MakerLinkSchema = z
@@ -560,6 +597,15 @@ export function registerPublicRoutes(
             links: z.array(MakerLinkSchema).openapi({
               description: "Websites and social links in display order.",
             }),
+            logo: z
+              .object({
+                dark: MakerLogoSchema.nullable(),
+                light: MakerLogoSchema.nullable(),
+              })
+              .openapi({
+                description:
+                  "The logo for each theme; with one, show it in both.",
+              }),
             phone: MakerPhoneSchema.nullable(),
             products: z.array(ProductSchema),
           }).openapi("MakerDetail"),
@@ -583,6 +629,7 @@ export function registerPublicRoutes(
           images: await toImages(maker.images, services),
           links: maker.links,
           location: maker.location,
+          logo: await toLogos(maker.logo, services),
           name: maker.name,
           phone: maker.phone,
           products: await toProducts(maker.products, services),

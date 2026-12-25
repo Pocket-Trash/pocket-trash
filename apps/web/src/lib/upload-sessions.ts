@@ -908,6 +908,15 @@ export async function uploadImages(input: {
   reason?: string;
   /** Optional alloy or grade scope for one material upload batch. */
   materialSpecificId?: number | null;
+  /** For one maker logo: the theme it is for and its pixel size. */
+  logo?: {
+    /** Pixel height. */
+    height: number;
+    /** Theme the logo is for. */
+    kind: "logo_light" | "logo_dark";
+    /** Pixel width. */
+    width: number;
+  };
   /**
    * Identifier of the upload target.
    */
@@ -934,16 +943,27 @@ export async function uploadImages(input: {
       images: input.files,
       getToken: input.getToken,
       payload:
-        input.reason || input.materialSpecificId !== undefined
+        input.reason || input.materialSpecificId !== undefined || input.logo
           ? {
               reason: input.reason,
               materialSpecificId: input.materialSpecificId,
+              ...input.logo,
             }
           : undefined,
     });
     return { uploaded: input.files, failed: [] };
   } catch (error) {
+    // A logo needs its own image row, so an existing duplicate can't stand in for it.
     if (
+      input.logo &&
+      error instanceof UploadRequestError &&
+      error.code?.startsWith("duplicate_")
+    )
+      throw {
+        key: "web.admin.makers.logoDuplicate",
+      } satisfies ImageUploadError;
+    if (
+      !input.logo &&
       error instanceof UploadRequestError &&
       error.sha256 &&
       (error.code === "duplicate_active" ||

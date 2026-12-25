@@ -415,6 +415,35 @@ describe("image uploads", () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 
+  it.each(["duplicate_active", "duplicate_admin_deleted"])(
+    "explains a logo refused as %s",
+    async (code) => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        jsonResponse(
+          { error: code, imageId: 1000, sha256: "a".repeat(64) },
+          409,
+        ),
+      );
+
+      await expect(
+        uploadImages({
+          files: [file("logo.webp", 3, "image/webp")],
+          /**
+           * Supplies authentication for the upload request.
+           *
+           * @returns A test authentication token.
+           */
+          getToken: async () => "token",
+          locale: "en-US",
+          logo: { height: 64, kind: "logo_light", width: 180 },
+          targetId: 1000,
+          targetType: "maker",
+        }),
+      ).rejects.toEqual({ key: "web.admin.makers.logoDuplicate" });
+      expect(fetch).toHaveBeenCalledOnce();
+    },
+  );
+
   it("enforces the per-operation image limits", () => {
     /**
      * Builds a lightweight WebP file fixture.

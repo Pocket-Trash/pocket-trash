@@ -491,8 +491,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/services
       '@pocket-trash/localizations':
-        specifier: ^0.67.0
-        version: 0.67.0
+        specifier: ^0.68.0
+        version: 0.68.0
       '@t3-oss/env-core':
         specifier: ^0.13.11
         version: 0.13.11(@typescript/typescript6@6.0.2)(zod@4.6.7)
@@ -827,8 +827,8 @@ importers:
         specifier: workspace:*
         version: link:../storage
       '@pocket-trash/localizations':
-        specifier: ^0.67.0
-        version: 0.67.0
+        specifier: ^0.68.0
+        version: 0.68.0
       drizzle-orm:
         specifier: 1.0.0-rc.4
         version: 1.0.0-rc.4(@cloudflare/workers-types@5.20261030.1)(@electric-sql/pglite@0.5.13)(@neondatabase/serverless@1.2.2)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7)
@@ -3112,8 +3112,8 @@ packages:
     resolution: {integrity: sha512-lMJ3Ijy727m47MFUY17w1AacnYZelFtsCV+y8oFoZmUE0xIKU5go6d9dCd7yU0NrFHU4OzPQxEvUeSuaKP6Msg==}
     engines: {node: '>=24.21.0 <25'}
 
-  '@pocket-trash/localizations@0.67.0':
-    resolution: {integrity: sha512-vTVR8+MWSRvfkaRoUGDeoL+0NAVOUepLTdcm1n+f1Ulg1fbPE1VLlExX6C+NqG6MI1gNCg2WLhk56ROjQg/jQg==}
+  '@pocket-trash/localizations@0.68.0':
+    resolution: {integrity: sha512-fniIAVfURV5JpE2vebtZdb1hDQMGTd/xpmvvOjlEUIJ1gbNfTIl6jwR+RRkEitHKPc/WxfCHk6tKIeuZl/iG7w==}
     engines: {node: '>=24.21.0 <25'}
 
   '@polka/url@1.0.0-next.29':
@@ -10214,7 +10214,7 @@ snapshots:
 
   '@pocket-trash/localizations@0.65.0': {}
 
-  '@pocket-trash/localizations@0.67.0': {}
+  '@pocket-trash/localizations@0.68.0': {}
 
   '@polka/url@1.0.0-next.29': {}
 
