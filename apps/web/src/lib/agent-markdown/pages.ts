@@ -18,6 +18,14 @@ import {
 } from "@/lib/help-content";
 import { getLegalDocument } from "@/lib/legal-content";
 import type { FileRouteTypes } from "@/routeTree.gen";
+import {
+  makerPage,
+  makersPage,
+  materialPage,
+  materialsPage,
+  productPage,
+  productsPage,
+} from "./catalog";
 import { blocks, t } from "./format";
 import { personalTrendsPage, publicTrendsPage } from "./trends";
 
@@ -264,12 +272,19 @@ export const markdownPages: Partial<Record<RouteId, MarkdownPage>> = {
     const document = getHelpDocument(DEFAULT_LOCALE, loaderData as string);
     return document && datedDocument(document, document.metadata.datePublished);
   },
+  "/makers/": makersPage,
+  "/makers/$slug": makerPage,
+  "/materials/": materialsPage,
+  "/materials/$materialSlug": materialPage,
+  "/materials/$materialSlug_/$materialSpecificSlug": materialPage,
   /**
    * Privacy policy.
    *
    * @returns Markdown.
    */
   "/privacy": () => legalPage("privacy-policy"),
+  "/products/": productsPage,
+  "/products/$productTypeSlug/$productSlug": productPage,
   /**
    * Terms of service.
    *

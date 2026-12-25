@@ -9,15 +9,6 @@ import { markdownPages } from "./pages";
 
 /** Public pages whose Markdown a later ticket adds. Agents get signed-out HTML until then. */
 const pending: Record<string, string[]> = {
-  "ENG-749 catalog": [
-    "/makers/",
-    "/makers/$slug",
-    "/materials/",
-    "/materials/$materialSlug",
-    "/materials/$materialSlug_/$materialSpecificSlug",
-    "/products/",
-    "/products/$productTypeSlug/$productSlug",
-  ],
   "ENG-750 community": [
     "/collections/",
     "/collections/$userId",

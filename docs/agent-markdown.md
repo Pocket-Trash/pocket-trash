@@ -31,6 +31,16 @@ Every agent response, redirects included, sends `Cache-Control: private, no-stor
 
 A new route fails `routes.test.ts` until it has a formatter, a pending ticket or a named exclusion.
 
+## Images, names and user text
+
+Use the helpers in `apps/web/src/lib/agent-markdown/format.ts`, as the catalog pages in `catalog.ts` do:
+
+- `imageSection` lists a detail page's images in display order: the signed link, what the image shows, its file name, and the original file's type and size, because the link delivers WebP. A line under the list says when the links expire, 120 seconds after the page loaded.
+- `leadImage` links a list entry's first image. Lists show only that one image.
+- Both print a link only when it carries a token and an expiry, so an unsigned address in the loaded data is never printed, and both skip trashed images.
+- `userText` cleans descriptions and notes through the same sanitizer the page uses. `text` escapes names, and `externalHref` accepts only `http` and `https` addresses.
+- Print owner names only when the owner's profile is public.
+
 ## Credits
 
 `prefersMarkdown` is adapted from [agent-readable](https://github.com/gauge-sh/agent-readable), and the User-Agent list from [Mintlify's agent-traffic](https://github.com/mintlify/agent-traffic). Both are MIT licensed; the notices are in `request.ts`.
