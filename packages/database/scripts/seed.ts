@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
+import { eq, inArray, type SQL, sql } from "drizzle-orm";
 import {
   createUploadStorage,
   type UploadStorage,
@@ -1378,7 +1378,9 @@ export async function seedKapedcImages(
 
 /**
  * Gives seed makers their approved phone, links and logos, but only where the
- * maker has none, so an admin's edit or removal survives a rerun.
+ * maker has none. An admin's changed phone, links or logo survives a rerun, and
+ * so does a removed seeded logo; a cleared phone, all links removed, or a
+ * removed custom logo is filled in again.
  *
  * @param db - Database client receiving the profile values.
  * @param config - Bunny storage settings for the selected environment.
@@ -1432,51 +1434,82 @@ export async function seedMakerProfiles(
       continue;
     }
     const makerId = stored.id;
-    // An admin may save a phone while the seed runs.
-    if (profile.phone && !stored.phone)
-      await db
-        .update(maker)
-        .set({ phone: profile.phone, updatedAt: new Date() })
-        .where(and(eq(maker.id, makerId), isNull(maker.phone)));
-    const [link] = await db
-      .select({ id: makerLink.id })
-      .from(makerLink)
-      .where(eq(makerLink.makerId, makerId))
-      .limit(1);
-    if (profile.links.length && !link)
-      await db.insert(makerLink).values(
-        profile.links.map((value, position) => ({
-          ...value,
-          makerId,
-          position,
-        })),
-      );
-    const images = await db
-      .select({
-        deletedAt: makerImage.deletedAt,
-        id: makerImage.id,
-        kind: makerImage.kind,
-        objectPath: makerImage.objectPath,
-        sha256: makerImage.sha256,
-      })
-      .from(makerImage)
-      .where(eq(makerImage.makerId, makerId));
-    for (const [kind, source] of [
-      ["logo_light", profile.logo?.light],
-      ["logo_dark", profile.logo?.dark],
-    ] as const) {
-      if (!source) continue;
-      const target = storage.createImageTarget(source, {
-        entity: "makers",
-        entityId: makerId,
-      });
-      const matching = images.find(({ sha256 }) => sha256 === source.sha256);
-      // A seeded logo copied from another environment, as preview is from development.
-      if (
-        matching?.kind === kind &&
-        matching.deletedAt === null &&
-        (matching.objectPath !== target.objectPath || !storageOwned)
-      ) {
+    // The admin save locks the maker row too, so an admin save during the seed
+    // waits, then the seed sees its phone, links and logos.
+    await db.transaction(async (tx) => {
+      const [current] = await tx
+        .select({ phone: maker.phone })
+        .from(maker)
+        .where(eq(maker.id, makerId))
+        .for("update");
+      if (profile.phone && !current?.phone)
+        await tx
+          .update(maker)
+          .set({ phone: profile.phone, updatedAt: new Date() })
+          .where(eq(maker.id, makerId));
+      const [link] = await tx
+        .select({ id: makerLink.id })
+        .from(makerLink)
+        .where(eq(makerLink.makerId, makerId))
+        .limit(1);
+      if (profile.links.length && !link)
+        await tx.insert(makerLink).values(
+          profile.links.map((value, position) => ({
+            ...value,
+            makerId,
+            position,
+          })),
+        );
+      const images = await tx
+        .select({
+          deletedAt: makerImage.deletedAt,
+          id: makerImage.id,
+          kind: makerImage.kind,
+          objectPath: makerImage.objectPath,
+          sha256: makerImage.sha256,
+        })
+        .from(makerImage)
+        .where(eq(makerImage.makerId, makerId));
+      for (const [kind, source] of [
+        ["logo_light", profile.logo?.light],
+        ["logo_dark", profile.logo?.dark],
+      ] as const) {
+        if (!source) continue;
+        const target = storage.createImageTarget(source, {
+          entity: "makers",
+          entityId: makerId,
+        });
+        const matching = images.find(({ sha256 }) => sha256 === source.sha256);
+        // A seeded logo copied from another environment, as preview is from development.
+        if (
+          matching?.kind === kind &&
+          matching.deletedAt === null &&
+          (matching.objectPath !== target.objectPath || !storageOwned)
+        ) {
+          await ensureSeedImage({
+            config,
+            productName: stored.name,
+            source,
+            storage,
+            storageOwned,
+            target,
+          });
+          if (matching.objectPath !== target.objectPath)
+            await tx
+              .update(makerImage)
+              // The uploader stays, since an admin may have uploaded these bytes.
+              .set({ objectPath: target.objectPath, url: target.url })
+              .where(eq(makerImage.id, matching.id));
+          continue;
+        }
+        // An admin's logo, or this one after an admin removed it, stays as it is.
+        if (
+          matching ||
+          images.some(
+            (image) => image.kind === kind && image.deletedAt === null,
+          )
+        )
+          continue;
         await ensureSeedImage({
           config,
           productName: stored.name,
@@ -1485,44 +1518,23 @@ export async function seedMakerProfiles(
           storageOwned,
           target,
         });
-        if (matching.objectPath !== target.objectPath)
-          await db
-            .update(makerImage)
-            // The uploader stays, since an admin may have uploaded these bytes.
-            .set({ objectPath: target.objectPath, url: target.url })
-            .where(eq(makerImage.id, matching.id));
-        continue;
+        await tx.insert(makerImage).values({
+          contentType: target.contentType,
+          fileName: target.fileName,
+          height: source.height,
+          kind,
+          makerId,
+          objectPath: target.objectPath,
+          position: 0,
+          sha256: target.sha256,
+          size: target.size,
+          storageProvider: "bunny",
+          uploadedByClerkId: storageOwned ? seedOwnerClerkId : null,
+          url: target.url,
+          width: source.width,
+        });
       }
-      // An admin's logo, or this one after an admin removed it, stays as it is.
-      if (
-        matching ||
-        images.some((image) => image.kind === kind && image.deletedAt === null)
-      )
-        continue;
-      await ensureSeedImage({
-        config,
-        productName: stored.name,
-        source,
-        storage,
-        storageOwned,
-        target,
-      });
-      await db.insert(makerImage).values({
-        contentType: target.contentType,
-        fileName: target.fileName,
-        height: source.height,
-        kind,
-        makerId,
-        objectPath: target.objectPath,
-        position: 0,
-        sha256: target.sha256,
-        size: target.size,
-        storageProvider: "bunny",
-        uploadedByClerkId: storageOwned ? seedOwnerClerkId : null,
-        url: target.url,
-        width: source.width,
-      });
-    }
+    });
   }
 }
 
