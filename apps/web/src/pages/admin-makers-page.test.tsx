@@ -157,6 +157,7 @@ describe("maker administration pages", () => {
             },
           },
           name: "Maker",
+          phone: null,
           rootUrl: null,
           slug: "maker",
         }}
