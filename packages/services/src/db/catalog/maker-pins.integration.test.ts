@@ -102,19 +102,23 @@ describe("public maker pins", () => {
       {
         city: "Hamilton",
         countryCode: "CA",
+        id: expect.any(Number),
         latitude: 43.26,
         longitude: -79.87,
         name: "Hamilton Works",
         productTypes: ["test-pen", "test-slider"],
+        region: "Ontario",
         slug: "hamilton-works",
       },
       {
         city: null,
         countryCode: "NZ",
+        id: expect.any(Number),
         latitude: -37.64,
         longitude: 176.19,
         name: "Quiet Maker",
         productTypes: [],
+        region: null,
         slug: "quiet-maker",
       },
     ]);
