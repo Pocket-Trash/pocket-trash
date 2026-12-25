@@ -184,18 +184,20 @@ export function leadImage(image: MarkdownImage | undefined, alt: string) {
  *
  * @param images - Stored images.
  * @param alt - Describes what one image shows.
+ * @param heading - Section heading; defaults to the images label.
  * @returns Markdown section, or `undefined` when there are no live images.
  * @template T - Image record.
  */
 export function imageSection<T extends MarkdownImage>(
   images: readonly T[],
   alt: (image: T) => string,
+  heading = t("web.resources.upload.imagesLabel"),
 ) {
   const live = liveImages(images);
   if (!live.length) return undefined;
   const urls = live.map((image) => signedImageUrl(image.url));
   return blocks(
-    `## ${t("web.resources.upload.imagesLabel")}`,
+    `## ${heading}`,
     live
       .map((image, index) => {
         const url = urls[index];

@@ -26,6 +26,13 @@ import {
   productPage,
   productsPage,
 } from "./catalog";
+import {
+  collectionItemPage,
+  collectionOwnerPage,
+  collectionPage,
+  collectionsPage,
+  userProfilePage,
+} from "./community";
 import { blocks, t } from "./format";
 import { personalTrendsPage, publicTrendsPage } from "./trends";
 
@@ -236,6 +243,10 @@ export const markdownPages: Partial<Record<RouteId, MarkdownPage>> = {
       )
     );
   },
+  "/collections/": collectionsPage,
+  "/collections/$userId": collectionOwnerPage,
+  "/collections_/$userId/$collectionId": collectionPage,
+  "/collections_/$userId/$collectionId_/$collectionItemId": collectionItemPage,
   /**
    * Contact page.
    *
@@ -293,4 +304,5 @@ export const markdownPages: Partial<Record<RouteId, MarkdownPage>> = {
   "/terms-of-service": () => legalPage("terms-of-service"),
   "/trends": publicTrendsPage,
   "/users/$username/trends": personalTrendsPage,
+  "/users/$username_": userProfilePage,
 };
