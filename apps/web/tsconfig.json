@@ -14,6 +14,7 @@
     "e2e",
     "playwright.local.config.ts",
     "playwright.config.ts",
+    "scripts/**/*.ts",
     "src",
     "vite.config.ts",
     "vite.local-e2e.config.ts",
