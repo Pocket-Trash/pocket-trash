@@ -451,7 +451,7 @@ describe("catalog administration workflows", () => {
     ]);
     await submit();
     expect(container.textContent).toContain(
-      "This maker already has that image.",
+      "This maker already has, or once had, that image.",
     );
     expect(container.textContent).toContain("dark.png");
     vi.unstubAllGlobals();
