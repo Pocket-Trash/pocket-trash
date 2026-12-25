@@ -14,7 +14,11 @@ const everyKind: MakerLink[] = makerLinkKinds.map((kind) => ({
 
 /** A maker's contact and links section. */
 const meta = {
-  args: { links: [], rootUrl: "https://www.harbourtitanium.example/" },
+  args: {
+    links: [],
+    phone: null,
+    rootUrl: "https://www.harbourtitanium.example/",
+  },
   component: MakerLinkList,
   decorators: [
     (Story) => (
@@ -88,6 +92,59 @@ export const WithoutNames: Story = {
         url: "https://youtube.com/@harbourtitanium",
       },
     ],
+  },
+};
+
+/** The phone comes first, as a `tel:` link, in both themes. */
+export const WithPhone: Story = {
+  args: {
+    links: [
+      {
+        kind: "instagram",
+        label: null,
+        url: "https://instagram.com/harbourtitanium",
+      },
+    ],
+    phone: { display: "+1 604 555 0142", e164: "+16045550142" },
+  },
+  decorators: [withThemePanels],
+  parameters: {
+    // The two panels repeat one section, so their landmark names match by design.
+    a11y: { config: { rules: [{ enabled: false, id: "landmark-unique" }] } },
+  },
+  /**
+   * Checks the phone line in the first panel.
+   *
+   * @param context - Story canvas.
+   */
+  play: async ({ canvas }) => {
+    const [phone, website] = canvas.getAllByRole("link");
+    await expect(phone).toHaveTextContent("+1 604 555 0142");
+    await expect(phone).toHaveAttribute("href", "tel:+16045550142");
+    await expect(phone).not.toHaveAttribute("target");
+    await expect(website).toHaveTextContent("harbourtitanium.example");
+    await expect(
+      canvas.getAllByText("Phone:", { exact: false })[0],
+    ).toHaveClass("sr-only");
+  },
+};
+
+/** A phone alone still shows the section. */
+export const PhoneOnly: Story = {
+  args: {
+    phone: { display: "+44 20 7946 0958", e164: "+442079460958" },
+    rootUrl: null,
+  },
+  /**
+   * Checks that the section shows with no links.
+   *
+   * @param context - Story canvas.
+   */
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("link")).toHaveAttribute(
+      "href",
+      "tel:+442079460958",
+    );
   },
 };
 

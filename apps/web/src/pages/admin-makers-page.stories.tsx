@@ -11,6 +11,7 @@ const maker: CatalogMaker = {
   name: "Maker",
   slug: "maker",
   rootUrl: null,
+  phone: null,
   description: "Maker profile.",
   images: [],
   links: [],
@@ -104,6 +105,46 @@ export const LocationNotFound: Story = {
       ),
     ).toBeVisible();
     await expect(city).toHaveValue("Nowhere");
+  },
+};
+/** A saved phone shows in international format; a server error sits under the field. */
+export const PhoneError: Story = {
+  args: {
+    maker: {
+      ...maker,
+      phone: { display: "+1 604 555 0142", e164: "+16045550142" },
+    },
+  },
+  /**
+   * Saves a short number and checks the phone field error.
+   * @param context - Story interaction context.
+   * @returns Completion after the error and draft are verified.
+   */
+  play: async ({ canvas, userEvent }) => {
+    mocked(saveAdminMaker).mockResolvedValue({
+      fieldErrors: { phone: ["web.admin.makers.phoneInvalid"] },
+      formError: "web.catalog.error.form",
+      ok: false,
+      requiresConfirmation: false,
+    });
+    const save = canvas.getByRole("button", { name: "Save" });
+    await waitFor(() => expect(save).toBeEnabled());
+    const phone = canvas.getByRole("textbox", { name: "Phone" });
+    await expect(phone).toHaveAttribute("type", "tel");
+    await expect(phone).toHaveValue("+1 604 555 0142");
+    await userEvent.clear(phone);
+    await userEvent.type(phone, "555 01");
+    await userEvent.click(save);
+    await waitFor(() =>
+      expect(saveAdminMaker).toHaveBeenCalledWith({
+        data: expect.objectContaining({ phone: "555 01" }),
+      }),
+    );
+    await expect(
+      await canvas.findByText("This isn't a valid phone number."),
+    ).toBeVisible();
+    await expect(phone).toHaveAttribute("aria-invalid", "true");
+    await expect(phone).toHaveValue("555 01");
   },
 };
 /** Maker with a website and an Instagram link. */
