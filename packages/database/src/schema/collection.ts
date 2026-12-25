@@ -30,6 +30,8 @@ import { user } from "./users.js";
 export const catalogDeletionRoles = ["owner", "admin"] as const;
 /** Roles allowed to soft-delete maker images. */
 export const makerImageDeletionRoles = ["admin"] as const;
+/** Kinds of maker image: the gallery, or a logo for one theme. */
+export const makerImageKinds = ["gallery", "logo_light", "logo_dark"] as const;
 /** Catalog entity types that can own an image. */
 export const catalogImageTargetTypes = [
   "maker",
@@ -569,6 +571,12 @@ export const makerImage = pgTable(
       .references(() => maker.id, { onDelete: "cascade" }),
     /** Stable zero-based display order within the maker profile. */
     position: integer("position").notNull(),
+    /** Gallery image, or the logo for the light or dark theme. */
+    kind: text("kind", { enum: makerImageKinds }).default("gallery").notNull(),
+    /** Pixel width, recorded for logos. */
+    width: integer("width"),
+    /** Pixel height, recorded for logos. */
+    height: integer("height"),
     fileName: text("file_name").notNull(),
     contentType: text("content_type").notNull(),
     size: integer("size").notNull(),
@@ -588,6 +596,15 @@ export const makerImage = pgTable(
   },
   (table) => [
     index("maker_image_maker_id_idx").on(table.makerId),
+    // One active logo of each kind; a new upload deletes the old one first.
+    uniqueIndex("maker_image_one_logo_idx")
+      .on(table.makerId, table.kind)
+      .where(sql`${table.kind} <> 'gallery' and ${table.deletedAt} is null`),
+    check(
+      "maker_image_kind_valid",
+      // coalesce: a check passes on NULL, so a logo without a size must fail here.
+      sql`${table.kind} = 'gallery' or (${table.kind} in ('logo_light', 'logo_dark') and coalesce(${table.width}, 0) > 0 and coalesce(${table.height}, 0) > 0)`,
+    ),
     unique("maker_image_object_path_unique").on(table.objectPath),
     unique("maker_image_maker_hash_unique").on(table.makerId, table.sha256),
     check("maker_image_position_valid", sql`${table.position} >= 0`),
