@@ -5,6 +5,10 @@ import {
   nibPlatingStyleLabel,
   useCatalogCopy,
 } from "@/lib/catalog-copy";
+
+/** Catalog copy formatter. */
+type CatalogCopy = ReturnType<typeof useCatalogCopy>;
+
 import {
   type FountainPenOptions,
   fountainPenReferenceLabels,
@@ -14,20 +18,21 @@ import {
 export type NibModelChoice = Pick<CatalogProduct, "id" | "name" | "slug">;
 
 /**
- * Explains authored model choices without inferring compatibility from nominal nib sizes.
- * @param props - Catalog model and public reference labels.
- * @returns The fountain-pen or nib specification section, when present.
+ * Lists a fountain pen's or nib's model facts, as the product page shows them.
+ *
+ * @param product - Current catalog model.
+ * @param options - Canonical reference lists.
+ * @param t - Catalog copy formatter.
+ * @param models - Shows explicit nib model identities.
+ * @returns Label keys and values, the section options, and the unknown label, or `null` for other products.
+ * @template T - What `models` returns.
  */
-export function FountainPenModelDetails({
-  product,
-  options,
-  nibModels = [],
-}: {
-  /** Current catalog model. */ product: CatalogProduct;
-  /** Canonical reference lists. */ options?: FountainPenOptions;
-  /** Visible nib models used in explicit relationships. */ nibModels?: NibModelChoice[];
-}) {
-  const t = useCatalogCopy();
+export function fountainPenModelFacts<T>(
+  product: CatalogProduct,
+  options: FountainPenOptions | undefined,
+  t: CatalogCopy,
+  models: (ids: number[]) => T,
+) {
   const refs = fountainPenReferenceLabels(options, t);
   const pen = product.fountainPen;
   const nib = product.nib;
@@ -50,37 +55,7 @@ export function FountainPenModelDetails({
       | undefined,
     id: number | null,
   ) => items?.find((item) => item.id === id)?.name ?? unknown;
-  /**
-   * Links only visible explicitly selected nib models.
-   * @param ids - Explicit nib model identities.
-   * @returns Model links or an unknown value.
-   */
-  const models = (ids: number[]) =>
-    ids.length ? (
-      <ul className="grid gap-1">
-        {ids.map((id) => {
-          const model = nibModels.find((model) => model.id === id);
-          return (
-            <li key={id}>
-              {model ? (
-                <Link
-                  className="underline underline-offset-4"
-                  to="/products/$productTypeSlug/$productSlug"
-                  params={{ productTypeSlug: "nib", productSlug: model.slug }}
-                >
-                  {model.name}
-                </Link>
-              ) : (
-                unknown
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    ) : (
-      unknown
-    );
-  const details: Array<[string, React.ReactNode]> = [];
+  const details: Array<[string, string | number | T]> = [];
   if (pen) {
     details.push([
       "web.fountainPen.fillingMechanisms",
@@ -200,6 +175,72 @@ export function FountainPenModelDetails({
           .join(", "),
       ]);
   }
+  return {
+    details,
+    sections: (pen?.sectionOptions ?? []).map((section) => ({
+      compatibleNibModels: models(section.compatibleNibProductIds),
+      includedNib:
+        section.defaultNibProductId === null
+          ? t("web.fountainPen.noIncludedNib")
+          : models([section.defaultNibProductId]),
+      key: section.id,
+      mount: name(refs.nibMounts, section.mountId),
+      name: section.name,
+    })),
+  };
+}
+
+/**
+ * Explains authored model choices without inferring compatibility from nominal nib sizes.
+ * @param props - Catalog model and public reference labels.
+ * @returns The fountain-pen or nib specification section, when present.
+ */
+export function FountainPenModelDetails({
+  product,
+  options,
+  nibModels = [],
+}: {
+  /** Current catalog model. */ product: CatalogProduct;
+  /** Canonical reference lists. */ options?: FountainPenOptions;
+  /** Visible nib models used in explicit relationships. */ nibModels?: NibModelChoice[];
+}) {
+  const t = useCatalogCopy();
+  const unknown = t("web.slider.magnet.state.unknown");
+  /**
+   * Links only visible explicitly selected nib models.
+   * @param ids - Explicit nib model identities.
+   * @returns Model links or an unknown value.
+   */
+  const models = (ids: number[]) =>
+    ids.length ? (
+      <ul className="grid gap-1">
+        {ids.map((id) => {
+          const model = nibModels.find((model) => model.id === id);
+          return (
+            <li key={id}>
+              {model ? (
+                <Link
+                  className="underline underline-offset-4"
+                  to="/products/$productTypeSlug/$productSlug"
+                  params={{ productTypeSlug: "nib", productSlug: model.slug }}
+                >
+                  {model.name}
+                </Link>
+              ) : (
+                unknown
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    ) : (
+      unknown
+    );
+  const facts = fountainPenModelFacts(product, options, t, models);
+  if (!facts) return null;
+  const pen = product.fountainPen;
+  const nib = product.nib;
+  const { details, sections } = facts;
   return (
     <section className="grid min-w-0 gap-4">
       <h2 className="text-lg font-semibold">
@@ -222,7 +263,7 @@ export function FountainPenModelDetails({
           </div>
         ))}
       </dl>
-      {pen?.sectionOptions.length ? (
+      {sections.length ? (
         <div className="grid gap-3">
           <h3 className="font-semibold">
             {t("web.fountainPen.sectionOptions")}
@@ -230,9 +271,9 @@ export function FountainPenModelDetails({
           <p className="text-sm text-muted-foreground">
             {t("web.fountainPen.sectionOptionsHelp")}
           </p>
-          {pen.sectionOptions.map((section, index) => (
+          {sections.map((section, index) => (
             <section
-              key={section.id ?? index}
+              key={section.key ?? index}
               className="grid min-w-0 gap-2 border border-border p-4 text-sm wrap-anywhere"
             >
               <h4 className="font-semibold">{section.name}</h4>
@@ -241,23 +282,19 @@ export function FountainPenModelDetails({
                   <dt className="text-muted-foreground">
                     {t("web.nib.mountingInterface")}
                   </dt>
-                  <dd>{name(refs.nibMounts, section.mountId)}</dd>
+                  <dd>{section.mount}</dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">
                     {t("web.fountainPen.includedNib")}
                   </dt>
-                  <dd>
-                    {section.defaultNibProductId === null
-                      ? t("web.fountainPen.noIncludedNib")
-                      : models([section.defaultNibProductId])}
-                  </dd>
+                  <dd>{section.includedNib}</dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">
                     {t("web.fountainPen.compatibleNibModels")}
                   </dt>
-                  <dd>{models(section.compatibleNibProductIds)}</dd>
+                  <dd>{section.compatibleNibModels}</dd>
                 </div>
               </dl>
             </section>

@@ -8,6 +8,7 @@ import {
 } from "@/components/directory-search";
 import { cardImageUrl } from "@/lib/card-image";
 import { useCatalogCopy } from "@/lib/catalog-copy";
+import { popularMakers, searchedRecords } from "@/lib/catalog-directory";
 import {
   type DirectorySearchState,
   rankedDirectoryIds,
@@ -83,22 +84,13 @@ export function MakersDirectoryPage({
   query?: string;
 }) {
   const t = useCatalogCopy();
-  const rankedIds = rankedDirectoryIds(search.items, new Set(["maker"]));
-  const makersById = new Map(makers.map((maker) => [maker.id, maker]));
-  const visibleMakers = query.trim()
-    ? rankedIds.flatMap((id) => {
-        const maker = makersById.get(id);
-        return maker ? [maker] : [];
-      })
-    : makers;
+  const visibleMakers = searchedRecords(
+    makers,
+    query,
+    rankedDirectoryIds(search.items, new Set(["maker"])),
+  );
   const sections = makerDirectorySections(visibleMakers);
-  const popular = [...visibleMakers]
-    .sort(
-      (a, b) =>
-        b.collectionItemCount - a.collectionItemCount ||
-        a.name.localeCompare(b.name, "en-US", { sensitivity: "base" }),
-    )
-    .slice(0, 8);
+  const popular = popularMakers(visibleMakers);
 
   return (
     <AppShell title={t("web.navigation.makers")}>

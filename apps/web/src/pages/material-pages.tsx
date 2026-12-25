@@ -29,6 +29,7 @@ import { useViewportWidth } from "@/hooks/use-browser-layout";
 import { usePageCorrection } from "@/hooks/use-page-correction";
 import { cardImageUrl } from "@/lib/card-image";
 import { catalogProductTypeLabel, useCatalogCopy } from "@/lib/catalog-copy";
+import { searchedRecords } from "@/lib/catalog-directory";
 import {
   type DirectorySearchState,
   rankedDirectoryIds,
@@ -102,15 +103,7 @@ export function MaterialsPage({
     new Set(["material"]),
     new Set(["material_detail"]),
   );
-  const materialsById = new Map(
-    materials.map((material) => [material.id, material]),
-  );
-  const visibleMaterials = query.trim()
-    ? rankedIds.flatMap((id) => {
-        const material = materialsById.get(id);
-        return material ? [material] : [];
-      })
-    : materials;
+  const visibleMaterials = searchedRecords(materials, query, rankedIds);
   const groups = groupMaterials(visibleMaterials);
   const populated = new Set(
     visibleMaterials.map(({ name }) => getMaterialInitial(name)),

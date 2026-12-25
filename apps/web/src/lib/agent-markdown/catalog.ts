@@ -2,28 +2,42 @@ import type {
   CatalogFinishOption,
   CatalogProduct,
   CatalogProductTypeSummary,
+  CatalogTerminologyAlias,
   ProductMaterialComponent,
   PublicMakerSummary,
   PublicMaterialSummary,
   PublicUserCollectionItem,
+  SliderMagnetConfiguration,
 } from "@package/services";
 import {
-  formatMeasurement,
-  type Measurement,
-} from "@package/services/measurements";
+  getPenPartRoles,
+  penPartInterchangeabilityKeys,
+} from "@package/services/catalog-terminology";
+import { sliderMagnetLayoutDetails } from "@package/services/constants";
+import { formatMeasurement } from "@package/services/measurements";
 import {
   DEFAULT_LOCALE,
   type TranslationKey,
 } from "@pocket-trash/localizations";
 import { finishOptionLabel } from "@/lib/catalog";
 import type { PublicMakerPage } from "@/lib/catalog-api";
-import { formatCatalogCopy, productTypeLabel } from "@/lib/catalog-copy";
+import {
+  catalogProductTypeLabel,
+  formatCatalogCopy,
+  productTypeLabel,
+} from "@/lib/catalog-copy";
+import {
+  directoryProductTypes,
+  filterDirectoryProducts,
+  popularMakers,
+  productSpecs,
+  searchedRecords,
+} from "@/lib/catalog-directory";
 import {
   filtersFromSearch,
-  matchesCatalogFilters,
   parseCatalogProductsSearch,
-  productFilterItem,
 } from "@/lib/catalog-filters";
+import { catalogTypeDisplayLabel } from "@/lib/catalog-search";
 import {
   type DirectorySearchState,
   parseDirectorySearch,
@@ -31,6 +45,11 @@ import {
 } from "@/lib/directory-search";
 import type { PublicMaterialPage } from "@/lib/materials";
 import { groupMaterials, sortPopularMaterials } from "@/lib/materials";
+import {
+  fountainPenModelFacts,
+  type NibModelChoice,
+} from "@/pages/fountain-pen-model-details";
+import type { FountainPenOptions } from "@/pages/fountain-pen-model-fields";
 import {
   blocks,
   externalHref,
@@ -68,7 +87,7 @@ const copy = (key: string, values: Readonly<Record<string, unknown>> = {}) =>
 function typeName(
   product: Pick<CatalogProduct, "productTypeName" | "productTypeSlug">,
 ) {
-  return productTypeLabel(
+  return catalogProductTypeLabel(
     copy,
     product.productTypeSlug,
     product.productTypeName,
@@ -138,9 +157,13 @@ function finishName(option: CatalogFinishOption) {
  * Lists products with their type, maker and lead image.
  *
  * @param products - Products in display order.
+ * @param label - Names a product's type.
  * @returns Markdown list lines.
  */
-function productList(products: readonly CatalogProduct[]) {
+function productList(
+  products: readonly CatalogProduct[],
+  label: (product: CatalogProduct) => string = typeName,
+) {
   return products
     .map((product) =>
       [
@@ -148,7 +171,7 @@ function productList(products: readonly CatalogProduct[]) {
         text(
           t("web.makers.productMakerAttribution", {
             maker: product.makerName,
-            productType: typeName(product),
+            productType: label(product),
           }),
         ),
         leadImage(
@@ -228,28 +251,10 @@ function searchStatus(query: string, status: DirectorySearchState["status"]) {
   return status === "error" ? t("web.search.error") : undefined;
 }
 
-/**
- * Keeps directory records the search ranked, in rank order, or all of them without a query.
- *
- * @param records - Every record.
- * @param query - Search text.
- * @param ids - Ranked record IDs.
- * @returns Records to show.
- * @template T - Record with an ID.
- */
-function ranked<
-  T extends {
-    /** Record ID. */
-    id: number;
-  },
->(records: readonly T[], query: string, ids: number[]) {
-  if (!query.trim()) return [...records];
-  const byId = new Map(records.map((record) => [record.id, record]));
-  return ids.flatMap((id) => byId.get(id) ?? []);
-}
-
 /** Data the `/products` loader returns. */
 type ProductsData = {
+  /** Maker-preferred type names. */
+  aliases: CatalogTerminologyAlias[];
   /** Ranked search matches. */
   directorySearch: DirectorySearchState;
   /** Every public product. */
@@ -271,26 +276,12 @@ export function productsPage({ loaderData, search }: MarkdownMatch) {
   );
   const title = `# ${t("web.navigation.products")}`;
   if (view !== "all") {
-    const types = new Map(data.productTypes.map((type) => [type.slug, type]));
-    const shown = [
-      ...new Map(
-        data.products.flatMap((product) => {
-          const type = types.get(product.productTypeSlug);
-          return type ? [[type.slug, type] as const] : [];
-        }),
-      ).values(),
-    ]
-      .map((type) => ({
-        ...type,
-        label: productTypeLabel(
-          copy,
-          type.slug as CatalogProduct["productTypeSlug"],
-          type.name,
-        ),
-      }))
-      .sort((left, right) =>
-        left.label.localeCompare(right.label, DEFAULT_LOCALE),
-      );
+    const shown = directoryProductTypes(
+      data.products,
+      data.productTypes,
+      (slug, name) => productTypeLabel(copy, slug, name),
+      DEFAULT_LOCALE,
+    );
     /**
      * Lists product types as filter links.
      *
@@ -299,7 +290,7 @@ export function productsPage({ loaderData, search }: MarkdownMatch) {
      */
     const typeLinks = (parts: boolean) =>
       shown
-        .filter((type) => type.isPartOrAccessory === parts)
+        .filter((type) => type.productType.isPartOrAccessory === parts)
         .map(
           (type) =>
             `- ${link(type.label, `/products?type=${encodeURIComponent(type.slug)}&view=all`)}`,
@@ -319,29 +310,32 @@ export function productsPage({ loaderData, search }: MarkdownMatch) {
     );
   }
   const query = catalogSearch.q ?? "";
-  const rank = new Map(
-    rankedDirectoryIds(data.directorySearch.items, new Set(["product"])).map(
-      (id, index) => [id, index],
-    ),
+  const products = filterDirectoryProducts(
+    data.products,
+    data.directorySearch,
+    filtersFromSearch(catalogSearch),
+    query,
   );
-  const filters = { ...filtersFromSearch(catalogSearch), query: "" };
-  const products = data.products
-    .filter(
-      (product) =>
-        matchesCatalogFilters(productFilterItem(product), filters) &&
-        (!query.trim() || rank.has(product.id)),
-    )
-    .sort((left, right) =>
-      query.trim()
-        ? (rank.get(left.id) ?? Number.MAX_SAFE_INTEGER) -
-          (rank.get(right.id) ?? Number.MAX_SAFE_INTEGER)
-        : 0,
-    );
   return blocks(
     title,
     searchStatus(query, data.directorySearch.status),
     t("web.search.resultsCount", { count: products.length }),
-    products.length ? productList(products) : t("web.search.noResults"),
+    products.length
+      ? productList(products, (product) =>
+          catalogTypeDisplayLabel(
+            {
+              activeTypeLabel: productTypeLabel(
+                copy,
+                product.productTypeSlug,
+                product.productTypeName,
+              ),
+              makerId: product.makerId,
+              productTypeSlug: product.productTypeSlug,
+            },
+            data.aliases,
+          ),
+        )
+      : t("web.search.noResults"),
     listExpiry(products.map((product) => liveImages(product.images)[0])),
   );
 }
@@ -350,62 +344,27 @@ export function productsPage({ loaderData, search }: MarkdownMatch) {
 type ProductData = {
   /** Public items of this product. */
   collectionItems: PublicUserCollectionItem[];
+  /** Canonical labels for fountain-pen and nib facts. */
+  fountainPenOptions?: FountainPenOptions;
+  /** Public nib identities used by explicit compatibility links. */
+  nibModels?: NibModelChoice[];
   /** The product. */
   product: CatalogProduct;
 };
 
 /**
- * Lists a product's measurements, as the page does for its type.
- *
- * @param product - Product.
- * @returns Labeled measurements.
- */
-function specs(product: CatalogProduct): [string, Measurement | null][] {
-  const weight: [string, Measurement | null] = [
-    "web.catalog.field.defaultWeight",
-    product.weight,
-  ];
-  switch (product.productTypeSlug) {
-    case "spinner":
-      return [
-        weight,
-        ["web.archive.spec.length", product.length],
-        ["web.catalog.field.width", product.width],
-        ["web.catalog.field.thickness", product.thickness],
-        ["web.catalog.field.thicknessWithButton", product.thicknessWithButton],
-        ["web.catalog.field.buttonDiameter", product.buttonDiameter],
-        ["web.catalog.field.spinDiameter", product.spinDiameter],
-      ];
-    case "spinner-button":
-      return [
-        weight,
-        ["web.archive.spec.diameter", product.diameter],
-        ["web.catalog.field.thickness", product.thickness],
-      ];
-    case "slider":
-    case "slider-insert":
-    case "slider-plate":
-      return [
-        weight,
-        ["web.archive.spec.length", product.length],
-        ["web.catalog.field.width", product.width],
-        ["web.catalog.field.thickness", product.thickness],
-      ];
-    default:
-      return [];
-  }
-}
-
-/**
  * Product detail page: details, every image, related parts and the collections that hold it.
- *
- * shortcut: slider magnet layouts, pen part roles and fountain-pen model details are left out; add them when agents need them.
  *
  * @param match - Loaded route.
  * @returns Markdown, or `undefined` for a private or unapproved product.
  */
 export function productPage({ loaderData }: MarkdownMatch) {
-  const { collectionItems, product } = loaderData as ProductData;
+  const {
+    collectionItems,
+    fountainPenOptions,
+    nibModels = [],
+    product,
+  } = loaderData as ProductData;
   // The loader already hides these from a signed-out viewer; this guards the formatter too.
   if (
     product.isPrivate ||
@@ -434,6 +393,53 @@ export function productPage({ loaderData }: MarkdownMatch) {
     component: CatalogProduct["includedPlate"],
     fallback: TranslationKey,
   ) => (component ? link(component.name, productHref(component)) : t(fallback));
+  const roles = getPenPartRoles(product).map((role) =>
+    copy(
+      `catalog.penPartRoles.${penPartInterchangeabilityKeys[`pen-${role}`]}`,
+    ),
+  );
+  const unknown = copy("web.slider.magnet.state.unknown");
+  const model = fountainPenModelFacts(
+    product,
+    fountainPenOptions,
+    copy,
+    (ids) => ({
+      markdown:
+        ids
+          .map((id) => {
+            const nib = nibModels.find((entry) => entry.id === id);
+            return nib ? link(nib.name, `/products/nib/${nib.slug}`) : unknown;
+          })
+          .join(", ") || unknown,
+    }),
+  );
+  /**
+   * Formats a model fact: nib links as built, anything else escaped.
+   *
+   * @param value - Fact value.
+   * @returns Markdown.
+   */
+  const fact = (
+    value:
+      | string
+      | number
+      | {
+          /** Built nib links. */
+          markdown: string;
+        },
+  ) => (typeof value === "object" ? value.markdown : text(String(value)));
+  const layout =
+    product.magnetLayout && sliderMagnetLayoutDetails[product.magnetLayout];
+  /**
+   * Formats one magnet side as ordered grades.
+   *
+   * @param values - Row-major grade values.
+   * @returns Grades.
+   */
+  const side = (values: SliderMagnetConfiguration["sideA"]) =>
+    values
+      .map((grade) => grade ?? copy("web.slider.magnet.state.empty"))
+      .join(" · ");
   const productLinks = product.productLinks
     .filter(({ isValid }) => isValid)
     .flatMap((entry) => externalHref(entry.url) ?? [])
@@ -450,7 +456,18 @@ export function productPage({ loaderData }: MarkdownMatch) {
     `# ${text(product.name)}`,
     userText(product.description),
     [
-      detail(t("web.catalog.field.productType"), text(typeName(product))),
+      detail(
+        t("web.catalog.field.productType"),
+        text(
+          [
+            typeName(product),
+            ...roles,
+            roles.length > 1 && copy("web.pens.partRoles.samePart"),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        ),
+      ),
       detail(
         t("web.catalog.field.maker"),
         link(product.makerName, `/makers/${product.makerSlug}`),
@@ -522,7 +539,32 @@ export function productPage({ loaderData }: MarkdownMatch) {
             "web.slider.relationship.includedInsert",
           ),
         ),
-      ...specs(product).map(([key, value]) =>
+      layout &&
+        detail(
+          copy("web.slider.layout.label"),
+          `${copy("web.slider.layout.option", {
+            count: layout.clickCount,
+            layout: layout.label,
+          })}. ${copy("web.slider.layout.help", {
+            clicks: layout.clickCount,
+            columns: layout.columnCount,
+            layout: layout.label,
+            rows: layout.rowCount,
+            slots: layout.slotsPerSide,
+          })}`,
+        ),
+      product.magnetConfiguration &&
+        detail(
+          copy("web.slider.magnet.configuration"),
+          [
+            `${copy("web.slider.magnet.halfA")}: ${side(product.magnetConfiguration.sideA)}`,
+            product.magnetConfiguration.sideB &&
+              `${copy("web.slider.magnet.halfB")}: ${side(product.magnetConfiguration.sideB)}`,
+          ]
+            .filter(Boolean)
+            .join("; "),
+        ),
+      ...productSpecs(product).map(([key, value]) =>
         detail(
           copy(key),
           value && formatMeasurement(value, "metric", DEFAULT_LOCALE),
@@ -531,6 +573,24 @@ export function productPage({ loaderData }: MarkdownMatch) {
     ]
       .filter(Boolean)
       .join("\n"),
+    model &&
+      blocks(
+        `## ${copy(product.fountainPen ? "web.fountainPen.bodyAndCapabilities" : "web.nib.specification")}`,
+        model.details
+          .map(([key, value]) => detail(copy(key), fact(value)))
+          .filter(Boolean)
+          .join("\n"),
+        ...model.sections.map((section) =>
+          blocks(
+            `### ${text(section.name)}`,
+            [
+              `- ${copy("web.nib.mountingInterface")}: ${fact(section.mount)}`,
+              `- ${copy("web.fountainPen.includedNib")}: ${fact(section.includedNib)}`,
+              `- ${copy("web.fountainPen.compatibleNibModels")}: ${fact(section.compatibleNibModels)}`,
+            ].join("\n"),
+          ).trimEnd(),
+        ),
+      ).trimEnd(),
     imageSection(product.images, () =>
       t("web.resources.detail.imageAlt", { name: product.name }),
     ),
@@ -595,22 +655,14 @@ export function makersPage({ loaderData, search }: MarkdownMatch) {
   const data = loaderData as MakersData;
   const query =
     parseDirectorySearch((search ?? {}) as Record<string, unknown>).q ?? "";
-  const makers = ranked(
+  const makers = searchedRecords(
     data.makers,
     query,
     rankedDirectoryIds(data.directorySearch.items, new Set(["maker"])),
   ).sort((left, right) =>
     query.trim() ? 0 : left.name.localeCompare(right.name, DEFAULT_LOCALE),
   );
-  const popular = [...makers]
-    .sort(
-      (left, right) =>
-        right.collectionItemCount - left.collectionItemCount ||
-        left.name.localeCompare(right.name, DEFAULT_LOCALE, {
-          sensitivity: "base",
-        }),
-    )
-    .slice(0, 8);
+  const popular = popularMakers(makers);
   /**
    * Picks a maker's lead image.
    *
@@ -704,7 +756,7 @@ export function materialsPage({ loaderData, search }: MarkdownMatch) {
   const data = loaderData as MaterialsData;
   const query =
     parseDirectorySearch((search ?? {}) as Record<string, unknown>).q ?? "";
-  const materials = ranked(
+  const materials = searchedRecords(
     data.materials,
     query,
     rankedDirectoryIds(

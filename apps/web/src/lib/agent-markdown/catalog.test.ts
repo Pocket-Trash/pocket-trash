@@ -2,6 +2,7 @@ import type {
   CatalogImage,
   CatalogProduct,
   CatalogProductTypeSummary,
+  CatalogTerminologyAlias,
   PublicMakerSummary,
   PublicMaterialSummary,
   PublicUserCollectionItem,
@@ -10,6 +11,12 @@ import type {
 import { describe, expect, it, vi } from "vitest";
 import type { PublicMakerPage } from "@/lib/catalog-api";
 import type { PublicMaterialPage } from "@/lib/materials";
+import {
+  bockNibFixture,
+  fountainCatalogOptions,
+  fountainPenFixture,
+  jowoNibFixture,
+} from "@/pages/fountain-pen-test-fixtures";
 import { markdownResponse } from "./response";
 
 /** Logger stub. */
@@ -204,7 +211,7 @@ describe("products Markdown", () => {
   it("lists every matching product with view=all, and applies type and maker filters", async () => {
     const all = await page(
       "/products/",
-      { directorySearch: idle, products, productTypes },
+      { aliases: [], directorySearch: idle, products, productTypes },
       { view: "all" },
     );
     expect(all.body).toContain("Results: 14");
@@ -212,7 +219,7 @@ describe("products Markdown", () => {
 
     const filtered = await page(
       "/products/",
-      { directorySearch: idle, products, productTypes },
+      { aliases: [], directorySearch: idle, products, productTypes },
       { maker: [20], view: "all" },
     );
     expect(filtered.body).toContain("Results: 1");
@@ -222,17 +229,40 @@ describe("products Markdown", () => {
 
     const byType = await page(
       "/products/",
-      { directorySearch: idle, products, productTypes },
+      { aliases: [], directorySearch: idle, products, productTypes },
       { type: "pen", view: "all" },
     );
     expect(byType.body).toContain("Results: 13");
     expect(byType.body).not.toContain("Brass Button");
+
+    const aliased = await page(
+      "/products/",
+      {
+        aliases: [
+          {
+            canonicalKey: "spinner-button",
+            canonicalNamespace: "product-type",
+            isPreferred: true,
+            label: "Clicker",
+            makerId: 20,
+          } as CatalogTerminologyAlias,
+        ],
+        directorySearch: idle,
+        products,
+        productTypes,
+      },
+      { maker: [20], view: "all" },
+    );
+    expect(aliased.body).toContain(
+      "- [Brass Button](/products/spinner-button/brass-button) · Clicker · Fidgetboy ·",
+    );
   });
 
   it("orders searched products by rank and drops products the search did not match", async () => {
     const { body } = await page(
       "/products/",
       {
+        aliases: [],
         directorySearch: {
           items: [
             { id: 2, kind: "product" },
@@ -254,6 +284,7 @@ describe("products Markdown", () => {
     const { body } = await page(
       "/products/",
       {
+        aliases: [],
         directorySearch: { items: [], status: "error" },
         products,
         productTypes,
@@ -267,6 +298,7 @@ describe("products Markdown", () => {
     const { body } = await page(
       "/products/",
       {
+        aliases: [],
         directorySearch: idle,
         products: [
           product({
@@ -445,7 +477,7 @@ describe("maker and material Markdown", () => {
     expect(body).toContain(
       `1. ![Autmog maker image](${signed("makers/10/shop.png")})`,
     );
-    expect(body).toContain("- [Pen 30](/products/pen/pen-30)");
+    expect(body).toContain("- [Pen 30](/products/pen/pen-30) · Pen · Autmog");
     expect(body).toContain("- [My Pocket Pen](/collections/1000/1000/1006)");
     expect(body).not.toContain("Visit maker website");
   });
@@ -522,5 +554,73 @@ describe("maker and material Markdown", () => {
       "## B\n\n- [Brass](/materials/brass) · Products: 2 · Collection items: 1",
     );
     expect(body).toContain("## T\n\n- [Titanium](/materials/titanium)");
+  });
+});
+
+describe("fountain pen and nib Markdown", () => {
+  it("lists model facts, section options and nib links, and escapes notes", async () => {
+    const { body } = await page("/products/$productTypeSlug/$productSlug", {
+      collectionItems: [],
+      fountainPenOptions: fountainCatalogOptions.fountainPenOptions,
+      nibModels: [bockNibFixture, jowoNibFixture].map(({ id, name, slug }) => ({
+        id,
+        name,
+        slug,
+      })),
+      product: {
+        ...fountainPenFixture,
+        fountainPen: fountainPenFixture.fountainPen && {
+          ...fountainPenFixture.fountainPen,
+          capabilityNotes: "Fits [x](javascript:alert(1)) <b>",
+        },
+      },
+    });
+    expect(body).toContain("## Body and capabilities");
+    expect(body).toContain(
+      "- Supported filling mechanisms: Cartridge/converter",
+    );
+    expect(body).toContain(
+      "- Default nib model: [FPR #6 JoWo-compatible Steel](/products/nib/fpr-6-jowo-compatible-steel)",
+    );
+    expect(body).toContain(
+      "- Capability notes: Fits \\[x\\](javascript:alert(1)) \\<b\\>",
+    );
+    expect(body).toContain(
+      [
+        "### Bock section",
+        "",
+        "- Mounting interface: Bock 250 housing",
+        "- Included nib: No included nib",
+        "- Compatible nib models: [Bock 250 Titanium](/products/nib/bock-250-titanium)",
+      ].join("\n"),
+    );
+  });
+
+  it("lists a slider's magnet layout and grades, and a pen part's roles", async () => {
+    const slider = await page("/products/$productTypeSlug/$productSlug", {
+      collectionItems: [],
+      product: product({
+        magnetConfiguration: { sideA: ["N52", null], sideB: null },
+        magnetLayout: "2x2",
+        productTypeName: "Slider",
+        productTypeSlug: "slider",
+      }),
+    });
+    expect(slider.body).toContain("- Magnet layout: 2×2");
+    expect(slider.body).toContain(
+      "- Magnet configuration: Half A: N52 · Empty",
+    );
+
+    const clip = await page("/products/$productTypeSlug/$productSlug", {
+      collectionItems: [],
+      product: product({
+        penPartRoles: ["top-cap"],
+        productTypeName: "Pen Clip",
+        productTypeSlug: "pen-clip",
+      }),
+    });
+    expect(clip.body).toContain(
+      "- Product type: Pen Clip · Clip · Top cap · One part, multiple roles",
+    );
   });
 });
