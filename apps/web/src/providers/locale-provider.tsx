@@ -26,8 +26,9 @@ type LocaleProviderValue = {
   /**
    * Applies the locale and persists the active account preference.
    * @param locale - Selected supported locale.
+   * @returns Whether the signed-in account saved the locale and it is still the active one.
    */
-  setLocale: (locale: SupportedLocale) => void;
+  setLocale: (locale: SupportedLocale) => Promise<boolean>;
   /**
    * Updates and locally persists the measurement display preference.
    * @param system - Selected measurement system.
@@ -65,9 +66,11 @@ export function LocaleProvider({
     React.useCallback(() => store.initial, [store]),
   );
   const setLocale = React.useCallback(
-    (locale: SupportedLocale) => {
-      void store.save({ locale });
-    },
+    (locale: SupportedLocale) =>
+      // A newer selection made while this save ran keeps the newer locale.
+      store
+        .save({ locale })
+        .then((saved) => saved && store.state.get().locale === locale),
     [store],
   );
   const setMeasurementSystem = React.useCallback(

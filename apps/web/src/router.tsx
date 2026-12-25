@@ -41,4 +41,15 @@ declare module "@tanstack/react-router" {
      */
     router: ReturnType<typeof getRouter>;
   }
+
+  /**
+   * Route options read by the application chrome.
+   */
+  interface StaticDataRouteOption {
+    /**
+     * Reloads the page after a saved language change. Clerk's composed panels
+     * read their localization once per page load.
+     */
+    reloadOnLocaleChange?: boolean;
+  }
 }

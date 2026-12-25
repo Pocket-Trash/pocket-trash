@@ -4,13 +4,14 @@ import {
 } from "@awesome.me/kit-64c2f1f813/icons/classic/light";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { DEFAULT_LOCALE, formatTranslation } from "@pocket-trash/localizations";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import type React from "react";
 import { GlobalSearch } from "@/components/global-search";
 import { LanguageSelect } from "@/components/language-select";
 import { NotificationBell } from "@/components/notification-bell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
+import { markLocaleChanged, showsClerkPanel } from "@/lib/clerk-locale-reload";
 import { cn } from "@/lib/utils";
 import { useLocale, useOptionalLocale } from "@/providers/locale-provider";
 
@@ -211,12 +212,21 @@ export function AppShell({
  */
 function AppShellControls() {
   const { locale, setLocale } = useLocale();
+  const router = useRouter();
   return (
     <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2">
       <LanguageSelect
         className="w-[9.5rem] max-sm:w-[8.5rem]"
         locale={locale}
-        onLocaleChange={setLocale}
+        onLocaleChange={(next) => {
+          void setLocale(next).then((saved) => {
+            if (!saved) return;
+            markLocaleChanged();
+            // Match the latest URL: the user may have left, or be heading to a panel page.
+            if (showsClerkPanel(router.matchRoutes(router.latestLocation)))
+              window.location.reload();
+          });
+        }}
       />
       <ThemeToggle />
       <NotificationBell />

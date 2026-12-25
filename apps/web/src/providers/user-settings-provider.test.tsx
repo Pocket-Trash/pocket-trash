@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   patch: vi.fn(),
   invalidate: vi.fn(),
   error: vi.fn(),
+  localeSaves: [] as [string, boolean][],
   media: {
     matches: false,
     addEventListener: vi.fn(),
@@ -100,7 +101,20 @@ function AppearanceProbe() {
       <button
         type="button"
         aria-label="Locale"
-        onClick={() => setLocale("es-MX")}
+        onClick={() =>
+          void setLocale("es-MX").then((saved) =>
+            mocks.localeSaves.push(["es-MX", saved]),
+          )
+        }
+      />
+      <button
+        type="button"
+        aria-label="English"
+        onClick={() =>
+          void setLocale("en-US").then((saved) =>
+            mocks.localeSaves.push(["en-US", saved]),
+          )
+        }
       />
     </>
   );
@@ -130,6 +144,7 @@ describe("shared account settings providers", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.localeSaves.length = 0;
     window.localStorage.clear();
     mocks.auth.userId = "account-one";
     mocks.auth.isSignedIn = true;
@@ -390,6 +405,36 @@ describe("shared account settings providers", () => {
     );
     await act(async () => resolveFirst?.({ ...mocks.defaults, theme: "dark" }));
     expect(container.querySelector("output")?.textContent).toBe("es-MX:light");
+  });
+
+  it("reports a locale save as current only while no newer locale replaced it", async () => {
+    let resolveFirst: ((settings: UserSettingsPreferences) => void) | undefined;
+    mocks.patch
+      .mockReturnValueOnce(
+        new Promise<UserSettingsPreferences>((resolve) => {
+          resolveFirst = resolve;
+        }),
+      )
+      .mockResolvedValueOnce({ ...mocks.defaults, locale: "en-US" });
+    await act(async () => root.render(settingsTree()));
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Locale"]')
+        ?.click(),
+    );
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="English"]')
+        ?.click(),
+    );
+    await act(async () =>
+      resolveFirst?.({ ...mocks.defaults, locale: "es-MX" }),
+    );
+    expect(mocks.localeSaves).toEqual([
+      ["en-US", true],
+      ["es-MX", false],
+    ]);
+    expect(container.querySelector("output")?.textContent).toMatch(/^en-US:/);
   });
 
   it("renders request-isolated SSR snapshots without storage or network I/O and hydrates them", async () => {
