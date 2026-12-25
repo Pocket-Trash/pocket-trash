@@ -495,6 +495,24 @@ export type PublicMakerSummary = CatalogMaker & {
   productCount: number;
 };
 
+/** A located maker as the public maker map shows it. */
+export type PublicMakerPin = {
+  /** City, or `null` when the address names only a postal code. */
+  city: string | null;
+  /** ISO 3166-1 alpha-2 country code. */
+  countryCode: string;
+  /** Latitude, rounded to 2 decimals (about 1 km). */
+  latitude: number;
+  /** Longitude, rounded to 2 decimals. */
+  longitude: number;
+  /** Display name. */
+  name: string;
+  /** Top-level product type slugs of the maker's public products, by type name. */
+  productTypes: string[];
+  /** Stable maker slug. */
+  slug: string;
+};
+
 /** Public maker profile with its visibility-filtered related catalog data. */
 export type PublicMakerDetail = CatalogMaker & {
   /** Distinct owned and unsold public collection items associated with the maker. */
@@ -1762,6 +1780,13 @@ export type CatalogService = {
    * @rejects When the database query fails.
    */
   listPublicMakers(): Promise<PublicMakerSummary[]>;
+  /**
+   * Lists located makers for the public maker map.
+   *
+   * @returns Name-sorted pins with rounded coordinates.
+   * @rejects When the database query fails.
+   */
+  listPublicMakerPins(): Promise<PublicMakerPin[]>;
   /**
    * Lists maker profiles for an authorized product manager.
    *
@@ -4716,6 +4741,48 @@ export function createCatalogService(
         ],
         products: products.filter((product) => product.makerId === maker.id),
       };
+    },
+    /**
+     * Lists located makers for the public maker map.
+     *
+     * @returns Name-sorted pins with rounded coordinates.
+     * @rejects When the database query fails.
+     */
+    async listPublicMakerPins() {
+      const result = await db.execute<
+        Omit<PublicMakerPin, "latitude" | "longitude"> & {
+          /** Stored latitude. */
+          latitude: number;
+          /** Stored longitude. */
+          longitude: number;
+        }
+      >(sql`
+        with pin_types as (
+          select distinct product.maker_id, product_types.slug, product_types.name
+          from product
+          join product_types on product_types.id = product.product_type_id
+          where product.approval_status = 'approved'
+            and not product.is_private
+            and not product_types.is_part_or_accessory
+        )
+        select makers.slug, makers.name,
+          makers.address_city as city,
+          makers.address_country_code as "countryCode",
+          makers.latitude, makers.longitude,
+          coalesce(
+            (select json_agg(pin_types.slug order by pin_types.name, pin_types.slug)
+              from pin_types where pin_types.maker_id = makers.id),
+            '[]'
+          ) as "productTypes"
+        from makers
+        where makers.latitude is not null
+        order by lower(makers.name), makers.id
+      `);
+      return result.rows.map((row) => ({
+        ...row,
+        latitude: Math.round(row.latitude * 100) / 100,
+        longitude: Math.round(row.longitude * 100) / 100,
+      }));
     },
     /**
      * Lists public maker directory summaries.

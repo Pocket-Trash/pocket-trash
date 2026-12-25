@@ -183,6 +183,7 @@ export type {
   ProductWriteInput,
   PublicCollectionOwner,
   PublicMakerDetail,
+  PublicMakerPin,
   PublicMakerSummary,
   PublicMaterial,
   PublicMaterialSpecificSummary,

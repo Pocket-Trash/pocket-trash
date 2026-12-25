@@ -131,6 +131,7 @@ export type {
   PublicCollectionStatusTrends,
   PublicMakerDetail,
   PublicMakerProductTrend,
+  PublicMakerPin,
   PublicMakerSummary,
   PublicMaterial,
   PublicMaterialSpecificSummary,
