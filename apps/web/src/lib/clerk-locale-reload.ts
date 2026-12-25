@@ -9,8 +9,11 @@ type FlaggedMatch = {
   };
 };
 
-// Clerk's composed panels read localization once per document, so any saved
-// switch leaves them on the old language until the next full load.
+/**
+ * Whether the account saved a new locale since this document loaded. Clerk's
+ * composed panels read localization once per document, so they keep the old
+ * language until the next full load.
+ */
 let localeChangedSinceLoad = false;
 
 /** Records that the account saved a new locale since this document loaded. */
