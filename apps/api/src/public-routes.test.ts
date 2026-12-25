@@ -234,12 +234,13 @@ describe("public browsing routes", () => {
     expect(catalog.getPublicMakerDetail).not.toHaveBeenCalled();
   });
 
-  it("returns a maker's location and links", async () => {
+  it("returns a maker's location, phone and links", async () => {
     const { app, catalog } = setup();
     const links = [
       { kind: "website", label: "Store", url: "https://store.example" },
       { kind: "instagram", label: null, url: "https://instagram.com/maker" },
     ];
+    const phone = { display: "+1 604 555 0142", e164: "+16045550142" };
     catalog.getPublicMakerDetail.mockResolvedValueOnce({
       collectionItems: [],
       description: null,
@@ -248,6 +249,7 @@ describe("public browsing routes", () => {
       links,
       location,
       name: "Maker",
+      phone,
       products: [],
       rootUrl: null,
       slug: "maker",
@@ -257,6 +259,7 @@ describe("public browsing routes", () => {
     expect(await response.json()).toMatchObject({
       links,
       location,
+      phone,
       slug: "maker",
     });
   });
