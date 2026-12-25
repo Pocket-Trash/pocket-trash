@@ -12,6 +12,7 @@ import {
   maxImageSessionBytes,
   maxImageSessionFiles,
 } from "@package/services/constants";
+import { countryCodes } from "@package/services/maker-location";
 import {
   formatTranslation,
   type SupportedLocale,
@@ -19,13 +20,14 @@ import {
 } from "@pocket-trash/localizations";
 import { useForm, useStore } from "@tanstack/react-form";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useRef } from "react";
+import { type ReactNode, useCallback, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { type EffectEntity, useEffectReducer } from "use-effect-reducer";
 import { AdminPageShell } from "@/components/admin-page-shell";
 import { CatalogMarkdownEditor } from "@/components/catalog-markdown-editor";
 import { FileDropInput } from "@/components/resource-file-input";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { CatalogCombobox } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import {
   makerProfileSchema,
@@ -155,12 +157,21 @@ export function AdminMakersPage({ makers }: AdminMakersPageProperties) {
   );
 }
 
+/** Address fields of the maker form, in display order. */
+const addressFields = ["street", "city", "region", "postalCode"] as const;
+/** Maker form fields that can show their own error. */
+type MakerFieldName =
+  | "name"
+  | "rootUrl"
+  | "description"
+  | (typeof addressFields)[number]
+  | "countryCode";
 /** Maker schema/form feedback normalized by TanStack Form. */
 type MakerValidation = {
   /** Existing global error key. */
   form?: string;
   /** Existing per-field error keys. */
-  fields?: Partial<Record<"name" | "rootUrl" | "description", string>>;
+  fields?: Partial<Record<MakerFieldName, string>>;
 };
 /** Maker failure feedback and any captured files still needing upload. */
 type MakerSaveOutcome = MakerValidation & {
@@ -187,14 +198,24 @@ type MakerEditorEvent =
       type: "saveRequested";
       /** Existing profile wire values. */
       values: {
+        /** City. */
+        city: string;
+        /** ISO country code, or empty. */
+        countryCode: string;
         /** Existing profile description. */
         description: string;
         /** Existing maker identity. */
         makerId: number | null;
         /** Existing name. */
         name: string;
+        /** Postal code. */
+        postalCode: string;
+        /** Province or state. */
+        region: string;
         /** Existing root URL. */
         rootUrl: string;
+        /** Street address. */
+        street: string;
       };
       /** Pending image files captured at submission. */
       images: File[];
@@ -240,6 +261,11 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
       name: maker?.name ?? "",
       rootUrl: maker?.rootUrl ?? "",
       description: maker?.description ?? "",
+      street: maker?.location?.street ?? "",
+      city: maker?.location?.city ?? "",
+      region: maker?.location?.region ?? "",
+      postalCode: maker?.location?.postalCode ?? "",
+      countryCode: maker?.location?.countryCode ?? "",
       images: [] as File[],
       existingImages: maker?.images ?? [],
     },
@@ -280,16 +306,19 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
           name: value.name,
           rootUrl: value.rootUrl,
           description: value.description,
+          street: value.street,
+          city: value.city,
+          region: value.region,
+          postalCode: value.postalCode,
+          countryCode: value.countryCode,
           makerId: savedMakerId.current,
         },
         images: value.images,
       });
     },
   });
-  const { name, rootUrl, description, images, existingImages } = useStore(
-    form.store,
-    (state) => state.values,
-  );
+  const { name, rootUrl, description, images, existingImages, ...address } =
+    useStore(form.store, (state) => state.values);
   const fieldErrors = useStore(form.store, (state) => state.fieldMeta);
   const formError = useStore(form.store, (state) => state.errorMap.onSubmit);
   const savedMakerId = useRef(maker?.id ?? null);
@@ -332,7 +361,11 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
             promise: (async (): Promise<MakerSaveOutcome | undefined> => {
               try {
                 const result = await saveAdminMaker({
-                  data: { ...effect.values, makerId: savedMakerId.current },
+                  data: {
+                    ...effect.values,
+                    locale,
+                    makerId: savedMakerId.current,
+                  },
                 });
                 if (!result.ok)
                   return {
@@ -347,6 +380,16 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
                     ),
                   };
                 savedMakerId.current = result.maker.id;
+                if (result.pinned)
+                  toast.success(
+                    formatTranslation(
+                      result.pinned.streetDropped
+                        ? "web.admin.makers.pinnedFallback"
+                        : "web.admin.makers.pinned",
+                      { place: result.pinned.place },
+                      locale,
+                    ),
+                  );
                 if (effect.images.length) {
                   const uploads = await uploadImages({
                     files: effect.images,
@@ -414,7 +457,7 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
    * @param field - Maker form field name.
    * @returns The localized error, or `undefined` when valid.
    */
-  function errorFor(field: "name" | "rootUrl" | "description") {
+  function errorFor(field: MakerFieldName) {
     const key = fieldErrors[field]?.errors[0];
     return key ? t(key as TranslationKey) : undefined;
   }
@@ -470,6 +513,76 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
               value={rootUrl}
             />
           </MakerField>
+          <fieldset className="grid gap-4 rounded-lg border border-border p-4">
+            <legend className="px-1 text-sm font-semibold">
+              {t("web.admin.makers.location")}
+            </legend>
+            <p className="m-0 text-sm text-muted-foreground">
+              {t("web.admin.makers.locationHint")}
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {addressFields.map((field) => (
+                <div
+                  className={field === "street" ? "sm:col-span-2" : undefined}
+                  key={field}
+                >
+                  <MakerField
+                    error={errorFor(field)}
+                    label={t(`web.admin.makers.${field}`)}
+                  >
+                    <Input
+                      aria-invalid={Boolean(errorFor(field))}
+                      autoComplete="off"
+                      disabled={busy}
+                      maxLength={200}
+                      onChange={(event) =>
+                        form.setFieldValue(field, event.target.value)
+                      }
+                      value={address[field]}
+                    />
+                  </MakerField>
+                </div>
+              ))}
+              {/* A mounted field receives location errors before anyone picks a country. */}
+              <form.Field name="countryCode">
+                {(field) => (
+                  <MakerField
+                    error={errorFor("countryCode")}
+                    label={t("web.admin.makers.country")}
+                  >
+                    <CountryCombobox
+                      disabled={busy}
+                      locale={locale}
+                      onChange={field.handleChange}
+                      t={t}
+                      value={field.state.value}
+                    />
+                  </MakerField>
+                )}
+              </form.Field>
+            </div>
+            {maker?.location ? (
+              <p className="m-0 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                <span>
+                  {t("web.admin.makers.pin", {
+                    latitude: maker.location.latitude,
+                    longitude: maker.location.longitude,
+                  })}
+                </span>
+                <span aria-hidden="true">·</span>
+                <a
+                  className="underline underline-offset-2"
+                  href={`https://www.openstreetmap.org/?mlat=${maker.location.latitude}&mlon=${maker.location.longitude}#map=15/${maker.location.latitude}/${maker.location.longitude}`}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  {t("web.admin.makers.openInOsm")}
+                </a>
+                <span aria-hidden="true">·</span>
+                <span>{t("web.admin.makers.osmCredit")}</span>
+              </p>
+            ) : null}
+          </fieldset>
           <CatalogMarkdownEditor
             defaultValue={description}
             disabled={busy}
@@ -517,6 +630,55 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
         </form>
       </main>
     </AdminPageShell>
+  );
+}
+
+/**
+ * Renders a searchable country picker with localized country names.
+ *
+ * @param props - Country picker properties.
+ * @param props.disabled - Whether the picker is disabled.
+ * @param props.locale - Locale for country names and sorting.
+ * @param props.onChange - Receives the chosen ISO code, or an empty string when cleared.
+ * @param props.t - Maker-form translator.
+ * @param props.value - Selected ISO code, or an empty string.
+ * @returns The country picker.
+ */
+function CountryCombobox({
+  disabled,
+  locale,
+  onChange,
+  t,
+  value,
+}: {
+  /** Whether the picker is disabled. */
+  disabled: boolean;
+  /** Locale for country names and sorting. */
+  locale: SupportedLocale;
+  /** Receives the chosen ISO code, or an empty string when cleared. */
+  onChange: (code: string) => void;
+  /** Maker-form translator. */
+  t: (key: TranslationKey) => string;
+  /** Selected ISO code, or an empty string. */
+  value: string;
+}) {
+  const countries = useMemo(() => {
+    const names = new Intl.DisplayNames([locale], { type: "region" });
+    return countryCodes
+      .map((code) => ({ id: code, name: names.of(code) ?? code }))
+      .sort((a, b) => a.name.localeCompare(b.name, locale));
+  }, [locale]);
+  return (
+    <CatalogCombobox
+      ariaLabel={t("web.admin.makers.country")}
+      disabled={disabled}
+      items={countries}
+      onValueChange={(country) => onChange(country ? String(country.id) : "")}
+      placeholder={t("web.admin.makers.countryPlaceholder")}
+      removeLabel={t("web.action.close")}
+      showSelectedPill
+      value={countries.find(({ id }) => id === value) ?? null}
+    />
   );
 }
 

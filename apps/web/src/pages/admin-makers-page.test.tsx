@@ -12,6 +12,7 @@ vi.mock("@clerk/tanstack-react-start", () => ({
 }));
 
 vi.mock("@pocket-trash/localizations", () => ({
+  SUPPORTED_LOCALES: ["en-US", "es-MX"],
   /**
    * Returns the localization key as stable test copy.
    *
@@ -94,6 +95,7 @@ describe("maker administration pages", () => {
             description: null,
             id: 1000,
             images: [],
+            location: null,
             name: "Autmog",
             rootUrl: "https://autmog.com",
             slug: "autmog",
@@ -116,6 +118,7 @@ describe("maker administration pages", () => {
           description: "Profile",
           id: 1000,
           images: [],
+          location: null,
           name: "Renamed Autmog",
           rootUrl: null,
           slug: "autmog",
@@ -135,6 +138,7 @@ describe("maker administration pages", () => {
         maker={{
           description: null,
           id: 1000,
+          location: null,
           images: [
             {
               contentType: "image/png",

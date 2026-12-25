@@ -13,6 +13,7 @@ const maker: CatalogMaker = {
   rootUrl: null,
   description: "Maker profile.",
   images: [],
+  location: null,
 };
 /** Maker form setup using the existing shell, auth mocks, and editor. */
 const meta = {
@@ -58,5 +59,49 @@ export const FailedSave: Story = {
     await expect(name).toHaveValue("Updated maker");
     await expect(canvas.getByDisplayValue("maker")).toHaveAttribute("readonly");
     await expect(save).toBeEnabled();
+  },
+};
+/** Maker whose address resolved to a pin. */
+const locatedMaker: CatalogMaker = {
+  ...maker,
+  location: {
+    city: "Hamilton",
+    countryCode: "CA",
+    latitude: 43.25672,
+    longitude: -79.86913,
+    postalCode: "L8P 4R5",
+    region: "Ontario",
+    street: "1 James St N",
+  },
+};
+/** Saved address with its pin, OpenStreetMap link and credit. */
+export const Located: Story = { args: { maker: locatedMaker } };
+/** An address the lookup cannot find stays in the form with its error. */
+export const LocationNotFound: Story = {
+  args: { maker: locatedMaker },
+  /**
+   * Saves an unknown city and checks the country field error.
+   * @param context - Story interaction context.
+   * @returns Completion after the error and draft are verified.
+   */
+  play: async ({ canvas, userEvent }) => {
+    mocked(saveAdminMaker).mockResolvedValue({
+      fieldErrors: { countryCode: ["web.admin.makers.locationNotFound"] },
+      formError: "web.catalog.error.form",
+      ok: false,
+      requiresConfirmation: false,
+    });
+    const save = canvas.getByRole("button", { name: "Save" });
+    await waitFor(() => expect(save).toBeEnabled());
+    const city = canvas.getByRole("textbox", { name: "City" });
+    await userEvent.clear(city);
+    await userEvent.type(city, "Nowhere");
+    await userEvent.click(save);
+    await expect(
+      await canvas.findByText(
+        "No place matches this address. Check the city, postal code and country.",
+      ),
+    ).toBeVisible();
+    await expect(city).toHaveValue("Nowhere");
   },
 };

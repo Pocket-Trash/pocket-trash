@@ -80,6 +80,7 @@ export const fountainCatalogOptions: CatalogOptions = {
       rootUrl: null,
       description: null,
       images: [],
+      location: null,
     },
   ],
   materials: [{ id: 1001, name: "Titanium", slug: "titanium" }],

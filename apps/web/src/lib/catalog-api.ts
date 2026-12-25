@@ -58,6 +58,11 @@ import {
   sliderMagnetLayoutDetails,
   sliderMagnetLayouts,
 } from "@package/services/constants";
+import {
+  incompleteAddressIssue,
+  isCompleteOrEmptyAddress,
+  makerAddressFields,
+} from "@package/services/maker-location";
 import { measurementsEqual } from "@package/services/measurements";
 import type { EditableCatalogProductType as SharedEditableCatalogProductType } from "@package/services/product-input";
 import {
@@ -71,6 +76,7 @@ import {
   toProductWriteInput,
 } from "@package/services/product-input";
 import { publicLifecycleTrendsSchema } from "@package/services/trends-input";
+import { SUPPORTED_LOCALES } from "@pocket-trash/localizations";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getActor, requireActor, requirePermission } from "@/lib/authorization";
@@ -191,12 +197,17 @@ const makerSchema = z.object({
 });
 
 /** Schema for creating or updating one administrated maker profile. */
-export const makerProfileSchema = z.object({
-  description: optionalDescriptionSchema,
-  makerId: idSchema.nullable(),
-  name: slugNameSchema,
-  rootUrl: optionalUrlSchema,
-});
+export const makerProfileSchema = z
+  .object({
+    ...makerAddressFields,
+    description: optionalDescriptionSchema,
+    /** Language for the looked-up place name in the save result. */
+    locale: z.enum(SUPPORTED_LOCALES).optional(),
+    makerId: idSchema.nullable(),
+    name: slugNameSchema,
+    rootUrl: optionalUrlSchema,
+  })
+  .refine(isCompleteOrEmptyAddress, incompleteAddressIssue);
 
 /**
  * Schema for material names.
@@ -992,23 +1003,32 @@ export const saveAdminMaker = createServerFn({ method: "POST" })
     if (!parsed.success) return validationFailure(parsed.error);
 
     const { s } = await import("@/lib/services");
+    const { city, countryCode, postalCode, region, street } = parsed.data;
+    const profile = {
+      actor,
+      address: { city, countryCode, postalCode, region, street },
+      description: parsed.data.description,
+      locale: parsed.data.locale,
+      name: parsed.data.name,
+      rootUrl: parsed.data.rootUrl,
+    };
     try {
-      const maker =
+      const { pin, ...maker } =
         parsed.data.makerId !== null
           ? await s.db.catalog.updateMaker({
-              actor,
-              description: parsed.data.description,
+              ...profile,
               makerId: parsed.data.makerId,
-              name: parsed.data.name,
-              rootUrl: parsed.data.rootUrl,
             })
-          : await s.db.catalog.createMaker({
-              actor,
-              description: parsed.data.description,
-              name: parsed.data.name,
-              rootUrl: parsed.data.rootUrl,
-            });
-      return { maker, ok: true as const };
+          : await s.db.catalog.createMaker(profile);
+      return {
+        maker,
+        ok: true as const,
+        pinned: pin && {
+          place: pin.displayName,
+          // The lookup dropped a street the admin entered.
+          streetDropped: Boolean(street) && pin.precision !== "street",
+        },
+      };
     } catch (error) {
       return mutationFailure(error);
     }
@@ -2343,6 +2363,24 @@ function mutationFailure(error: unknown) {
       ok: false as const,
       requiresConfirmation: false as const,
     };
+  if (
+    error instanceof Error &&
+    error.message.startsWith("web.admin.makers.location")
+  )
+    return error.message === "web.admin.makers.locationNotFound" ||
+      error.message === "web.admin.makers.locationIncomplete"
+      ? {
+          fieldErrors: { countryCode: [error.message] },
+          formError: "web.catalog.error.form",
+          ok: false as const,
+          requiresConfirmation: false as const,
+        }
+      : {
+          fieldErrors: {},
+          formError: error.message,
+          ok: false as const,
+          requiresConfirmation: false as const,
+        };
   if (
     error instanceof Error &&
     error.message.startsWith("web.collectionItemMetadata.")
