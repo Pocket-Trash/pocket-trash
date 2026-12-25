@@ -19,6 +19,9 @@ import {
   finishOptionColor,
   finishOptionFinish,
   maker,
+  makerImage,
+  makerLink,
+  type makerLinkKindValues,
   material,
   materialSpecific,
   pattern,
@@ -42,6 +45,7 @@ import {
   userSettings,
 } from "../src/schema/index.js";
 import { machinedpensMakers } from "./seed-data/machinedpens-makers.js";
+import { makerProfiles } from "./seed-data/maker-profiles.js";
 
 /**
  * Users required in shared non-production databases.
@@ -586,6 +590,38 @@ export const sliderFixtureCatalog: SliderFixtureCatalog = {
   ],
 };
 
+/** A maker's approved phone, links and logos (ENG-823). */
+export type SeedMakerProfile = {
+  /** Links in display order, after the main website. */
+  links: Array<{
+    /** Which site the link points to. */
+    kind: (typeof makerLinkKindValues)[number];
+    /** Optional link name. */
+    label: string | null;
+    /** Full https address. */
+    url: string;
+  }>;
+  /** Cached logos; a maker with one shows it in both themes. */
+  logo?: {
+    /** Logo for the dark theme. */
+    dark?: SeedMakerLogo;
+    /** Logo for the light theme. */
+    light: SeedMakerLogo;
+  };
+  /** Phone in E.164. */
+  phone?: string;
+  /** Slug of a maker in `seedMakers` or `machinedpensMakers`. */
+  slug: string;
+};
+
+/** One cached maker logo and its pixel size. */
+type SeedMakerLogo = KapedcSeedImage & {
+  /** Pixel height. */
+  height: number;
+  /** Pixel width. */
+  width: number;
+};
+
 /** One cached KAP image. */
 type KapedcSeedImage = {
   /** Bunny object path holding the reviewed import. */
@@ -751,7 +787,7 @@ export function matchSeedMaker<
  * later seed steps still find a maker whose name an admin changed.
  *
  * @param db - Database client.
- * @param slug - Slug of a maker in `seedMakers`.
+ * @param slug - Slug of a maker in `seedMakers` or `machinedpensMakers`.
  * @returns The stored maker ID.
  * @rejects When the maker is not stored or its keys match different makers.
  * @internal
@@ -760,9 +796,9 @@ export async function findSeedMakerId(
   db: ReturnType<typeof createDb>,
   slug: string,
 ): Promise<number> {
-  const seed: SeedMaker | undefined = seedMakers.find(
-    (value) => value.slug === slug,
-  );
+  const seed: SeedMaker | undefined = (
+    [...seedMakers, ...machinedpensMakers] as readonly SeedMaker[]
+  ).find((value) => value.slug === slug);
   if (!seed) throw new Error(`Seed maker ${slug} is not defined.`);
   const rows = await db
     .select({
@@ -1340,6 +1376,122 @@ export async function seedKapedcImages(
   }
 }
 
+/**
+ * Gives seed makers their approved phone, links and logos, but only where the
+ * maker has none, so an admin's edit or removal survives a rerun.
+ *
+ * @param db - Database client receiving the profile values.
+ * @param config - Bunny storage settings for the selected environment.
+ * @param profiles - Approved profiles; defaults to the ENG-823 set.
+ * @rejects When a maker is missing or a logo cannot be verified, copied, or recorded.
+ * @internal
+ */
+export async function seedMakerProfiles(
+  db: ReturnType<typeof createDb>,
+  config: SeedBunnyConfig,
+  profiles: readonly SeedMakerProfile[] = makerProfiles,
+): Promise<void> {
+  const seedFolderPrefix = seedImageFolderPrefix(config.imageFolderPrefix);
+  const storageOwned = seedFolderPrefix !== "images/preview";
+  const storage = createUploadStorage({
+    accessKey: config.accessKey,
+    cdnBaseUrl: config.cdnBaseUrl,
+    endpoint: config.endpoint,
+    /**
+     * Classifies transient storage responses for the operation retry loop.
+     *
+     * @param request - Bunny request URL or object.
+     * @param init - Bunny request options.
+     * @returns The permanent or successful Bunny response.
+     * @rejects When Bunny returns a transient response or the request fails.
+     */
+    fetch: async (request, init) => {
+      const response = await fetch(request, init);
+      await rejectTransientBunnySeedResponse(response);
+      return response;
+    },
+    folderPrefix: config.resourceFolderPrefix,
+    imageFolderPrefix: seedFolderPrefix,
+    zoneName: config.zoneName,
+  });
+  for (const profile of profiles) {
+    const makerId = await findSeedMakerId(db, profile.slug);
+    const [stored] = await db
+      .select({ name: maker.name, phone: maker.phone })
+      .from(maker)
+      .where(eq(maker.id, makerId));
+    if (!stored) throw new Error(`Seed maker ${profile.slug} is missing.`);
+    if (profile.phone && !stored.phone)
+      await db
+        .update(maker)
+        .set({ phone: profile.phone, updatedAt: new Date() })
+        .where(eq(maker.id, makerId));
+    const [link] = await db
+      .select({ id: makerLink.id })
+      .from(makerLink)
+      .where(eq(makerLink.makerId, makerId))
+      .limit(1);
+    if (profile.links.length && !link)
+      await db.insert(makerLink).values(
+        profile.links.map((value, position) => ({
+          ...value,
+          makerId,
+          position,
+        })),
+      );
+    const images = await db
+      .select({
+        deletedAt: makerImage.deletedAt,
+        kind: makerImage.kind,
+        sha256: makerImage.sha256,
+      })
+      .from(makerImage)
+      .where(eq(makerImage.makerId, makerId));
+    for (const [kind, source] of [
+      ["logo_light", profile.logo?.light],
+      ["logo_dark", profile.logo?.dark],
+    ] as const) {
+      // A current logo, or this one after an admin removed it, stays as it is.
+      if (
+        !source ||
+        images.some(
+          (image) =>
+            image.sha256 === source.sha256 ||
+            (image.kind === kind && image.deletedAt === null),
+        )
+      )
+        continue;
+      const target = storage.createImageTarget(source, {
+        entity: "makers",
+        entityId: makerId,
+      });
+      await ensureSeedImage({
+        config,
+        productName: stored.name,
+        source,
+        storage,
+        storageOwned,
+        target,
+      });
+      await db.insert(makerImage).values({
+        contentType: target.contentType,
+        fileName: target.fileName,
+        height: source.height,
+        kind,
+        makerId,
+        objectPath: target.objectPath,
+        position: 0,
+        sha256: target.sha256,
+        size: target.size,
+        storageProvider: "bunny",
+        uploadedByClerkId: storageOwned ? seedOwnerClerkId : null,
+        url: target.url,
+        width: source.width,
+      });
+    }
+  }
+}
+
 /** Tiny valid PNG payloads used by generated fixture galleries. */
 const sliderFixturePngs = [
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
@@ -1900,6 +2052,7 @@ export async function seedDatabase(
   const snapshot = await loadKapedcSeedData();
   const products = await seedKapedcProducts(db, snapshot);
   await seedKapedcImages(db, bunnyConfig, products);
+  await seedMakerProfiles(db, bunnyConfig);
   await seedSliderFixtures(
     db,
     createUploadStorage({
@@ -1936,8 +2089,10 @@ async function downloadCacheObject(
   config: SeedBunnyConfig,
   objectPath: string,
 ): Promise<Uint8Array> {
-  if (!/^imports\/kapedc\/\d+\/[a-zA-Z0-9._-]+$/u.test(objectPath))
-    throw new Error("Invalid KAP image cache path.");
+  if (
+    !/^imports\/(?:kapedc\/\d+|maker-logos)\/[a-zA-Z0-9._-]+$/u.test(objectPath)
+  )
+    throw new Error("Invalid seed image cache path.");
   const result = await bunnySeedRequest(
     "image cache download",
     async () =>
