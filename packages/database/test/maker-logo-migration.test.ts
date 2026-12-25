@@ -94,4 +94,38 @@ describe("maker logo checks", () => {
   ])("refuses %s", async (_, image) => {
     await expect(insertImage(image)).rejects.toThrow("maker_image_kind_valid");
   });
+
+  it("takes a maker's search image from its gallery, never a logo", async () => {
+    const created = await database.query<{
+      /** New maker id. */
+      id: number;
+    }>(
+      "INSERT INTO makers (name, slug) VALUES ('Searched', 'searched') RETURNING id",
+    );
+    const searchedId = Number(created.rows[0]?.id);
+    /**
+     * Reads the maker's image in the search source view.
+     *
+     * @returns The image URL, or `null` when none.
+     */
+    const searchImage = async () =>
+      (
+        await database.query<{
+          /** Search result image. */
+          image_url: string | null;
+        }>(
+          `SELECT image_url FROM public_search_source_documents WHERE kind = 'maker' AND source_id = ${searchedId}`,
+        )
+      ).rows[0]?.image_url;
+    await database.exec(
+      `INSERT INTO maker_image (content_type, file_name, maker_id, object_path, position, sha256, size, url, kind, width, height)
+       VALUES ('image/png', 'logo.png', ${searchedId}, 'makers/logo', 0, '${"b".repeat(64)}', 10, 'https://cdn.example/logo', 'logo_dark', 180, 64)`,
+    );
+    expect(await searchImage()).toBeNull();
+    await database.exec(
+      `INSERT INTO maker_image (content_type, file_name, maker_id, object_path, position, sha256, size, url)
+       VALUES ('image/png', 'shop.png', ${searchedId}, 'makers/shop', 1, '${"c".repeat(64)}', 10, 'https://cdn.example/shop')`,
+    );
+    expect(await searchImage()).toBe("https://cdn.example/shop");
+  });
 });
