@@ -47,7 +47,11 @@ import {
   softDeleteCatalogImage,
 } from "@/lib/catalog-api";
 import { getImageUploadGuidance } from "@/lib/help-content";
-import { formatMiB, uploadImages } from "@/lib/upload-sessions";
+import {
+  formatMiB,
+  type ImageUploadError,
+  uploadImages,
+} from "@/lib/upload-sessions";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
@@ -507,8 +511,15 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
                     };
                 }
                 return undefined;
-              } catch {
-                return { form: "web.catalog.error.form", uploadedLogos };
+              } catch (error) {
+                return {
+                  form:
+                    (error as ImageUploadError | null)?.key ===
+                    "web.admin.makers.logoDuplicate"
+                      ? "web.admin.makers.logoDuplicate"
+                      : "web.catalog.error.form",
+                  uploadedLogos,
+                };
               }
             })(),
           };

@@ -955,6 +955,14 @@ export async function uploadImages(input: {
   } catch (error) {
     // A logo needs its own image row, so an existing duplicate can't stand in for it.
     if (
+      input.logo &&
+      error instanceof UploadRequestError &&
+      error.code?.startsWith("duplicate_")
+    )
+      throw {
+        key: "web.admin.makers.logoDuplicate",
+      } satisfies ImageUploadError;
+    if (
       !input.logo &&
       error instanceof UploadRequestError &&
       error.sha256 &&

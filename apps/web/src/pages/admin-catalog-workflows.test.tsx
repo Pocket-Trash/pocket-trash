@@ -432,6 +432,31 @@ describe("catalog administration workflows", () => {
     vi.unstubAllGlobals();
   });
 
+  it("says why a duplicate logo was refused", async () => {
+    vi.mocked(saveAdminMaker).mockResolvedValue({
+      ok: true,
+      maker,
+      pinned: null,
+    });
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(async () => ({ close: vi.fn(), height: 64, width: 180 })),
+    );
+    vi.mocked(uploadImages).mockRejectedValueOnce({
+      key: "web.admin.makers.logoDuplicate",
+    });
+    await act(async () => root.render(<AdminMakerFormPage maker={maker} />));
+    await selectFiles(container.querySelector("#maker-logo-dark"), [
+      new File(["dark"], "dark.png", { type: "image/png" }),
+    ]);
+    await submit();
+    expect(container.textContent).toContain(
+      "This maker already has that image.",
+    );
+    expect(container.textContent).toContain("dark.png");
+    vi.unstubAllGlobals();
+  });
+
   it("retains only failed maker uploads after partial completion", async () => {
     vi.mocked(saveAdminMaker).mockResolvedValue({
       ok: true,
