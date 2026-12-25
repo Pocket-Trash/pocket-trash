@@ -90,6 +90,15 @@ vi.mock("@/components/markdown-content", () => ({
   ),
 }));
 
+vi.mock("@/providers/locale-provider", () => ({
+  /**
+   * Returns the test locale.
+   *
+   * @returns Locale context value.
+   */
+  useLocale: () => ({ locale: "en-US" }),
+}));
+
 vi.mock("@/lib/catalog-copy", () => ({
   /**
    * Returns localization keys for deterministic assertions.
@@ -100,13 +109,17 @@ vi.mock("@/lib/catalog-copy", () => ({
 }));
 
 /**
- * Returns a localization key unchanged.
+ * Returns a localization key, followed by the address when one is given.
  *
  * @param key - Translation key.
- * @returns The supplied key.
+ * @param values - Placeholder values.
+ * @returns The key, with the address appended when given.
  */
-function testCatalogCopy(key: string) {
-  return key;
+function testCatalogCopy(
+  key: string,
+  values: Readonly<Record<string, unknown>> = {},
+) {
+  return values.address ? `${key}: ${values.address}` : key;
 }
 
 describe("MakerDetailPage", () => {
@@ -126,6 +139,34 @@ describe("MakerDetailPage", () => {
     expect(html).not.toContain('target="_blank"');
     expect(html).toContain("web.makers.noProducts");
     expect(html).toContain("web.makers.noCollectionItems");
+    expect(html).not.toContain("web.makers.location");
+  });
+
+  it("shows the maker's address", () => {
+    const html = renderToStaticMarkup(
+      <MakerDetailPage
+        collectionItemsPage={0}
+        maker={{
+          ...maker(),
+          location: {
+            city: "Mount Maunganui",
+            countryCode: "NZ",
+            latitude: -37.64,
+            longitude: 176.19,
+            postalCode: null,
+            region: "Bay of Plenty",
+            street: null,
+          },
+        }}
+        onCollectionItemsPageChange={vi.fn()}
+        onProductsPageChange={vi.fn()}
+        productsPage={0}
+      />,
+    );
+
+    expect(html).toContain(
+      "web.makers.location: Mount Maunganui, Bay of Plenty, New Zealand",
+    );
   });
 
   it("renders active images, Markdown, and a safe external website link", () => {
@@ -177,6 +218,7 @@ function maker(): PublicMakerDetail {
     description: null,
     id: 1,
     images: [],
+    location: null,
     name: "Maker",
     products: [],
     rootUrl: null,

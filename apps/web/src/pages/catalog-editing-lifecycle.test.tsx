@@ -205,6 +205,7 @@ const options: CatalogOptions = {
       rootUrl: null,
       description: null,
       images: [],
+      location: null,
     },
   ],
   materials: [{ id: 1001, name: "Bronze", slug: "bronze" }],
@@ -1553,6 +1554,8 @@ describe("catalog mutation lifetimes", () => {
           rootUrl: "https://example.com",
           description: null,
           images: [],
+          location: null,
+          pin: null,
         },
       });
     await act(async () =>

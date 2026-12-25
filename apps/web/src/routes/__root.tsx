@@ -14,6 +14,7 @@ import type React from "react";
 import { useCallback } from "react";
 import { DocumentHead } from "@/components/document-head";
 import { PageFooter } from "@/components/page-footer";
+import { reloadClerkPanelAfterLocaleChange } from "@/lib/clerk-locale-reload";
 import { markHydrated } from "@/lib/hydration-marker";
 import { attachImageLinkRenewal } from "@/lib/image-link-renewal";
 import { logger } from "@/lib/logger";
@@ -42,6 +43,17 @@ config.autoAddCss = false;
  */
 export const Route = createRootRoute({
   component: RootContent,
+  /**
+   * Loads Clerk panel pages in full after a saved language change.
+   *
+   * @param options - Upcoming navigation context.
+   * @param options.location - Upcoming location.
+   * @param options.matches - Upcoming route matches.
+   * @param options.preload - Whether the router is only preloading.
+   */
+  beforeLoad: ({ location, matches, preload }) => {
+    reloadClerkPanelAfterLocaleChange({ location, matches, preload });
+  },
   /**
    * Loads optional user settings, theme bootstrap state, and the current copyright year.
    *

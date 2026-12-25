@@ -29,6 +29,17 @@ const owner = {
   username: "owner",
 };
 
+/** A rounded public maker location, as the service returns it. */
+const location = {
+  city: "Vancouver",
+  countryCode: "CA",
+  latitude: 49.28,
+  longitude: -123.12,
+  postalCode: null,
+  region: "British Columbia",
+  street: null,
+};
+
 /**
  * Builds an app whose public routes use fake services.
  *
@@ -56,6 +67,7 @@ function setup() {
             url: "https://cdn.example/logo.png",
           },
         ],
+        location,
         name: "Maker",
         productCount: 3,
         rootUrl: null,
@@ -193,8 +205,30 @@ describe("public browsing routes", () => {
     const response = await app.request("/api/v0/makers", { headers });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject([
-      { images: [{ createdAt: "2026-12-01T08:00:00.123Z" }], slug: "maker" },
+      {
+        images: [{ createdAt: "2026-12-01T08:00:00.123Z" }],
+        location,
+        slug: "maker",
+      },
     ]);
+  });
+
+  it("returns a maker's location", async () => {
+    const { app, catalog } = setup();
+    catalog.getPublicMakerDetail.mockResolvedValueOnce({
+      collectionItems: [],
+      description: null,
+      id: 4,
+      images: [],
+      location,
+      name: "Maker",
+      products: [],
+      rootUrl: null,
+      slug: "maker",
+    } as never);
+    const response = await app.request("/api/v0/makers/maker", { headers });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ location, slug: "maker" });
   });
 
   it("returns 404 for an unknown maker", async () => {

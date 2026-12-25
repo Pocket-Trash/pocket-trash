@@ -81,6 +81,8 @@ export const loggerMessages = {
       createColor: "database.catalog.createColor",
       createFinish: "database.catalog.createFinish",
       createMaker: "database.catalog.createMaker",
+      geocodeMakerAddress: "database.catalog.geocodeMakerAddress",
+      geocodeMakerAddressResult: "database.catalog.geocodeMakerAddress.result",
       moveMaterialImage: "database.catalog.moveMaterialImage",
       reorderMaterialImages: "database.catalog.reorderMaterialImages",
       saveMaterialSpecific: "database.catalog.saveMaterialSpecific",

@@ -1,5 +1,6 @@
 import type { Database } from "@package/database";
 import type { Logger } from "@package/logger";
+import type { Geocode } from "../geocoding.js";
 import { collectionAuditEvents } from "./audit/collections.js";
 import { accountErasureAuditEvents } from "./audit/erasure.js";
 import { featureFlagAuditEvents } from "./audit/feature-flags.js";
@@ -63,12 +64,14 @@ export type DbServices = {
  * @param db - Application database.
  * @param logger - Application logger.
  * @param signImage - Signs stored image object paths in search results.
+ * @param geocode - Looks up maker addresses on admin saves.
  * @returns Configured database services.
  */
 export function createDbServices(
   db: Database,
   logger: Logger,
   signImage?: (objectPath: string) => Promise<string>,
+  geocode?: Geocode,
 ): DbServices {
   const audit = createAuditService(
     logger,
@@ -88,7 +91,7 @@ export function createDbServices(
 
   return {
     audit,
-    catalog: createCatalogService(db, logger, users, audit),
+    catalog: createCatalogService(db, logger, users, audit, geocode),
     collections: createCollectionsService(db, users, audit, logger),
     erasure: createErasureService(db, logger, undefined, audit),
     feedback: createFeedbackService(db, logger, audit),
@@ -186,6 +189,7 @@ export type {
   PublicMaterialSummary,
   PublicProductTypeTrend,
   PublicUserCollectionItem,
+  SavedCatalogMaker,
   SimilarProduct,
   SimilarProductsInput,
   SliderMagnetConfiguration,

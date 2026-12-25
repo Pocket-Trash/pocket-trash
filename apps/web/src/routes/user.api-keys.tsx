@@ -6,4 +6,5 @@ import { UserApiKeysPage } from "@/pages/user-api-keys-page";
  */
 export const Route = createFileRoute("/user/api-keys")({
   component: UserApiKeysPage,
+  staticData: { reloadOnLocaleChange: true },
 });

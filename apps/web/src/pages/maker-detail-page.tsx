@@ -13,7 +13,9 @@ import { ProductCard } from "@/components/product-card";
 import { buttonVariants } from "@/components/ui/button";
 import type { PublicMakerPage } from "@/lib/catalog-api";
 import { catalogProductTypeLabel, useCatalogCopy } from "@/lib/catalog-copy";
+import { formatMakerAddress } from "@/lib/maker-location";
 import { cn } from "@/lib/utils";
+import { useLocale } from "@/providers/locale-provider";
 import { PaginatedCards } from "./catalog-pages";
 
 /** Options attached to a maker detail page change. */
@@ -67,6 +69,7 @@ export function MakerDetailPage({
   productsPage,
 }: MakerDetailPageProps) {
   const t = useCatalogCopy();
+  const { locale } = useLocale();
   return (
     <AppShell
       breadcrumbItems={[{ label: t("web.navigation.makers"), to: "/makers" }]}
@@ -74,7 +77,16 @@ export function MakerDetailPage({
       title={maker.name}
     >
       <main className="grid gap-8 p-4 md:p-[18px_22px_22px]">
-        <h1 className="m-0 text-2xl font-semibold">{maker.name}</h1>
+        <div className="grid gap-1">
+          <h1 className="m-0 text-2xl font-semibold">{maker.name}</h1>
+          {maker.location ? (
+            <p className="m-0 text-sm text-muted-foreground">
+              {t("web.makers.location", {
+                address: formatMakerAddress(maker.location, locale),
+              })}
+            </p>
+          ) : null}
+        </div>
         {maker.images.length ? (
           <ImageGallery
             alt={t("web.makers.imageAlt", { name: maker.name })}

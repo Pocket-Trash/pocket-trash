@@ -73,6 +73,10 @@
     "./measurements": {
       "types": "./dist/measurements.d.ts",
       "default": "./dist/measurements.js"
+    },
+    "./maker-location": {
+      "types": "./dist/maker-location.d.ts",
+      "default": "./dist/maker-location.js"
     }
   },
   "scripts": {
@@ -90,7 +94,7 @@
     "@package/feature-flags": "workspace:*",
     "@package/logger": "workspace:*",
     "@package/storage": "workspace:*",
-    "@pocket-trash/localizations": "^0.66.0",
+    "@pocket-trash/localizations": "^0.67.0",
     "drizzle-orm": "1.0.0-rc.4",
     "zod": "^4.6.7"
   },

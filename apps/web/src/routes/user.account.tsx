@@ -6,4 +6,5 @@ import { UserAccountPage } from "@/pages/user-account-page";
  */
 export const Route = createFileRoute("/user/account")({
   component: UserAccountPage,
+  staticData: { reloadOnLocaleChange: true },
 });

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, type SQL, sql } from "drizzle-orm";
 import {
   createUploadStorage,
   type UploadStorage,
@@ -177,19 +177,74 @@ export const seedProductTypes = [
   { isPartOrAccessory: false, name: "Fountain Pen", slug: "fountain-pen" },
 ].map((value) => ({ ...productTypeImagePlaceholder, ...value }));
 
+/** A seed maker's public location; the seed never looks addresses up, so it carries coordinates. */
+export type SeedMakerLocation = {
+  /** City or town. */
+  city: string;
+  /** ISO 3166-1 alpha-2 country code. */
+  countryCode: string;
+  /** Latitude in degrees, rounded to 2 decimals. */
+  latitude: number;
+  /** Longitude in degrees, rounded to 2 decimals. */
+  longitude: number;
+  /** Province, state or region. */
+  region: string | null;
+};
+
+/** One maker the seed inserts, updates or locates. */
+export type SeedMaker = {
+  /** Earlier slugs of the same maker, matched after the slug. */
+  aliases?: readonly string[];
+  /** Public location, written only to makers that have none. */
+  location?: SeedMakerLocation;
+  /** Display name. */
+  name: string;
+  /** Website. */
+  rootUrl: string | null;
+  /** Stable slug. */
+  slug: string;
+};
+
 /**
- * Canonical makers inserted or updated by the catalog seed.
+ * Canonical makers inserted or updated by the catalog seed. Locations come
+ * from machinedpens.github.io (ENG-804); makers with no published location get none.
  *
  * @internal
  */
 export const seedMakers = [
-  { name: "Autmog", rootUrl: "https://www.autmog.com", slug: "autmog" },
   {
+    location: {
+      city: "Vancouver",
+      countryCode: "CA",
+      latitude: 49.26,
+      longitude: -123.11,
+      region: "British Columbia",
+    },
+    name: "Autmog",
+    rootUrl: "https://www.autmog.com",
+    slug: "autmog",
+  },
+  {
+    // Not a real maker, so it gets a fictional city.
+    location: {
+      city: "Fixture Falls",
+      countryCode: "CA",
+      latitude: 44.23,
+      longitude: -76.49,
+      region: "Ontario",
+    },
     name: "Pocket Trash Fixtures",
     rootUrl: "https://pocket-trash.app",
     slug: "pocket-trash-fixtures",
   },
   {
+    location: {
+      city: "Los Angeles",
+      countryCode: "US",
+      latitude: 34.05,
+      longitude: -118.24,
+      region: "California",
+    },
     name: "Inventery",
     rootUrl: "https://www.inventery.co",
     slug: "inventery",
@@ -197,11 +252,27 @@ export const seedMakers = [
   { name: "KAP EDC", rootUrl: "https://www.kapedc.com", slug: "kap-edc" },
   { name: "Clean EDC", rootUrl: "https://cleanedc.com", slug: "clean-edc" },
   {
-    name: "Magnus Fidgets",
+    // Renamed from "Magnus Fidgets" (N10); the alias renames the stored row.
+    aliases: ["magnus-fidgets"],
+    location: {
+      city: "Mount Maunganui",
+      countryCode: "NZ",
+      latitude: -37.64,
+      longitude: 176.18,
+      region: "Bay of Plenty",
+    },
+    name: "Magnus",
     rootUrl: "https://magnusfidgets.com",
-    slug: "magnus-fidgets",
+    slug: "magnus",
   },
   {
+    location: {
+      city: "Charlotte",
+      countryCode: "US",
+      latitude: 35.23,
+      longitude: -80.84,
+      region: "North Carolina",
+    },
     name: "Novel Carry",
     rootUrl: "https://novelcarry.com",
     slug: "novel-carry",
@@ -212,7 +283,7 @@ export const seedMakers = [
     rootUrl: "https://fullthrottleoriginals.com",
     slug: "full-throttle-originals",
   },
-] as const;
+] as const satisfies readonly SeedMaker[];
 
 /**
  * Canonical materials inserted by the catalog seed.
@@ -351,7 +422,7 @@ export type SliderFixtureProduct = {
   /** Slider-owned physical layout, or null when an exact insert owns it. */
   magnetLayout: "2x2" | "2x3" | "2x4" | null;
   /** Catalog maker display name. */
-  maker: "FidgetBoy" | "Magnus Fidgets" | "Novel Carry";
+  maker: "FidgetBoy" | "Magnus" | "Novel Carry";
   /** Catalog product display name. */
   name: string;
   /** Optional appearance-pattern slug. */
@@ -372,7 +443,7 @@ export type SliderFixtureCatalog = {
 
 /** Maker definitions used to generate the compact slider fixture. */
 const sliderFixtureMakers = [
-  { name: "Magnus Fidgets" as const, slug: "magnus" },
+  { name: "Magnus" as const, slug: "magnus" },
   { name: "Novel Carry" as const, slug: "novel-carry" },
   { name: "FidgetBoy" as const, slug: "fidgetboy" },
 ];
@@ -632,6 +703,118 @@ export function normalizeSeedUrl(url: string | null): string | null {
 }
 
 /**
+ * Normalizes a website for matching: no scheme, `www.`, case or trailing slash.
+ *
+ * @param url - Website URL.
+ * @returns The comparable host and path, or `null` when blank.
+ * @internal
+ */
+export function normalizeSeedWebsite(url: string | null): string | null {
+  return (
+    normalizeSeedUrl(url)
+      ?.toLowerCase()
+      .replace(/^https?:\/\//, "")
+      .replace(/^www\./, "") || null
+  );
+}
+
+/**
+ * Finds the stored maker a seed maker refers to, by slug, then alias, then
+ * case-insensitive name, then normalized website.
+ *
+ * @template T - Stored maker row.
+ * @param rows - Stored makers.
+ * @param seed - Seed maker keys.
+ * @returns The matching row, `null` when no key matches, or `"conflict"` when keys match different rows.
+ * @internal
+ */
+export function matchSeedMaker<
+  T extends Pick<typeof maker.$inferSelect, "id" | "name" | "rootUrl" | "slug">,
+>(rows: readonly T[], seed: SeedMaker): T | null | "conflict" {
+  const website = normalizeSeedWebsite(seed.rootUrl);
+  const matches = [
+    rows.find(({ slug }) => slug === seed.slug),
+    rows.find(({ slug }) => seed.aliases?.includes(slug)),
+    rows.find(({ name }) => name.toLowerCase() === seed.name.toLowerCase()),
+    website
+      ? rows.find(({ rootUrl }) => normalizeSeedWebsite(rootUrl) === website)
+      : undefined,
+  ].filter((row): row is T => row !== undefined);
+  const [first] = matches;
+  if (!first) return null;
+  return matches.every(({ id }) => id === first.id) ? first : "conflict";
+}
+
+/**
+ * Finds a seed maker's stored row by the keys the catalog seed matches on, so
+ * later seed steps still find a maker whose name an admin changed.
+ *
+ * @param db - Database client.
+ * @param slug - Slug of a maker in `seedMakers`.
+ * @returns The stored maker ID.
+ * @rejects When the maker is not stored or its keys match different makers.
+ * @internal
+ */
+export async function findSeedMakerId(
+  db: ReturnType<typeof createDb>,
+  slug: string,
+): Promise<number> {
+  const seed: SeedMaker | undefined = seedMakers.find(
+    (value) => value.slug === slug,
+  );
+  if (!seed) throw new Error(`Seed maker ${slug} is not defined.`);
+  const rows = await db
+    .select({
+      id: maker.id,
+      name: maker.name,
+      rootUrl: maker.rootUrl,
+      slug: maker.slug,
+    })
+    .from(maker);
+  const match = matchSeedMaker(rows, seed);
+  if (!match || match === "conflict")
+    throw new Error(`${seed.name} maker is missing after seeding.`);
+  return match.id;
+}
+
+/**
+ * Builds the location columns of a new seed maker.
+ *
+ * @param location - Seed location.
+ * @returns Column values for an insert.
+ * @internal
+ */
+export function seedLocationColumns(location: SeedMakerLocation) {
+  return {
+    addressCity: location.city,
+    addressCountryCode: location.countryCode,
+    addressPostalCode: null,
+    addressRegion: location.region,
+    addressStreet: null,
+    latitude: location.latitude,
+    longitude: location.longitude,
+  };
+}
+
+/**
+ * Builds an update that writes every location column together, only on a
+ * maker with no stored address, so reruns keep an admin's location.
+ *
+ * @param location - Seed location.
+ * @returns Column expressions for an update.
+ * @internal
+ */
+export function seedLocationUpdate(location: SeedMakerLocation) {
+  return Object.fromEntries(
+    Object.entries(seedLocationColumns(location)).map(([column, value]) => [
+      column,
+      // Every SET expression reads the row as it was before the update.
+      sql`case when ${maker.addressCountryCode} is null then ${value} else ${maker[column as keyof ReturnType<typeof seedLocationColumns>]} end`,
+    ]),
+  ) as Record<keyof ReturnType<typeof seedLocationColumns>, SQL>;
+}
+
+/**
  * Normalizes and validates a required HTTPS seed image URL.
  *
  * @param url - Reviewed image URL.
@@ -825,22 +1008,37 @@ export async function seedCatalog(db: ReturnType<typeof createDb>) {
   }
 
   const existingMakers = await db.select().from(maker);
-  for (const value of seedMakers) {
-    const existing = existingMakers.find(
-      ({ name }) => name.toLocaleLowerCase() === value.name.toLocaleLowerCase(),
-    );
+  for (const value of seedMakers as readonly SeedMaker[]) {
     const rootUrl = normalizeSeedUrl(value.rootUrl);
-
-    if (existing) {
-      await db
-        .update(maker)
-        .set({ name: value.name, rootUrl, updatedAt: new Date() })
-        .where(eq(maker.id, existing.id));
-    } else {
-      await db
-        .insert(maker)
-        .values({ name: value.name, rootUrl, slug: value.slug });
+    if (rootUrl && !rootUrl.startsWith("https://"))
+      throw new Error(`Seed maker ${value.slug} website must use HTTPS.`);
+    const existing = matchSeedMaker(existingMakers, value);
+    if (existing === "conflict") {
+      console.warn(
+        `SKIP maker ${value.slug}: its keys match different makers.`,
+      );
+      continue;
     }
+    if (!existing) {
+      await db.insert(maker).values({
+        ...(value.location ? seedLocationColumns(value.location) : {}),
+        name: value.name,
+        rootUrl,
+        slug: value.slug,
+      });
+      continue;
+    }
+    // An existing maker keeps its name and website (N15); only a rename alias changes them.
+    const renamed = value.aliases?.includes(existing.slug) ?? false;
+    if (!renamed && !value.location) continue;
+    await db
+      .update(maker)
+      .set({
+        ...(value.location ? seedLocationUpdate(value.location) : {}),
+        ...(renamed ? { name: value.name, slug: value.slug } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(maker.id, existing.id));
   }
 
   for (const value of seedMaterials) {
@@ -910,12 +1108,7 @@ export async function seedKapedcProducts(
   db: ReturnType<typeof createDb>,
   snapshot: KapedcSeedSnapshot,
 ): Promise<SeededKapedcProduct[]> {
-  const [kapMaker] = await db
-    .select({ id: maker.id })
-    .from(maker)
-    .where(eq(maker.name, "KAP EDC"))
-    .limit(1);
-  if (!kapMaker) throw new Error("KAP EDC maker is missing after seeding.");
+  const kapMakerId = await findSeedMakerId(db, "kap-edc");
 
   const types = await db
     .select({ id: productType.id, slug: productType.slug })
@@ -937,7 +1130,7 @@ export async function seedKapedcProducts(
     const productValues = {
       description: value.description || null,
       isPrivate: false,
-      makerId: kapMaker.id,
+      makerId: kapMakerId,
       name: value.name.trim(),
       ownerClerkId: seedOwnerClerkId,
       productTypeId,
@@ -1388,16 +1581,14 @@ export async function seedSliderFixtures(
   db: ReturnType<typeof createDb>,
   storage: UploadStorage,
 ): Promise<void> {
-  const makerRows = await db
-    .select({ id: maker.id, name: maker.name })
-    .from(maker)
-    .where(
-      inArray(
-        maker.name,
-        sliderFixtureMakers.map(({ name }) => name),
+  const makersByName = new Map(
+    await Promise.all(
+      sliderFixtureMakers.map(
+        async ({ name, slug }) =>
+          [name, await findSeedMakerId(db, slug)] as const,
       ),
-    );
-  const makersByName = new Map(makerRows.map(({ id, name }) => [name, id]));
+    ),
+  );
   const typeRows = await db
     .select({ id: productType.id, slug: productType.slug })
     .from(productType)
