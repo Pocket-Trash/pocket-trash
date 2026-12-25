@@ -838,6 +838,7 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
     why: "Permission check that shows or hides admin links.",
   },
   listAdminMakers: { exempt: "admin" },
+  listPublicMakerPins: { api: ["listPublicMakers"] },
   listPublicMakers: { api: ["listPublicMakers"] },
   getPublicMakerDetail: { api: ["getPublicMaker"] },
   getAdminMaker: { exempt: "admin" },
