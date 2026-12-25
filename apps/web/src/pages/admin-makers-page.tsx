@@ -655,9 +655,18 @@ function CountryCombobox({
   disabled: boolean;
   /** Locale for country names and sorting. */
   locale: SupportedLocale;
-  /** Receives the chosen ISO code, or an empty string when cleared. */
+  /**
+   * Receives the chosen country.
+   *
+   * @param code - ISO code, or an empty string when cleared.
+   */
   onChange: (code: string) => void;
-  /** Maker-form translator. */
+  /**
+   * Translates a maker-form key.
+   *
+   * @param key - Translation key.
+   * @returns Localized text.
+   */
   t: (key: TranslationKey) => string;
   /** Selected ISO code, or an empty string. */
   value: string;

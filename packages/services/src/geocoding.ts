@@ -66,12 +66,15 @@ const searchResponseSchema = z.array(
  * @param options.userAgent - User-Agent that names the app, as the usage policy requires.
  * @param options.fetch - Fetch implementation; tests pass a fake.
  * @returns A geocoder for admin address saves.
+ * @rejects When the returned geocoder cannot reach Nominatim, gets an error status or malformed answer, or times out.
  */
 export function createNominatimGeocoder({
   fetch = globalThis.fetch,
   userAgent,
 }: {
+  /** Fetch implementation; tests pass a fake. */
   fetch?: typeof globalThis.fetch;
+  /** User-Agent that names the app. */
   userAgent: string;
 }): Geocode {
   let queue: Promise<void> = Promise.resolve();
@@ -117,10 +120,7 @@ export function createNominatimGeocoder({
         });
         if (!response.ok) throw new Error(geocoderUnavailable);
         const [hit] = searchResponseSchema.parse(await response.json());
-        if (
-          hit &&
-          hit.address.country_code.toUpperCase() === address.countryCode
-        )
+        if (hit?.address.country_code.toUpperCase() === address.countryCode)
           return {
             displayName: hit.display_name,
             latitude: hit.lat,
@@ -184,7 +184,9 @@ function addressRungs(address: MakerAddress) {
       ? [{ fields: { city: address.city }, precision: "city" as const }]
       : []),
   ] satisfies {
+    /** Nominatim structured query fields for this rung. */
     fields: Record<string, string>;
+    /** Precision a hit on this rung has. */
     precision: GeocodePrecision;
   }[];
 }

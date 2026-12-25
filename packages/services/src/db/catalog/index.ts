@@ -3363,6 +3363,7 @@ export type CollectionsService = {
  * @param audit - Optional audit service required by audited mutations.
  * @param geocode - Optional address lookup; without it, saving a changed maker address fails as unavailable.
  * @returns Catalog operations bound to the supplied dependencies.
+ * @rejects When a returned operation fails validation, authorization, address lookup, or persistence.
  */
 export function createCatalogService(
   db: Database,

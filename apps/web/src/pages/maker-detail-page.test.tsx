@@ -109,10 +109,11 @@ vi.mock("@/lib/catalog-copy", () => ({
 }));
 
 /**
- * Returns a localization key unchanged.
+ * Returns a localization key, followed by the address when one is given.
  *
  * @param key - Translation key.
- * @returns The supplied key.
+ * @param values - Placeholder values.
+ * @returns The key, with the address appended when given.
  */
 function testCatalogCopy(
   key: string,

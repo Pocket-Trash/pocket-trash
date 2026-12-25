@@ -36,7 +36,12 @@ function hit(overrides: Record<string, unknown> = {}) {
   ]);
 }
 
-/** Every query sent, as URL search parameters. */
+/**
+ * Lists every query sent, as URL search parameters.
+ *
+ * @param fetch - Fake fetch.
+ * @returns Search parameters of each request, in order.
+ */
 function sentQueries(fetch: Mock<typeof globalThis.fetch>) {
   return fetch.mock.calls.map(([url]) => new URL(String(url)).searchParams);
 }
