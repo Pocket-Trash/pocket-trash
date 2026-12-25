@@ -623,4 +623,51 @@ describe("fountain pen and nib Markdown", () => {
       "- Product type: Pen Clip · Clip · Top cap · One part, multiple roles",
     );
   });
+
+  it("links the parts a pen part operates and groups compatible parts by role", async () => {
+    const mechanism = product({
+      id: 2,
+      name: "Click Mechanism",
+      productTypeName: "Pen Mechanism",
+      productTypeSlug: "pen-mechanism",
+      slug: "click-mechanism",
+    });
+    const actuator = product({
+      id: 3,
+      name: "Knock",
+      productTypeName: "Pen Actuator",
+      productTypeSlug: "pen-actuator",
+      slug: "knock",
+    });
+    const { body } = await page("/products/$productTypeSlug/$productSlug", {
+      collectionItems: [],
+      product: product({
+        actuatedMechanisms: [mechanism],
+        actuatingParts: [actuator],
+        compatibleParts: [
+          {
+            ...actuator,
+            actuatedMechanisms: [mechanism],
+            requiresCustomization: true,
+          },
+        ],
+        name: "Pen Part",
+        productTypeName: "Pen Actuator",
+        productTypeSlug: "pen-actuator",
+      }),
+    });
+    expect(body).toContain(
+      [
+        "- Actuates: [Click Mechanism](/products/pen-mechanism/click-mechanism) · Mechanism",
+        "- Actuated by: [Knock](/products/pen-actuator/knock) · Actuator",
+      ].join("\n"),
+    );
+    expect(body).toContain(
+      [
+        "### Pen actuator (e.g. bolt pin, button)",
+        "",
+        "- [Knock](/products/pen-actuator/knock) · Actuator · Actuates: [Click Mechanism](/products/pen-mechanism/click-mechanism) · Mechanism · Customization required",
+      ].join("\n"),
+    );
+  });
 });

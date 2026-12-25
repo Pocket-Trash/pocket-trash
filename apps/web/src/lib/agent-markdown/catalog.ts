@@ -27,6 +27,7 @@ import {
   productTypeLabel,
 } from "@/lib/catalog-copy";
 import {
+  compatiblePartsByType,
   directoryProductTypes,
   filterDirectoryProducts,
   popularMakers,
@@ -92,6 +93,37 @@ function typeName(
     product.productTypeSlug,
     product.productTypeName,
   );
+}
+
+/**
+ * Names a pen part's roles, with the shared-part note when it has several.
+ *
+ * @param part - Product or part with its type and authored roles.
+ * @returns Role labels, empty for other products.
+ */
+function partRoles(part: Parameters<typeof getPenPartRoles>[0]) {
+  const roles = getPenPartRoles(part).map((role) =>
+    copy(
+      `catalog.penPartRoles.${penPartInterchangeabilityKeys[`pen-${role}`]}`,
+    ),
+  );
+  return roles.length > 1
+    ? [...roles, copy("web.pens.partRoles.samePart")]
+    : roles;
+}
+
+/**
+ * Links pen parts with their roles.
+ *
+ * @param parts - Linked parts.
+ * @returns Links separated by semicolons, or an empty string.
+ */
+function partLinks(parts: CatalogProduct["actuatedMechanisms"] = []) {
+  return parts
+    .map((part) =>
+      [link(part.name, productHref(part)), ...partRoles(part)].join(" · "),
+    )
+    .join("; ");
 }
 
 /**
@@ -393,11 +425,6 @@ export function productPage({ loaderData }: MarkdownMatch) {
     component: CatalogProduct["includedPlate"],
     fallback: TranslationKey,
   ) => (component ? link(component.name, productHref(component)) : t(fallback));
-  const roles = getPenPartRoles(product).map((role) =>
-    copy(
-      `catalog.penPartRoles.${penPartInterchangeabilityKeys[`pen-${role}`]}`,
-    ),
-  );
   const unknown = copy("web.slider.magnet.state.unknown");
   const model = fountainPenModelFacts(
     product,
@@ -458,15 +485,15 @@ export function productPage({ loaderData }: MarkdownMatch) {
     [
       detail(
         t("web.catalog.field.productType"),
-        text(
-          [
-            typeName(product),
-            ...roles,
-            roles.length > 1 && copy("web.pens.partRoles.samePart"),
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        ),
+        text([typeName(product), ...partRoles(product)].join(" · ")),
+      ),
+      detail(
+        copy("web.pens.actuation.operates"),
+        partLinks(product.actuatedMechanisms),
+      ),
+      detail(
+        copy("web.pens.actuation.operatedBy"),
+        partLinks(product.actuatingParts),
       ),
       detail(
         t("web.catalog.field.maker"),
@@ -597,16 +624,26 @@ export function productPage({ loaderData }: MarkdownMatch) {
     product.compatibleParts.length > 0 &&
       blocks(
         `## ${copy("web.pens.compatibleParts.heading")}`,
-        product.compatibleParts
-          .map(
-            (part) =>
-              `- ${link(part.name, productHref(part))}${
-                part.requiresCustomization
-                  ? ` · ${t("web.pens.interchangeableParts.customization")}`
-                  : ""
-              }`,
-          )
-          .join("\n"),
+        ...[...compatiblePartsByType(product.compatibleParts)].map(
+          ([type, parts]) =>
+            blocks(
+              `### ${catalogProductTypeLabel(copy, type, copy(`web.pens.productType.${penPartInterchangeabilityKeys[type]}`))}`,
+              parts
+                .map((part) =>
+                  [
+                    `- ${link(part.name, productHref(part))}`,
+                    ...partRoles(part),
+                    (part.actuatedMechanisms?.length ?? 0) > 0 &&
+                      `${copy("web.pens.actuation.operates")}: ${partLinks(part.actuatedMechanisms)}`,
+                    part.requiresCustomization &&
+                      t("web.pens.interchangeableParts.customization"),
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                )
+                .join("\n"),
+            ).trimEnd(),
+        ),
       ).trimEnd(),
     product.refillOfferings.length > 0 &&
       blocks(

@@ -17,11 +17,7 @@ import type {
   UserCollectionItem,
   UserCollectionSummary,
 } from "@package/services";
-import {
-  getPenPartRoles,
-  type PenPartProductType,
-  penPartInterchangeabilityKeys,
-} from "@package/services/catalog-terminology";
+import { penPartInterchangeabilityKeys } from "@package/services/catalog-terminology";
 import {
   type SliderMagnetLayout,
   sliderMagnetLayoutDetails,
@@ -77,6 +73,7 @@ import {
   useCatalogCopy,
 } from "@/lib/catalog-copy";
 import {
+  compatiblePartsByType,
   directoryProductTypes,
   filterDirectoryProducts,
   productSpecs,
@@ -578,18 +575,7 @@ export function ProductDetailPage({
   const { locale, measurementSystem } = useLocale();
   const navigate = useNavigate();
   const specs = productSpecs(product);
-  const compatiblePartsByType = new Map<
-    PenPartProductType,
-    CatalogProduct["compatibleParts"]
-  >();
-  for (const part of product.compatibleParts) {
-    for (const role of getPenPartRoles(part)) {
-      const type: PenPartProductType = `pen-${role}`;
-      const parts = compatiblePartsByType.get(type) ?? [];
-      parts.push(part);
-      compatiblePartsByType.set(type, parts);
-    }
-  }
+  const partsByType = compatiblePartsByType(product.compatibleParts);
 
   return (
     <AppShell
@@ -867,7 +853,7 @@ export function ProductDetailPage({
               {t("web.pens.compatibleParts.heading" as TranslationKey)}
             </h2>
             <div className="grid gap-4 rounded-xl border border-border bg-card p-6 sm:grid-cols-2">
-              {[...compatiblePartsByType.entries()].map(([type, parts]) => (
+              {[...partsByType.entries()].map(([type, parts]) => (
                 <div className="grid content-start gap-2" key={type}>
                   <h3 className="font-semibold">
                     {catalogProductTypeLabel(

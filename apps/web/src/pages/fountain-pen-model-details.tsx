@@ -24,7 +24,7 @@ export type NibModelChoice = Pick<CatalogProduct, "id" | "name" | "slug">;
  * @param options - Canonical reference lists.
  * @param t - Catalog copy formatter.
  * @param models - Shows explicit nib model identities.
- * @returns Label keys and values, the section options, and the unknown label, or `null` for other products.
+ * @returns Label keys and values and the section options, or `null` for other products.
  * @template T - What `models` returns.
  */
 export function fountainPenModelFacts<T>(

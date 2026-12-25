@@ -4,6 +4,10 @@ import type {
   CatalogProductTypeSummary,
   PublicMakerSummary,
 } from "@package/services";
+import {
+  getPenPartRoles,
+  type PenPartProductType,
+} from "@package/services/catalog-terminology";
 import type { Measurement } from "@package/services/measurements";
 import type { TranslationKey } from "@pocket-trash/localizations";
 import {
@@ -172,4 +176,26 @@ export function productSpecs(
     default:
       return [];
   }
+}
+
+/**
+ * Groups compatible pen parts by each role they fill, as the product page lists them.
+ *
+ * @param parts - Compatible parts.
+ * @returns Parts by pen part type, in role order.
+ */
+export function compatiblePartsByType(
+  parts: CatalogProduct["compatibleParts"],
+) {
+  const byType = new Map<
+    PenPartProductType,
+    CatalogProduct["compatibleParts"]
+  >();
+  for (const part of parts) {
+    for (const role of getPenPartRoles(part)) {
+      const type: PenPartProductType = `pen-${role}`;
+      byType.set(type, [...(byType.get(type) ?? []), part]);
+    }
+  }
+  return byType;
 }
