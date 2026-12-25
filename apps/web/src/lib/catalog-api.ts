@@ -59,6 +59,7 @@ import {
   sliderMagnetLayoutDetails,
   sliderMagnetLayouts,
 } from "@package/services/constants";
+import { makerLinksSchema } from "@package/services/maker-links";
 import {
   incompleteAddressIssue,
   isCompleteOrEmptyAddress,
@@ -202,6 +203,8 @@ export const makerProfileSchema = z
   .object({
     ...makerAddressFields,
     description: optionalDescriptionSchema,
+    /** Websites and social links in display order; saving replaces the list. */
+    links: makerLinksSchema,
     /** Language for the looked-up place name in the save result. */
     locale: z.enum(SUPPORTED_LOCALES).optional(),
     makerId: idSchema.nullable(),
@@ -1022,6 +1025,7 @@ export const saveAdminMaker = createServerFn({ method: "POST" })
       actor,
       address: { city, countryCode, postalCode, region, street },
       description: parsed.data.description,
+      links: parsed.data.links,
       locale: parsed.data.locale,
       name: parsed.data.name,
       rootUrl: parsed.data.rootUrl,

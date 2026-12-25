@@ -13,6 +13,7 @@ const maker: CatalogMaker = {
   rootUrl: null,
   description: "Maker profile.",
   images: [],
+  links: [],
   location: null,
 };
 /** Maker form setup using the existing shell, auth mocks, and editor. */
@@ -103,5 +104,95 @@ export const LocationNotFound: Story = {
       ),
     ).toBeVisible();
     await expect(city).toHaveValue("Nowhere");
+  },
+};
+/** Maker with a website and an Instagram link. */
+const linkedMaker: CatalogMaker = {
+  ...maker,
+  links: [
+    { kind: "website", label: "Shop", url: "https://shop.maker.test" },
+    { kind: "instagram", label: null, url: "https://instagram.com/maker" },
+  ],
+};
+/** "Add link" adds a row and focuses its URL; a pasted URL picks the kind. */
+export const AddLink: Story = {
+  args: { maker },
+  /**
+   * Adds a row and pastes an Instagram address into it.
+   * @param context - Story interaction context.
+   * @returns Completion after the kind is checked.
+   */
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add link" }));
+    const url = canvas.getByRole("textbox", { name: "URL" });
+    await waitFor(() => expect(url).toHaveFocus());
+    await userEvent.paste("https://www.instagram.com/maker/");
+    await expect(url).toHaveValue("https://www.instagram.com/maker/");
+    await expect(canvas.getByRole("combobox", { name: "Kind" })).toHaveValue(
+      "instagram",
+    );
+  },
+};
+/** Moving a row keeps focus on it; removing the last row focuses "Add link". */
+export const MoveAndRemoveLinks: Story = {
+  args: { maker: linkedMaker },
+  /**
+   * Moves the Instagram row up, then removes both rows.
+   * @param context - Story interaction context.
+   * @returns Completion after focus and order are checked.
+   */
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Move link 2 up" }),
+    );
+    const urls = canvas.getAllByRole("textbox", { name: "URL" });
+    await expect(urls[0]).toHaveValue("https://instagram.com/maker");
+    await expect(urls[1]).toHaveValue("https://shop.maker.test");
+    await waitFor(() =>
+      expect(
+        canvas.getByRole("button", { name: "Move link 1 down" }),
+      ).toHaveFocus(),
+    );
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Remove link 2" }),
+    );
+    await waitFor(() =>
+      expect(
+        canvas.getByRole("button", { name: "Remove link 1" }),
+      ).toHaveFocus(),
+    );
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Remove link 1" }),
+    );
+    await expect(canvas.queryByRole("textbox", { name: "URL" })).toBeNull();
+    await waitFor(() =>
+      expect(canvas.getByRole("button", { name: "Add link" })).toHaveFocus(),
+    );
+  },
+};
+/** A URL that doesn't match its kind shows a row error and nothing saves. */
+export const LinkErrors: Story = {
+  args: { maker },
+  /**
+   * Saves an Instagram row that points somewhere else.
+   * @param context - Story interaction context.
+   * @returns Completion after the row error is checked.
+   */
+  play: async ({ canvas, userEvent }) => {
+    const save = canvas.getByRole("button", { name: "Save" });
+    await waitFor(() => expect(save).toBeEnabled());
+    await userEvent.click(canvas.getByRole("button", { name: "Add link" }));
+    await userEvent.selectOptions(
+      canvas.getByRole("combobox", { name: "Kind" }),
+      "instagram",
+    );
+    const url = canvas.getByRole("textbox", { name: "URL" });
+    await userEvent.type(url, "https://example.com");
+    await userEvent.click(save);
+    await expect(
+      await canvas.findByText("This address isn't for Instagram."),
+    ).toBeVisible();
+    await expect(url).toHaveAttribute("aria-invalid", "true");
+    await expect(saveAdminMaker).not.toHaveBeenCalled();
   },
 };
