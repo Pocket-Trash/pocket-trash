@@ -77,6 +77,10 @@
     "./maker-location": {
       "types": "./dist/maker-location.d.ts",
       "default": "./dist/maker-location.js"
+    },
+    "./maker-links": {
+      "types": "./dist/maker-links.d.ts",
+      "default": "./dist/maker-links.js"
     }
   },
   "scripts": {
