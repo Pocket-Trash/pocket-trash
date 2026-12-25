@@ -16,6 +16,12 @@ describe("maker phone numbers", () => {
     );
   });
 
+  it("refuses an extension, which E.164 can't keep", () => {
+    expect(() => parseMakerPhone("+1 604 555 0142 ext. 5", "CA")).toThrow(
+      "web.admin.makers.phoneInvalid",
+    );
+  });
+
   it("needs a country code when the maker has no country", () => {
     expect(() => parseMakerPhone("604 555 0142", null)).toThrow(
       "web.admin.makers.phoneNeedsCountry",

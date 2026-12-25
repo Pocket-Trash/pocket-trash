@@ -4889,6 +4889,7 @@ export function createCatalogService(
         select makers.id, makers.name, makers.slug,
           makers.root_url as "rootUrl",
           makers.description,
+          makers.phone,
           makers.address_street as "addressStreet",
           makers.address_city as "addressCity",
           makers.address_region as "addressRegion",

@@ -21,7 +21,7 @@ export type MakerPhone = {
  * @returns The number in E.164 form.
  * @throws {Error} `web.admin.makers.phoneNeedsCountry` when neither the number
  * nor the maker has a country, or `web.admin.makers.phoneInvalid` when the
- * number isn't valid.
+ * number isn't valid or has an extension.
  */
 export function parseMakerPhone(
   text: string,
@@ -32,7 +32,9 @@ export function parseMakerPhone(
   if (!country && !text.trim().startsWith("+"))
     throw new Error("web.admin.makers.phoneNeedsCountry");
   const phone = parsePhoneNumberFromString(text, country);
-  if (!phone?.isValid()) throw new Error("web.admin.makers.phoneInvalid");
+  // E.164 has no extension, so storing one would drop it without a word.
+  if (!phone?.isValid() || phone.ext)
+    throw new Error("web.admin.makers.phoneInvalid");
   return phone.number;
 }
 

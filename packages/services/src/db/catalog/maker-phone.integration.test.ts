@@ -60,6 +60,8 @@ describe("maker phone persistence", () => {
 
     const detail = await service.getPublicMakerDetail(created.slug);
     expect(detail?.phone).toEqual(phone);
+    const listed = await service.listPublicMakers();
+    expect(listed.find(({ id }) => id === created.id)?.phone).toEqual(phone);
   });
 
   it("keeps the phone when omitted and clears it with null", async () => {
