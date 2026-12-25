@@ -238,3 +238,106 @@ export const PinCardWithoutProducts: Story = {
     );
   },
 };
+
+/**
+ * Waits for the card and returns it.
+ *
+ * @param canvasElement - Story root.
+ * @returns The card element.
+ * @rejects When no card shows.
+ */
+async function findCard(canvasElement: HTMLElement) {
+  return await waitFor(() => {
+    const element = canvasElement.querySelector(".maker-map-card");
+    expect(element).not.toBeNull();
+    return element as HTMLElement;
+  });
+}
+
+/** A card for a pin at the frame's side edge stays inside the frame. */
+export const CardAtEdge: Story = {
+  /**
+   * Hovers Magnus Pens in New Zealand, at the right edge of the fitted view.
+   *
+   * @param context - Story canvas.
+   * @rejects When the map has no frame.
+   */
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.hover(await canvas.findByRole("link", { name: /Magnus/ }));
+    const card = (await findCard(canvasElement)).getBoundingClientRect();
+    const frame = canvasElement
+      .querySelector(".maker-map-surface")
+      ?.getBoundingClientRect();
+    if (!frame) throw new Error("No map frame.");
+    expect(card.left).toBeGreaterThanOrEqual(frame.left);
+    expect(card.right).toBeLessThanOrEqual(frame.right);
+  },
+};
+
+/** A clicked group's card doesn't come back when "Show all" brings the group back. */
+export const GroupThenShowAll: Story = {
+  /**
+   * Clicks a group, then "Show all makers".
+   *
+   * @param context - Story canvas.
+   * @rejects When the story renders no group.
+   */
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const [group] = await canvas.findAllByRole("button", { name: /makers:/ });
+    if (!group) throw new Error("No group.");
+    const name = group.getAttribute("aria-label") ?? "";
+    await userEvent.click(group);
+    await waitFor(() => expect(group.isConnected).toBe(false));
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Show all makers" }),
+    );
+    await canvas.findByRole("button", { name });
+    expect(canvasElement.querySelector(".maker-map-card")).toBeNull();
+  },
+};
+
+/** Tabbing out of the map closes the focused pin's card. */
+export const FocusLeavesMap: Story = {
+  args: { makers: [fixture("grimsmo")] },
+  /**
+   * Focuses the pin, then the attribution link below the map.
+   *
+   * @param context - Story canvas.
+   * @rejects When the attribution link is missing.
+   */
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    (await canvas.findByRole("link", { name: /Grimsmo/ })).focus();
+    await findCard(canvasElement);
+    const attribution = canvasElement.querySelector<HTMLElement>(
+      'a[href="https://www.openstreetmap.org/copyright"]',
+    );
+    if (!attribution) throw new Error("No attribution link.");
+    attribution.focus();
+    await waitFor(() =>
+      expect(canvasElement.querySelector(".maker-map-card")).toBeNull(),
+    );
+  },
+};
+
+/** Esc closes a card opened by hover while focus is elsewhere on the page. */
+export const EscapeClosesHoverCard: Story = {
+  args: { makers: [fixture("grimsmo")] },
+  /**
+   * Hovers the pin with focus on the page, then presses Esc.
+   *
+   * @param context - Story canvas.
+   */
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.hover(await canvas.findByRole("link", { name: /Grimsmo/ }));
+    await findCard(canvasElement);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(canvasElement.querySelector(".maker-map-card")).toBeNull(),
+    );
+  },
+};

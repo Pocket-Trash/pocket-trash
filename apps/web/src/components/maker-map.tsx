@@ -72,6 +72,8 @@ export type MakerMapProps = {
 const CARD_HIDE_DELAY = 200;
 /** Markers closer than this to the top edge show their card below. */
 const CARD_FLIP_Y = 96;
+/** Half the card's 16rem max width: closer to a side edge, the card lines up with the marker. */
+const CARD_HALF_WIDTH = 128;
 /** World symbols, drawn in this order. */
 const WORLD_LAYERS = ["world-land", "world-lakes", "world-borders"] as const;
 
@@ -134,6 +136,12 @@ type MapUiEvent =
   | {
       /** A press landed on the map, not on a marker. */
       type: "mapPressed";
+    }
+  | {
+      /** A marker left the view, so the pointer is no longer on it. */
+      type: "unmounted";
+      /** The marker's id. */
+      id: string;
     };
 
 /** The card's delayed hide. */
@@ -164,6 +172,11 @@ const uiReducer: EffectReducer<MapUi, MapUiEvent, MapUiEffect> = (
   event,
   exec,
 ) => {
+  if (event.type === "unmounted") {
+    if (state.hovered !== event.id) return state;
+    exec.stop(state.hide);
+    return { ...state, hide: undefined, hovered: null };
+  }
   exec.stop(state.hide);
   const next = { ...state, hide: undefined };
   switch (event.type) {
@@ -297,15 +310,20 @@ export function MakerMap({
   );
 
   /** Moves focus to the region when the focused marker unmounts and nothing holds its maker. */
-  const watchFocus = useCallback((node: HTMLElement) => {
-    return () => {
-      if (document.activeElement !== node) return;
-      queueMicrotask(() => {
-        if (region.current && focusIsLost(region.current))
-          region.current.focus({ preventScroll: true });
-      });
-    };
-  }, []);
+  const watchFocus = useCallback(
+    (node: HTMLElement) => {
+      return () => {
+        const id = node.dataset.markerId;
+        if (id) dispatch({ type: "unmounted", id });
+        if (document.activeElement !== node) return;
+        queueMicrotask(() => {
+          if (region.current && focusIsLost(region.current))
+            region.current.focus({ preventScroll: true });
+        });
+      };
+    },
+    [dispatch],
+  );
   const markerRef = useCallback(
     (node: HTMLElement | null) => (node ? watchFocus(node) : undefined),
     [watchFocus],
@@ -317,6 +335,24 @@ export function MakerMap({
       return watchFocus(node);
     },
     [watchFocus],
+  );
+
+  /** Closes the card on Esc from anywhere on the page while it shows (WCAG 1.4.13). */
+  const cardRef = useCallback(
+    (node: HTMLElement | null) => {
+      if (!node) return;
+      /**
+       * Dismisses the card on Esc.
+       *
+       * @param event - The key event.
+       */
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.key === "Escape") dispatch({ type: "dismissed" });
+      };
+      document.addEventListener("keydown", onKeyDown);
+      return () => document.removeEventListener("keydown", onKeyDown);
+    },
+    [dispatch],
   );
 
   const layout = useMemo(
@@ -370,6 +406,15 @@ export function MakerMap({
       <div
         aria-label={t("web.makers.map.regionLabel")}
         className="maker-map"
+        onBlur={(event) => {
+          const area = event.currentTarget;
+          if (area.contains(event.relatedTarget)) return;
+          // A marker a zoom removes also blurs; focus recovery may bring it back first.
+          queueMicrotask(() => {
+            if (!area.contains(document.activeElement))
+              dispatch({ type: "focused", slug: null });
+          });
+        }}
         onFocus={(event) => {
           if (
             event.target !== event.currentTarget &&
@@ -455,6 +500,8 @@ export function MakerMap({
           </div>
           {card ? (
             <MapCard
+              cardRef={cardRef}
+              frameWidth={view.width}
               hoverProps={hoverProps(card.id)}
               lists={lists}
               marker={card}
@@ -611,6 +658,7 @@ function MapPin({
       })}
       className="maker-map-marker maker-map-pin"
       data-armed={armed || undefined}
+      data-marker-id={marker.id}
       onClick={(event) => {
         const touched = pointer.current === "touch";
         pointer.current = null;
@@ -676,6 +724,7 @@ function MapGroup({
       {...hoverProps}
       aria-label={label}
       className="maker-map-marker maker-map-group"
+      data-marker-id={marker.id}
       onClick={onZoom}
       onFocus={() =>
         dispatch({ type: "focused", slug: marker.sample[0]?.slug ?? null })
@@ -694,6 +743,8 @@ function MapGroup({
  * already says the same.
  *
  * @param props - Marker, type names and formatters.
+ * @param props.cardRef - Listens for Esc while the card shows.
+ * @param props.frameWidth - Frame width, to keep the card inside it.
  * @param props.hoverProps - Keeps the card open while the pointer is over it.
  * @param props.lists - List formatters for names and types.
  * @param props.marker - The marker the card describes.
@@ -702,12 +753,18 @@ function MapGroup({
  * @returns The card.
  */
 function MapCard({
+  cardRef,
+  frameWidth,
   hoverProps,
   lists,
   marker,
   productTypes,
   t,
 }: {
+  /** Listens for Esc while the card shows. */
+  cardRef: React.RefCallback<HTMLElement>;
+  /** Frame width in pixels. */
+  frameWidth: number;
   /** Card hover handlers, so the card stays while the pointer is on it. */
   hoverProps: HoverProps;
   /** List formatters for names and types. */
@@ -752,7 +809,15 @@ function MapCard({
       {...hoverProps}
       aria-hidden="true"
       className="maker-map-card grid w-fit gap-0.5 rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground"
+      data-align={
+        marker.x < CARD_HALF_WIDTH
+          ? "start"
+          : marker.x > frameWidth - CARD_HALF_WIDTH
+            ? "end"
+            : undefined
+      }
       data-below={marker.y < CARD_FLIP_Y || undefined}
+      ref={cardRef}
       style={markerStyle(marker)}
     >
       <strong className="font-semibold">

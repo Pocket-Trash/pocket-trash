@@ -360,11 +360,22 @@ summary,
   left: 0;
   z-index: 1;
   max-width: 16rem;
-  translate: -50% calc(-100% - 16px);
+  --card-x: -50%;
+  --card-y: calc(-100% - 16px);
+  translate: var(--card-x) var(--card-y);
 }
 
 .maker-map-card[data-below] {
-  translate: -50% 16px;
+  --card-y: 16px;
+}
+
+/* Near a side edge the card lines up with the marker's edge (half of MARKER_SIZE), so the frame can't clip it. */
+.maker-map-card[data-align="start"] {
+  --card-x: -12px;
+}
+
+.maker-map-card[data-align="end"] {
+  --card-x: calc(-100% + 12px);
 }
 
 @media (forced-colors: active) {
