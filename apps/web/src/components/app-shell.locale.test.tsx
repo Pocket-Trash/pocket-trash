@@ -37,25 +37,23 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
     children: React.ReactNode;
   }) => <a href="/">{children}</a>,
   /**
-   * Returns a router whose single match carries the test's static data.
+   * Returns a router whose latest location matches one route carrying the
+   * test's static data.
    *
-   * @returns The router state read by the shell.
+   * @returns The router fields read by the shell.
    */
   useRouter: () => ({
-    state: {
-      /**
-       * Reads the active matches at call time.
-       *
-       * @returns One match with the test's static data.
-       */
-      get matches() {
-        return [
-          {
-            staticData: { reloadOnLocaleChange: harness.reloadOnLocaleChange },
-          },
-        ];
+    latestLocation: {},
+    /**
+     * Matches the latest location at call time.
+     *
+     * @returns One match with the test's static data.
+     */
+    matchRoutes: () => [
+      {
+        staticData: { reloadOnLocaleChange: harness.reloadOnLocaleChange },
       },
-    },
+    ],
   }),
 }));
 
@@ -184,7 +182,7 @@ describe("AppShell language switch", () => {
     expect(harness.setLocale).toHaveBeenCalledWith("es-MX");
   }
 
-  it("reloads once the locale saves on a page that asks for it", async () => {
+  it("reloads once the locale saves on, or on the way to, a page that asks for it", async () => {
     await switchToSpanish({ reloadOnLocaleChange: true, saved: true });
     expect(reload).toHaveBeenCalledOnce();
   });
@@ -241,6 +239,17 @@ describe("AppShell language switch", () => {
           href: "/user/account",
           reloadDocument: true,
         }),
+      }),
+    );
+    expect(() =>
+      reloadClerkPanelAfterLocaleChange({
+        location: { href: "/user/account?tab=1#security" },
+        matches: panelMatches,
+        preload: false,
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        options: expect.objectContaining({ href: "/user/account?tab=1" }),
       }),
     );
   });

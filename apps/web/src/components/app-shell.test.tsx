@@ -26,11 +26,19 @@ vi.mock("@tanstack/react-router", () => ({
     children: React.ReactNode;
   }) => <a href="/">{children}</a>,
   /**
-   * Returns a router with no active matches.
+   * Returns a router whose latest location matches no route.
    *
-   * @returns The router state read by the shell.
+   * @returns The router fields read by the shell.
    */
-  useRouter: () => ({ state: { matches: [] } }),
+  useRouter: () => ({
+    latestLocation: {},
+    /**
+     * Matches no route.
+     *
+     * @returns No matches.
+     */
+    matchRoutes: () => [],
+  }),
 }));
 
 vi.mock("@/components/language-select", () => ({

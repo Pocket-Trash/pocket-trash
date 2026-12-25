@@ -222,8 +222,9 @@ function AppShellControls() {
           void setLocale(next).then((saved) => {
             if (!saved) return;
             markLocaleChanged();
-            // Read the page now: the user may have left it while the save ran.
-            if (showsClerkPanel(router.state.matches)) window.location.reload();
+            // Match the latest URL: the user may have left, or be heading to a panel page.
+            if (showsClerkPanel(router.matchRoutes(router.latestLocation)))
+              window.location.reload();
           });
         }}
       />

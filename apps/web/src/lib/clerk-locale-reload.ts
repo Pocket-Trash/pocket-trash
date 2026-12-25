@@ -57,5 +57,6 @@ export function reloadClerkPanelAfterLocaleChange({
   preload: boolean;
 }) {
   if (!preload && localeChangedSinceLoad && showsClerkPanel(matches))
-    throw redirect({ href: location.href, reloadDocument: true });
+    // Without the hash: the browser treats a same-URL hash change as an in-page jump.
+    throw redirect({ href: location.href.split("#")[0], reloadDocument: true });
 }
