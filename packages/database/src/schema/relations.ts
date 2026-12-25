@@ -135,6 +135,7 @@ export const relations = defineRelations(tables, (r) => ({
     grimsmoKnives: r.many.tmpGrimsmoKnives(),
     grimsmoPens: r.many.tmpGrimsmoPens(),
     images: r.many.makerImage(),
+    links: r.many.makerLink(),
     products: r.many.product(),
     sourceListings: r.many.catalogSourceListing(),
     refillIdentifiers: r.many.refillOfferingIdentifier(),
@@ -142,6 +143,12 @@ export const relations = defineRelations(tables, (r) => ({
   makerImage: {
     maker: r.one.maker({
       from: [r.makerImage.makerId],
+      to: [r.maker.id],
+    }),
+  },
+  makerLink: {
+    maker: r.one.maker({
+      from: [r.makerLink.makerId],
       to: [r.maker.id],
     }),
   },
@@ -1030,6 +1037,9 @@ export const makersRelations = relations.maker;
 
 /** Connects a maker image to its maker profile. */
 export const makerImageRelations = relations.makerImage;
+
+/** Connects a maker link to its maker profile. */
+export const makerLinkRelations = relations.makerLink;
 
 /** Connects a terminology alias to the maker and canonical product type it names. */
 export const catalogTerminologyAliasRelations =
