@@ -12,6 +12,7 @@ import { ProductCard } from "@/components/product-card";
 import type { PublicMakerPage } from "@/lib/catalog-api";
 import { catalogProductTypeLabel, useCatalogCopy } from "@/lib/catalog-copy";
 import { formatMakerAddress } from "@/lib/maker-location";
+import { MAX_ZOOM } from "@/lib/maker-map-projection";
 import { useLocale } from "@/providers/locale-provider";
 import { PaginatedCards } from "./catalog-pages";
 
@@ -27,6 +28,8 @@ interface MakerDetailPageProps {
   collectionItemsPage: number;
   /** Public maker profile and related catalog data. */
   maker: PublicMakerPage;
+  /** Whether the `maker-map` flag is on, which shows "View on map". */
+  mapEnabled?: boolean;
   /**
    * Updates the collection-items page in the URL.
    *
@@ -61,6 +64,7 @@ const relatedCatalogGridClassName =
 export function MakerDetailPage({
   collectionItemsPage,
   maker,
+  mapEnabled = false,
   onCollectionItemsPageChange,
   onProductsPageChange,
   productsPage,
@@ -81,6 +85,22 @@ export function MakerDetailPage({
               {t("web.makers.location", {
                 address: formatMakerAddress(maker.location, locale),
               })}
+              {mapEnabled ? (
+                <>
+                  {" · "}
+                  <Link
+                    className="underline underline-offset-4"
+                    search={{
+                      lat: maker.location.latitude,
+                      lng: maker.location.longitude,
+                      z: MAX_ZOOM,
+                    }}
+                    to="/makers/map"
+                  >
+                    {t("web.makers.viewOnMap")}
+                  </Link>
+                </>
+              ) : null}
             </p>
           ) : null}
         </div>

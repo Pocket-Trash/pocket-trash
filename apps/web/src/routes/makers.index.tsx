@@ -9,6 +9,7 @@ import {
   loadDirectorySearch,
   parseDirectorySearch,
 } from "@/lib/directory-search";
+import { isMakerMapEnabled } from "@/lib/feature-flags";
 import { canCommitSearch } from "@/lib/search-navigation";
 import { MakersDirectoryPage } from "@/pages/makers-directory-page";
 
@@ -24,20 +25,22 @@ export const Route = createFileRoute("/makers/")({
    */
   loaderDeps: ({ search }) => ({ q: parseDirectorySearch(search).q ?? "" }),
   /**
-   * Loads public maker summaries and counts.
+   * Loads public maker summaries and counts, and whether the map is on.
    *
    * @param context - Router loader context.
    * @param context.deps - Normalized directory query.
    * @param context.abortController - Router cancellation lifetime.
-   * @returns Public maker entries and ranked matches.
+   * @returns Public maker entries, ranked matches and the map flag.
    * @rejects When maker aggregation or image delivery fails.
    */
   loader: async ({ deps, abortController }) => {
-    const [makers, directorySearch] = await Promise.all([
+    const [makers, directorySearch, mapEnabled] = await Promise.all([
       listPublicMakers(),
       loadDirectorySearch(deps.q, "makers", abortController.signal),
+      // A failed flag check hides the link instead of failing the directory.
+      isMakerMapEnabled().catch(() => false),
     ]);
-    return { makers, directorySearch };
+    return { makers, directorySearch, mapEnabled };
   },
   component: MakersRoute,
 });
@@ -56,6 +59,7 @@ function MakersRoute() {
   return (
     <MakersDirectoryPage
       makers={data.makers}
+      mapEnabled={data.mapEnabled}
       directorySearch={
         loading ? { items: [], status: "loading" } : data.directorySearch
       }
