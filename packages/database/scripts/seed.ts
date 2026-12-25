@@ -1434,9 +1434,12 @@ export async function seedMakerProfiles(
       continue;
     }
     const makerId = stored.id;
-    // The admin save locks the maker row too, so an admin save during the seed
-    // waits, then the seed sees its phone, links and logos.
+    // Admin logo uploads take this advisory lock and admin saves lock the maker
+    // row, so either waits for the seed and the seed then sees its values.
     await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`upload:maker:${makerId}`}, 0))`,
+      );
       const [current] = await tx
         .select({ phone: maker.phone })
         .from(maker)
