@@ -23,7 +23,7 @@
     "test:watch:no-infisical": "vitest --project=unit --passWithNoTests"
   },
   "dependencies": {
-    "@awesome.me/kit-64c2f1f813": "1.0.4",
+    "@awesome.me/kit-64c2f1f813": "1.0.5",
     "@base-ui/react": "1.9.0",
     "@clerk/localizations": "4.24.3",
     "@clerk/shared": "4.43.0",

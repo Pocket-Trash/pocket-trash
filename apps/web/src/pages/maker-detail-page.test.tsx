@@ -205,6 +205,38 @@ describe("MakerDetailPage", () => {
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
   });
+
+  it("lists the main website, other websites, then social links", () => {
+    const html = renderToStaticMarkup(
+      <MakerDetailPage
+        collectionItemsPage={0}
+        maker={{
+          ...maker(),
+          links: [
+            {
+              kind: "instagram",
+              label: null,
+              url: "https://www.instagram.com/maker/",
+            },
+            { kind: "website", label: "Shop", url: "https://shop.maker.test" },
+          ],
+          rootUrl: "https://maker.test/",
+        }}
+        onCollectionItemsPageChange={vi.fn()}
+        onProductsPageChange={vi.fn()}
+        productsPage={0}
+      />,
+    );
+    const order = ["maker.test<", ">Shop<", "instagram.com/maker<"].map(
+      (text) => html.indexOf(text),
+    );
+
+    expect(html).toContain("web.makers.contactAndLinks");
+    expect(order.every((index) => index > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(html).toContain("web.makers.linkKind.instagram");
+    expect(html).not.toContain(">https://");
+  });
 });
 
 /**
@@ -218,6 +250,7 @@ function maker(): PublicMakerDetail {
     description: null,
     id: 1,
     images: [],
+    links: [],
     location: null,
     name: "Maker",
     products: [],

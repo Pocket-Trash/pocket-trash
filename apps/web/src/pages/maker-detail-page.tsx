@@ -1,5 +1,3 @@
-import { faArrowUpRightFromSquare } from "@awesome.me/kit-64c2f1f813/icons/classic/light";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import type {
   CatalogProduct,
   PublicUserCollectionItem,
@@ -7,14 +5,13 @@ import type {
 import { Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { ImageGallery } from "@/components/image-gallery";
+import { MakerLinkList } from "@/components/maker-link-list";
 import { MarkdownContent } from "@/components/markdown-content";
 import { MaterialCombinationLinks } from "@/components/material-link";
 import { ProductCard } from "@/components/product-card";
-import { buttonVariants } from "@/components/ui/button";
 import type { PublicMakerPage } from "@/lib/catalog-api";
 import { catalogProductTypeLabel, useCatalogCopy } from "@/lib/catalog-copy";
 import { formatMakerAddress } from "@/lib/maker-location";
-import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 import { PaginatedCards } from "./catalog-pages";
 
@@ -103,23 +100,7 @@ export function MakerDetailPage({
             markdown={maker.description}
           />
         ) : null}
-        {maker.rootUrl ? (
-          <div>
-            <a
-              className={cn(buttonVariants({ variant: "outline" }), "gap-2")}
-              href={maker.rootUrl}
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              {t("web.makers.visitWebsite")}
-              <FontAwesomeIcon
-                aria-hidden="true"
-                className="size-4"
-                icon={faArrowUpRightFromSquare}
-              />
-            </a>
-          </div>
-        ) : null}
+        <MakerLinkList links={maker.links} rootUrl={maker.rootUrl} />
         <RelatedProducts
           onPageChange={onProductsPageChange}
           page={productsPage}
