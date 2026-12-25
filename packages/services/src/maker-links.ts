@@ -40,7 +40,7 @@ export const maxMakerLinkUrlLength = 2048;
 /** Longest link name, in characters. */
 export const maxMakerLinkLabelLength = 80;
 
-/** Hosts each social kind accepts, without `www.` or `m.`. */
+/** Domains each social kind accepts; any subdomain of them counts too. */
 const socialHosts: Readonly<
   Record<Exclude<MakerLinkKind, "other" | "website">, RegExp>
 > = {
@@ -62,14 +62,27 @@ const socialHosts: Readonly<
 };
 
 /**
- * Reads a link's host without a leading `www.` or `m.`.
+ * Checks a host, or any parent domain of it, against a kind's domains, so
+ * `www.`, `m.` and other subdomains such as `harbour.etsy.com` match.
+ *
+ * @param pattern - The kind's domains.
+ * @param hostname - The address's host.
+ * @returns Whether the host belongs to the kind.
+ */
+function hostMatches(pattern: RegExp, hostname: string): boolean {
+  const labels = hostname.split(".");
+  return labels.some((_, index) => pattern.test(labels.slice(index).join(".")));
+}
+
+/**
+ * Reads a link's host.
  *
  * @param url - The address.
  * @returns The host, or `null` when the address does not parse.
  */
 function linkHost(url: string): string | null {
   try {
-    return new URL(url).hostname.replace(/^(?:www|m)\./, "");
+    return new URL(url).hostname;
   } catch {
     return null;
   }
@@ -85,7 +98,7 @@ export function detectMakerLinkKind(url: string): MakerLinkKind | null {
   const host = linkHost(url.trim());
   if (!host) return null;
   for (const [kind, pattern] of Object.entries(socialHosts))
-    if (pattern.test(host)) return kind as MakerLinkKind;
+    if (hostMatches(pattern, host)) return kind as MakerLinkKind;
   return null;
 }
 
@@ -111,6 +124,8 @@ export function makerLinkUrlIssue(
   }
   if (
     url.length > maxMakerLinkUrlLength ||
+    // The URL parser also reads `HTTPS://` and `https:host`; the database wants the text as stored.
+    !url.startsWith("https://") ||
     parsed.protocol !== "https:" ||
     parsed.username ||
     parsed.password ||
@@ -118,7 +133,7 @@ export function makerLinkUrlIssue(
   )
     return "web.admin.makers.linkUrlInvalid";
   if (kind === "website" || kind === "other") return null;
-  return socialHosts[kind].test(parsed.hostname.replace(/^(?:www|m)\./, ""))
+  return hostMatches(socialHosts[kind], parsed.hostname)
     ? null
     : "web.admin.makers.linkHostMismatch";
 }

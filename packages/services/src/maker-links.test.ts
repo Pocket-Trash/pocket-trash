@@ -34,6 +34,11 @@ describe("maker link URLs", () => {
     ["pinterest", "https://www.pinterest.co.uk/grimsmo"],
     ["pinterest", "https://pinterest.ca/grimsmo"],
     ["linkedin", "https://www.linkedin.com/company/grimsmo"],
+    // Any subdomain of a kind's own domain.
+    ["etsy", "https://harbour.etsy.com"],
+    ["linkedin", "https://uk.linkedin.com/company/grimsmo"],
+    ["reddit", "https://old.reddit.com/r/EDC"],
+    ["tiktok", "https://vm.tiktok.com/abc"],
     ["other", "https://grimsmo.no/press"],
   ])("accepts %s at %s", (kind, url) => {
     expect(makerLinkUrlIssue(kind, url)).toBeNull();
@@ -42,7 +47,7 @@ describe("maker link URLs", () => {
   it.each<[MakerLinkKind, string]>([
     ["instagram", "https://instagram.com.evil.test/grimsmo"],
     ["instagram", "https://evilinstagram.com/grimsmo"],
-    ["instagram", "https://shop.instagram.com/grimsmo"],
+    ["instagram", "https://instagram.evil.test/grimsmo"],
     ["facebook", "https://instagram.com/grimsmo"],
     ["x", "https://xx.com/grimsmo"],
     ["pinterest", "https://pinterest.evil/grimsmo"],
@@ -60,6 +65,10 @@ describe("maker link URLs", () => {
     ["no dot in the host", "https://localhost"],
     ["over 2048 characters", `https://grimsmo.no/${"a".repeat(2030)}`],
     ["not a URL", "https://"],
+    // The database stores the text as typed and requires it to start with https://.
+    ["an uppercase scheme", "HTTPS://grimsmo.no"],
+    ["one slash", "https:/grimsmo.no"],
+    ["no slashes", "https:grimsmo.no"],
   ])("refuses %s", (_, url) => {
     expect(makerLinkUrlIssue("website", url)).toBe(
       "web.admin.makers.linkUrlInvalid",
@@ -78,6 +87,7 @@ describe("detectMakerLinkKind", () => {
     ["https://www.instagram.com/grimsmoknives", "instagram"],
     ["https://youtu.be/abc", "youtube"],
     ["https://www.pinterest.de/grimsmo", "pinterest"],
+    ["https://harbour.etsy.com", "etsy"],
     ["https://grimsmo.no", null],
     ["not a url", null],
   ])("finds the kind of %s", (url, kind) => {
