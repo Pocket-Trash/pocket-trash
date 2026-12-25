@@ -1,0 +1,128 @@
+import type { GeoPoint, MapTransform } from "./maker-map-projection";
+
+/** The map's frame size and transform, as React reads it. */
+export type ViewportSnapshot = MapTransform & {
+  /** Frame height in pixels. */
+  height: number;
+  /** Whether gestures are attached and the transform is real. */
+  ready: boolean;
+  /** Frame width in pixels. */
+  width: number;
+};
+
+/** Map moves that controls, keys and markers ask for. */
+export type MapCommands = {
+  /**
+   * Fits places, capped at the maximum zoom.
+   *
+   * @param points - Places to fit.
+   */
+  fit: (points: readonly GeoPoint[]) => void;
+  /**
+   * Moves the map by screen pixels.
+   *
+   * @param dx - Horizontal move; positive moves the content right.
+   * @param dy - Vertical move; positive moves the content down.
+   */
+  panBy: (dx: number, dy: number) => void;
+  /** Fits every maker on the map. */
+  showAll: () => void;
+  /** Zooms in one step around the centre. */
+  zoomIn: () => void;
+  /** Zooms out one step around the centre. */
+  zoomOut: () => void;
+  /**
+   * Zooms to where a group splits, centred on its members.
+   *
+   * @param points - The group's members.
+   * @param zoom - The group's expansion zoom.
+   */
+  zoomToGroup: (points: readonly GeoPoint[], zoom: number) => void;
+};
+
+/** Snapshot before gestures attach, and on the server. */
+const notReady: ViewportSnapshot = {
+  height: 0,
+  k: 1,
+  ready: false,
+  tx: 0,
+  ty: 0,
+  width: 0,
+};
+
+/** Commands that do nothing while gestures are detached. */
+const idleCommands: MapCommands = {
+  fit: () => {},
+  panBy: () => {},
+  showAll: () => {},
+  zoomIn: () => {},
+  zoomOut: () => {},
+  zoomToGroup: () => {},
+};
+
+/** An external store for the map's transform, with the gesture commands. */
+export type ViewportSource = ReturnType<typeof createViewportSource>;
+
+/**
+ * Creates the store `useSyncExternalStore` reads the map transform from.
+ * Gestures write it at most once a frame and register the commands.
+ *
+ * @returns The viewport source.
+ */
+export function createViewportSource() {
+  let snapshot = notReady;
+  let registered = idleCommands;
+  const listeners = new Set<() => void>();
+  return {
+    /** Commands that forward to the attached gestures. */
+    commands: {
+      fit: (points) => registered.fit(points),
+      panBy: (dx, dy) => registered.panBy(dx, dy),
+      showAll: () => registered.showAll(),
+      zoomIn: () => registered.zoomIn(),
+      zoomOut: () => registered.zoomOut(),
+      zoomToGroup: (points, zoom) => registered.zoomToGroup(points, zoom),
+    } satisfies MapCommands,
+    /**
+     * Reads the current snapshot.
+     *
+     * @returns The snapshot.
+     */
+    getSnapshot: () => snapshot,
+    /**
+     * Reads the server snapshot: not ready, so the server renders empty sea.
+     *
+     * @returns The snapshot.
+     */
+    getServerSnapshot: () => notReady,
+    /**
+     * Registers the attached gestures' commands.
+     *
+     * @param commands - Commands, or `null` when gestures detach.
+     */
+    register: (commands: MapCommands | null) => {
+      registered = commands ?? idleCommands;
+    },
+    /**
+     * Replaces the snapshot and notifies subscribers.
+     *
+     * @param next - New snapshot.
+     */
+    set: (next: ViewportSnapshot) => {
+      snapshot = next;
+      for (const listener of listeners) listener();
+    },
+    /**
+     * Subscribes to snapshot changes.
+     *
+     * @param listener - Change callback.
+     * @returns Unsubscribe.
+     */
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
