@@ -70,8 +70,15 @@ They complement the final `pnpm validate:pr` workflow.
 `pnpm test:ci` runs the security, workflow, and JSDoc regression suites above plus
 workspace unit tests without Infisical injection. `pnpm test` adds the Infisical
 authentication check and uses the packages' local test commands. `validate:pr`
-selects `test:ci`, lint, and typecheck for validation-domain changes; the Bunny
-inventory is a separate operational audit.
+selects `lint:code`, typecheck and the CI suites for validation-domain changes.
+Combined validation, CI and release checks use `lint:code` so the API suite owns
+the API contract checks. Standalone `pnpm lint` includes `lint:openapi`.
+When a web build is selected, validation and CI use `test:ci:suites` so the build
+owns the icon inventory check. Other runs use `test:ci`, which checks the inventory
+before the suites. Standalone web builds also check it. Commands that need
+credentials check them through the Infisical runner. Use `pnpm infisical:check`
+for a separate sign-in diagnostic. The Bunny inventory is a separate operational
+audit.
 
 ## Storybook setup
 

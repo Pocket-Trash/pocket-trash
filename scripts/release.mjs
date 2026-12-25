@@ -537,7 +537,7 @@ function main() {
   run("pnpm", ["install", "--frozen-lockfile"]);
   run("pnpm", ["format"]);
   run("pnpm", ["test"]);
-  run("pnpm", ["lint"]);
+  run("pnpm", ["lint:code"]);
   run("pnpm", ["typecheck"]);
 
   assertCleanWorktree();
