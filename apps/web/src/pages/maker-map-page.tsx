@@ -4,11 +4,11 @@ import type {
 } from "@package/services";
 import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
-import { MakerMap, type MapProductType } from "@/components/maker-map";
 import { AppShell } from "@/components/app-shell";
+import { MakerMap, type MapProductType } from "@/components/maker-map";
 import { catalogProductTypeLabel, useCatalogCopy } from "@/lib/catalog-copy";
-import type { MapMaker } from "@/lib/maker-map-clusters";
 import { formatMakerAddress } from "@/lib/maker-location";
+import type { MapMaker } from "@/lib/maker-map-clusters";
 import { useLocale } from "@/providers/locale-provider";
 
 /** Id of the maker list, the skip link's target. */

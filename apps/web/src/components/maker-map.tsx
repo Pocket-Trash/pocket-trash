@@ -18,7 +18,6 @@ import {
   type EffectReducer,
   useEffectReducer,
 } from "use-effect-reducer";
-import worldUrl from "@/maps/world.svg?url";
 import { Button } from "@/components/ui/button";
 import { useCatalogCopy } from "@/lib/catalog-copy";
 import {
@@ -42,6 +41,7 @@ import {
   createViewportSource,
   type MapCommands,
 } from "@/lib/maker-map-viewport";
+import worldUrl from "@/maps/world.svg?url";
 import { useLocale } from "@/providers/locale-provider";
 
 /** A top-level product type, in the order the page lists them. */
