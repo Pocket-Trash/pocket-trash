@@ -160,7 +160,7 @@ export function imageExpiry(urls: readonly (string | undefined)[]) {
     url ? [Number(new URL(url).searchParams.get("expires"))] : [],
   );
   if (!expires.length) return undefined;
-  return t("web.agentMarkdown.imageLinksExpire" as TranslationKey, {
+  return t("web.agentMarkdown.imageLinksExpire", {
     time: new Date(Math.min(...expires) * 1000).toISOString(),
   });
 }
@@ -201,7 +201,7 @@ export function imageSection<T extends MarkdownImage>(
         return [
           `${index + 1}. ${url ? `![${shows}](${url})` : shows}`,
           `   ${t("web.resources.detail.filename", { filename: text(image.fileName) })}`,
-          `   ${t("web.agentMarkdown.imageOriginal" as TranslationKey, {
+          `   ${t("web.agentMarkdown.imageOriginal", {
             size: formatFileSize(image.size, DEFAULT_LOCALE),
             type: text(image.contentType),
           })}`,
