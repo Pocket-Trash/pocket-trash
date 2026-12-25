@@ -48,6 +48,17 @@ const location = {
 function setup() {
   const catalog = {
     getPublicMakerDetail: vi.fn(async () => null),
+    listPublicMakerPins: vi.fn(async () => [
+      {
+        city: "Stoney Creek",
+        countryCode: "CA",
+        latitude: 43.22,
+        longitude: -79.76,
+        name: "Maker",
+        productTypes: ["pen"],
+        slug: "maker",
+      },
+    ]),
     listProducts: vi.fn(async () => [product]),
     listPublicMakers: vi.fn(async () => [
       {
@@ -211,6 +222,16 @@ describe("public browsing routes", () => {
         slug: "maker",
       },
     ]);
+  });
+
+  it("lists makers for the map, not a maker named map", async () => {
+    const { app, catalog } = setup();
+    const response = await app.request("/api/v0/makers/map", { headers });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([
+      expect.objectContaining({ productTypes: ["pen"], slug: "maker" }),
+    ]);
+    expect(catalog.getPublicMakerDetail).not.toHaveBeenCalled();
   });
 
   it("returns a maker's location", async () => {

@@ -12,6 +12,7 @@ const pending: Record<string, string[]> = {
   "ENG-749 catalog": [
     "/makers/",
     "/makers/$slug",
+    "/makers/map",
     "/materials/",
     "/materials/$materialSlug",
     "/materials/$materialSlug_/$materialSpecificSlug",

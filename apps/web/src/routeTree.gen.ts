@@ -40,6 +40,7 @@ import { Route as HelpIndexRouteImport } from './routes/help.index'
 import { Route as HelpSlugRouteImport } from './routes/help.$slug'
 import { Route as MakersIndexRouteImport } from './routes/makers.index'
 import { Route as MakersSlugRouteImport } from './routes/makers.$slug'
+import { Route as MakersMapRouteImport } from './routes/makers.map'
 import { Route as MaterialsIndexRouteImport } from './routes/materials.index'
 import { Route as MaterialsMaterialSlugRouteImport } from './routes/materials.$materialSlug'
 import { Route as ProductsIndexRouteImport } from './routes/products.index'
@@ -249,6 +250,11 @@ const MakersIndexRoute = MakersIndexRouteImport.update({
 const MakersSlugRoute = MakersSlugRouteImport.update({
   id: '/makers/$slug',
   path: '/makers/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MakersMapRoute = MakersMapRouteImport.update({
+  id: '/makers/map',
+  path: '/makers/map',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MaterialsIndexRoute = MaterialsIndexRouteImport.update({
@@ -562,6 +568,7 @@ export interface FileRoutesByFullPath {
   '/feedback/new': typeof FeedbackNewRoute
   '/help/$slug': typeof HelpSlugRoute
   '/makers/$slug': typeof MakersSlugRoute
+  '/makers/map': typeof MakersMapRoute
   '/materials/$materialSlug': typeof MaterialsMaterialSlugRoute
   '/products/add': typeof ProductsAddRoute
   '/resources/$resourceId': typeof ResourcesResourceIdRoute
@@ -645,6 +652,7 @@ export interface FileRoutesByTo {
   '/feedback/new': typeof FeedbackNewRoute
   '/help/$slug': typeof HelpSlugRoute
   '/makers/$slug': typeof MakersSlugRoute
+  '/makers/map': typeof MakersMapRoute
   '/materials/$materialSlug': typeof MaterialsMaterialSlugRoute
   '/products/add': typeof ProductsAddRoute
   '/resources/$resourceId': typeof ResourcesResourceIdRoute
@@ -733,6 +741,7 @@ export interface FileRoutesById {
   '/feedback/new': typeof FeedbackNewRoute
   '/help/$slug': typeof HelpSlugRoute
   '/makers/$slug': typeof MakersSlugRoute
+  '/makers/map': typeof MakersMapRoute
   '/materials/$materialSlug': typeof MaterialsMaterialSlugRoute
   '/products/add': typeof ProductsAddRoute
   '/resources/$resourceId': typeof ResourcesResourceIdRoute
@@ -822,6 +831,7 @@ export interface FileRouteTypes {
     | '/feedback/new'
     | '/help/$slug'
     | '/makers/$slug'
+    | '/makers/map'
     | '/materials/$materialSlug'
     | '/products/add'
     | '/resources/$resourceId'
@@ -905,6 +915,7 @@ export interface FileRouteTypes {
     | '/feedback/new'
     | '/help/$slug'
     | '/makers/$slug'
+    | '/makers/map'
     | '/materials/$materialSlug'
     | '/products/add'
     | '/resources/$resourceId'
@@ -992,6 +1003,7 @@ export interface FileRouteTypes {
     | '/feedback/new'
     | '/help/$slug'
     | '/makers/$slug'
+    | '/makers/map'
     | '/materials/$materialSlug'
     | '/products/add'
     | '/resources/$resourceId'
@@ -1073,6 +1085,7 @@ export interface RootRouteChildren {
   CollectionsAddRoute: typeof CollectionsAddRoute
   HelpSlugRoute: typeof HelpSlugRoute
   MakersSlugRoute: typeof MakersSlugRoute
+  MakersMapRoute: typeof MakersMapRoute
   MaterialsMaterialSlugRoute: typeof MaterialsMaterialSlugRoute
   ProductsAddRoute: typeof ProductsAddRoute
   SignInSplatRoute: typeof SignInSplatRoute
@@ -1310,6 +1323,13 @@ declare module '@tanstack/react-router' {
       path: '/makers/$slug'
       fullPath: '/makers/$slug'
       preLoaderRoute: typeof MakersSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/makers/map': {
+      id: '/makers/map'
+      path: '/makers/map'
+      fullPath: '/makers/map'
+      preLoaderRoute: typeof MakersMapRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/materials/': {
@@ -1856,6 +1876,7 @@ const rootRouteChildren: RootRouteChildren = {
   CollectionsAddRoute: CollectionsAddRoute,
   HelpSlugRoute: HelpSlugRoute,
   MakersSlugRoute: MakersSlugRoute,
+  MakersMapRoute: MakersMapRoute,
   MaterialsMaterialSlugRoute: MaterialsMaterialSlugRoute,
   ProductsAddRoute: ProductsAddRoute,
   SignInSplatRoute: SignInSplatRoute,

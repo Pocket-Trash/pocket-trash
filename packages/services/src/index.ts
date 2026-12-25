@@ -130,6 +130,7 @@ export type {
   PublicCollectionOwner,
   PublicCollectionStatusTrends,
   PublicMakerDetail,
+  PublicMakerPin,
   PublicMakerProductTrend,
   PublicMakerSummary,
   PublicMaterial,

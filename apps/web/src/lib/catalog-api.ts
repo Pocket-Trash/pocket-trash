@@ -17,6 +17,7 @@ import type {
   PublicCollectionMakerProductTrends,
   PublicCollectionOwner,
   PublicMakerDetail,
+  PublicMakerPin,
   PublicMakerSummary,
   PublicMaterialSummary,
   PublicPartAccessoryTrends,
@@ -944,6 +945,19 @@ export const listPublicMakers = createServerFn({ method: "GET" }).handler(
         images: await signCatalogImageUrls(maker.images),
       })),
     );
+  },
+);
+
+/**
+ * Lists located makers for the public maker map.
+ *
+ * @returns Name-sorted pins with rounded coordinates and top-level type slugs.
+ * @rejects If service loading or the database query fails.
+ */
+export const listPublicMakerPins = createServerFn({ method: "GET" }).handler(
+  async (): Promise<PublicMakerPin[]> => {
+    const { s } = await import("@/lib/services");
+    return await s.db.catalog.listPublicMakerPins();
   },
 );
 
