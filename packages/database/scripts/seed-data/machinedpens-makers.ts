@@ -3,7 +3,9 @@ import type { SeedMaker } from "../seed.js";
 /**
  * Makers on the machinedpens.github.io map (makers.json, updated
  * 2026-12-21), used as published. Slugs follow ours where the maker
- * already exists; makers that publish no city get no location.
+ * already exists; makers that publish no city get no location. The source
+ * marks the cities of MaxMadCo (San Francisco) and Sergey Rogovets (New York)
+ * as unconfirmed; they keep their pins, since the seed uses the map as published.
  *
  * @internal
  */
