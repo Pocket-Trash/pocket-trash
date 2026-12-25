@@ -99,6 +99,7 @@ describe("maker location seed", () => {
    * @param rows - Stored makers.
    * @param slug - Maker slug.
    * @returns The maker.
+   * @throws When no maker has the slug.
    */
   function bySlug(rows: Awaited<ReturnType<typeof loadMakers>>, slug: string) {
     const row = rows.find((candidate) => candidate.slug === slug);
@@ -114,7 +115,7 @@ describe("maker location seed", () => {
       countryCode: "NZ",
       id: magnusId,
       latitude: -37.64,
-      longitude: 176.19,
+      longitude: 176.18,
       name: "Magnus",
       region: "Bay of Plenty",
       rootUrl: "https://magnusfidgets.com",

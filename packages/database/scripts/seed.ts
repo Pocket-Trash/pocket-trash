@@ -207,7 +207,7 @@ export type SeedMaker = {
 
 /**
  * Canonical makers inserted or updated by the catalog seed. Locations come
- * from ENG-804; makers with no published location get none.
+ * from machinedpens.github.io (ENG-804); makers with no published location get none.
  *
  * @internal
  */
@@ -216,8 +216,8 @@ export const seedMakers = [
     location: {
       city: "Vancouver",
       countryCode: "CA",
-      latitude: 49.28,
-      longitude: -123.12,
+      latitude: 49.26,
+      longitude: -123.11,
       region: "British Columbia",
     },
     name: "Autmog",
@@ -258,7 +258,7 @@ export const seedMakers = [
       city: "Mount Maunganui",
       countryCode: "NZ",
       latitude: -37.64,
-      longitude: 176.19,
+      longitude: 176.18,
       region: "Bay of Plenty",
     },
     name: "Magnus",
