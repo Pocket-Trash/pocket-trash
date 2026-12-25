@@ -746,6 +746,38 @@ export function matchSeedMaker<
 }
 
 /**
+ * Finds a seed maker's stored row by the keys the catalog seed matches on, so
+ * later seed steps still find a maker whose name an admin changed.
+ *
+ * @param db - Database client.
+ * @param slug - Slug of a maker in `seedMakers`.
+ * @returns The stored maker ID.
+ * @rejects When the maker is not stored or its keys match different makers.
+ * @internal
+ */
+export async function findSeedMakerId(
+  db: ReturnType<typeof createDb>,
+  slug: string,
+): Promise<number> {
+  const seed: SeedMaker | undefined = seedMakers.find(
+    (value) => value.slug === slug,
+  );
+  if (!seed) throw new Error(`Seed maker ${slug} is not defined.`);
+  const rows = await db
+    .select({
+      id: maker.id,
+      name: maker.name,
+      rootUrl: maker.rootUrl,
+      slug: maker.slug,
+    })
+    .from(maker);
+  const match = matchSeedMaker(rows, seed);
+  if (!match || match === "conflict")
+    throw new Error(`${seed.name} maker is missing after seeding.`);
+  return match.id;
+}
+
+/**
  * Builds the location columns of a new seed maker.
  *
  * @param location - Seed location.
@@ -1076,12 +1108,7 @@ export async function seedKapedcProducts(
   db: ReturnType<typeof createDb>,
   snapshot: KapedcSeedSnapshot,
 ): Promise<SeededKapedcProduct[]> {
-  const [kapMaker] = await db
-    .select({ id: maker.id })
-    .from(maker)
-    .where(eq(maker.name, "KAP EDC"))
-    .limit(1);
-  if (!kapMaker) throw new Error("KAP EDC maker is missing after seeding.");
+  const kapMakerId = await findSeedMakerId(db, "kap-edc");
 
   const types = await db
     .select({ id: productType.id, slug: productType.slug })
@@ -1103,7 +1130,7 @@ export async function seedKapedcProducts(
     const productValues = {
       description: value.description || null,
       isPrivate: false,
-      makerId: kapMaker.id,
+      makerId: kapMakerId,
       name: value.name.trim(),
       ownerClerkId: seedOwnerClerkId,
       productTypeId,
@@ -1554,16 +1581,14 @@ export async function seedSliderFixtures(
   db: ReturnType<typeof createDb>,
   storage: UploadStorage,
 ): Promise<void> {
-  const makerRows = await db
-    .select({ id: maker.id, name: maker.name })
-    .from(maker)
-    .where(
-      inArray(
-        maker.name,
-        sliderFixtureMakers.map(({ name }) => name),
+  const makersByName = new Map(
+    await Promise.all(
+      sliderFixtureMakers.map(
+        async ({ name, slug }) =>
+          [name, await findSeedMakerId(db, slug)] as const,
       ),
-    );
-  const makersByName = new Map(makerRows.map(({ id, name }) => [name, id]));
+    ),
+  );
   const typeRows = await db
     .select({ id: productType.id, slug: productType.slug })
     .from(productType)

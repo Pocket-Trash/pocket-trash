@@ -1,10 +1,10 @@
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate as migratePglite } from "drizzle-orm/pglite/migrator";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { seedCatalog } from "../scripts/seed.js";
+import { findSeedMakerId, seedCatalog } from "../scripts/seed.js";
 import type { Database } from "../src/client.js";
 import * as schema from "../src/schema/index.js";
 import { maker } from "../src/schema/index.js";
@@ -172,6 +172,21 @@ describe("maker location seed", () => {
         latitude: null,
       });
     expect(bySlug(rows, "pocket-trash-fixtures").city).toBe("Fixture Falls");
+  });
+
+  it("finds a seed maker an admin renamed", async () => {
+    const rows = await loadMakers();
+    const kap = bySlug(rows, "kap-edc");
+    await db
+      .update(maker)
+      .set({ name: "Kap EDC Co" })
+      .where(eq(maker.id, kap.id));
+
+    await seedCatalog(db);
+
+    expect(await findSeedMakerId(db, "kap-edc")).toBe(kap.id);
+    expect(await findSeedMakerId(db, "magnus")).toBe(magnusId);
+    expect(bySlug(await loadMakers(), "kap-edc").name).toBe("Kap EDC Co");
   });
 
   it("changes nothing on a rerun", async () => {
