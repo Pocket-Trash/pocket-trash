@@ -68,6 +68,7 @@ services.configure({
   db: {
     databaseUrl: serverEnv.DATABASE_URL,
   },
+  geocoding: { userAgent: "PocketTrash/1.0 (+https://pocket-trash.app)" },
   logger,
   storage:
     serverEnv.BUNNY_STORAGE_ACCESS_KEY &&

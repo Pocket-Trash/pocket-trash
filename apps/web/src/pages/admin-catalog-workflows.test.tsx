@@ -18,6 +18,7 @@ import {
   useRef,
 } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MarkdownEditorHandle } from "@/components/markdown-editor";
 import { uniformMagnetConfiguration } from "@/components/slider-magnet-configuration-editor";
@@ -93,6 +94,9 @@ vi.mock("@tanstack/react-router", () => ({
     /** Link destination. */
     to: string;
   }) => <a href={to}>{children}</a>,
+}));
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn(), success: vi.fn() },
 }));
 vi.mock("@/providers/locale-provider", () => ({
   /** Supplies existing localized copy.
@@ -196,6 +200,7 @@ const maker: CatalogMaker = {
   rootUrl: null,
   description: "Profile",
   images: [],
+  location: null,
 };
 /** Existing canonical material profile. */
 const material: AdminMaterial = {
@@ -307,7 +312,11 @@ describe("catalog administration workflows", () => {
   }
 
   it("keeps maker fields and files after upload failure and retries the created identity", async () => {
-    vi.mocked(saveAdminMaker).mockResolvedValue({ ok: true, maker });
+    vi.mocked(saveAdminMaker).mockResolvedValue({
+      ok: true,
+      maker,
+      pinned: null,
+    });
     vi.mocked(uploadImages)
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce({ uploaded: [], failed: [] });
@@ -332,8 +341,56 @@ describe("catalog administration workflows", () => {
     expect(session.navigate).toHaveBeenCalledTimes(1);
   });
 
+  it("saves the maker's address and says where the pin went", async () => {
+    vi.mocked(saveAdminMaker).mockResolvedValue({
+      ok: true,
+      maker,
+      pinned: { place: "Hamilton, Ontario, Canada", streetDropped: true },
+    });
+    const location = {
+      city: "Hamilton",
+      countryCode: "CA",
+      latitude: 43.26,
+      longitude: -79.87,
+      postalCode: null,
+      region: "Ontario",
+      street: "1 James St N",
+    };
+    await act(async () =>
+      root.render(<AdminMakerFormPage maker={{ ...maker, location }} />),
+    );
+    expect(container.textContent).toContain(
+      formatTranslation(
+        "web.admin.makers.pin",
+        { latitude: 43.26, longitude: -79.87 },
+        "en-US",
+      ),
+    );
+    await submit();
+    expect(saveAdminMaker).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        city: "Hamilton",
+        countryCode: "CA",
+        locale: "en-US",
+        postalCode: "",
+        street: "1 James St N",
+      }),
+    });
+    expect(toast.success).toHaveBeenCalledWith(
+      formatTranslation(
+        "web.admin.makers.pinnedFallback",
+        { place: "Hamilton, Ontario, Canada" },
+        "en-US",
+      ),
+    );
+  });
+
   it("retains only failed maker uploads after partial completion", async () => {
-    vi.mocked(saveAdminMaker).mockResolvedValue({ ok: true, maker });
+    vi.mocked(saveAdminMaker).mockResolvedValue({
+      ok: true,
+      maker,
+      pinned: null,
+    });
     const uploaded = new File(["one"], "one.png", { type: "image/png" });
     const failed = new File(["two"], "two.png", { type: "image/png" });
     vi.mocked(uploadImages)

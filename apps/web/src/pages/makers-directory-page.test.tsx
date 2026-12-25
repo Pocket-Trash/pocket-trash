@@ -85,6 +85,7 @@ function maker(
     description: null,
     id,
     images: [],
+    location: null,
     name,
     productCount: 1,
     rootUrl: null,

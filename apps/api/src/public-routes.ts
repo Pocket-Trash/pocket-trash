@@ -52,11 +52,30 @@ const CollectorSchema = z
   })
   .openapi("Collector");
 
+/** A maker's public address and approximate coordinates. */
+const MakerLocationSchema = z
+  .object({
+    city: z.string().nullable(),
+    countryCode: z
+      .string()
+      .openapi({ description: "ISO 3166-1 alpha-2 country code." }),
+    latitude: z.number(),
+    longitude: z.number(),
+    postalCode: z.string().nullable(),
+    region: z.string().nullable(),
+    street: z.string().nullable(),
+  })
+  .openapi("MakerLocation", {
+    description:
+      "Address the maker publishes. Coordinates are rounded to 2 decimals (about 1 km). Coordinates © OpenStreetMap contributors, ODbL.",
+  });
+
 /** A maker with gallery images. */
 const MakerSchema = z.object({
   description: z.string().nullable(),
   id: z.number().int(),
   images: z.array(ImageSchema),
+  location: MakerLocationSchema.nullable(),
   name: z.string(),
   rootUrl: z.string().nullable(),
   slug: z.string(),
@@ -439,6 +458,7 @@ export function registerPublicRoutes(
             description: maker.description,
             id: maker.id,
             images: await toImages(maker.images, services),
+            location: maker.location,
             name: maker.name,
             productCount: maker.productCount,
             rootUrl: maker.rootUrl,
@@ -485,6 +505,7 @@ export function registerPublicRoutes(
           description: maker.description,
           id: maker.id,
           images: await toImages(maker.images, services),
+          location: maker.location,
           name: maker.name,
           products: await toProducts(maker.products, services),
           rootUrl: maker.rootUrl,

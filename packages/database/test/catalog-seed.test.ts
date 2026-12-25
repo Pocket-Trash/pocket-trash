@@ -208,12 +208,11 @@ function createSeedDb() {
     update: vi.fn(() => ({
       set: vi.fn(
         (value: {
-          /** Updated maker display name. */
-          name: string;
-          /** Updated normalized maker root URL. */
-          rootUrl: string | null;
+          /** Renamed maker display name, when the seed renames it. */
+          name?: string;
         }) => ({
           where: vi.fn(async () => {
+            if (!value.name) return;
             const existing = makers.get(value.name.toLowerCase());
             if (existing)
               makers.set(value.name.toLowerCase(), { ...existing, ...value });
@@ -746,7 +745,7 @@ describe("catalog seed", () => {
     expect(sliderFixtureOwnerClerkId).toBe("user_3JRUuhMIDwBBiLyc4smN8pAtGS9");
     expect(
       new Set(sliderFixtureCatalog.products.map(({ maker }) => maker)),
-    ).toEqual(new Set(["Magnus Fidgets", "Novel Carry", "FidgetBoy"]));
+    ).toEqual(new Set(["Magnus", "Novel Carry", "FidgetBoy"]));
 
     for (const type of ["slider", "slider-plate", "slider-insert"] as const) {
       const products = [...(byType[type] ?? [])].sort(
