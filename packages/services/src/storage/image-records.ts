@@ -203,6 +203,7 @@ export type MakerLogoUpload = {
  *
  * @param db - Application database.
  * @param input - Target, uploaded image metadata, and requesting actor.
+ * @returns Ids of the logos a new maker logo replaced.
  * @rejects When persistence fails, paths are pending deletion, the target is invalid or inaccessible, or an image is duplicated.
  */
 export async function attachImages(
@@ -249,10 +250,16 @@ export async function attachImages(
     sql`select coalesce(max(position),-1)::int + 1 as position from ${table} where ${column} = ${target.id} ${target.type === "material" ? sql`and material_specific_id is not distinct from ${input.materialSpecificId ?? null}` : sql``}`,
   );
   let position = result.rows[0]?.position ?? 0;
-  if (logo)
-    await db.execute(
-      sql`update maker_image set deleted_at = now(), deleted_by_clerk_id = ${actor.clerkId}, deleted_by_role = 'admin' where maker_id = ${target.id} and kind = ${logo.kind} and deleted_at is null`,
-    );
+  const replacedLogoIds = logo
+    ? (
+        await db.execute<{
+          /** Replaced logo id. */
+          id: number;
+        }>(
+          sql`update maker_image set deleted_at = now(), deleted_by_clerk_id = ${actor.clerkId}, deleted_by_role = 'admin' where maker_id = ${target.id} and kind = ${logo.kind} and deleted_at is null returning id`,
+        )
+      ).rows.map(({ id }) => Number(id))
+    : [];
   const collectionHasCover =
     target.type === "collection" &&
     (
@@ -269,6 +276,7 @@ export async function attachImages(
     await db.execute(
       sql`update user_collection set updated_at = now() where id = ${target.id}`,
     );
+  return replacedLogoIds;
 }
 /**
  * Replaces or clears a collection's current cover image.

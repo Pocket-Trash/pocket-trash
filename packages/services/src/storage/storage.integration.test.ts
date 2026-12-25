@@ -269,7 +269,7 @@ describe.skipIf(!url)("storage sessions against PostgreSQL", () => {
 
     const rows = (
       await pool.query(
-        "select kind, width, height, deleted_by_role, file_name from maker_image where maker_id=$1 and kind <> 'gallery' order by id",
+        "select id, kind, width, height, deleted_by_role, file_name from maker_image where maker_id=$1 and kind <> 'gallery' order by id",
         [makerId],
       )
     ).rows;
@@ -278,13 +278,20 @@ describe.skipIf(!url)("storage sessions against PostgreSQL", () => {
         deleted_by_role: "admin",
         file_name: "light-1.png",
       }),
-      {
+      expect.objectContaining({
         deleted_by_role: null,
         file_name: "light-2.png",
         height: 64,
         kind: "logo_light",
         width: 180,
-      },
+      }),
+    ]);
+    const deletions = await pool.query(
+      "select after_state from audit_event where action = 'products.maker_image.deleted' and target_id = $1",
+      [String(makerId)],
+    );
+    expect(deletions.rows).toEqual([
+      { after_state: { deleted: true, imageId: Number(rows[0]?.id) } },
     ]);
     const gallery = await pool.query(
       "select 1 from maker_image where maker_id=$1 and kind = 'gallery' and deleted_at is null",

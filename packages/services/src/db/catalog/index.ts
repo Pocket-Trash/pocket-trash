@@ -6091,7 +6091,7 @@ export function createCatalogService(
           : null;
         await db.transaction(async (tx) => {
           const context = await makerImageContext(tx, input.imageId);
-          await restoreCatalogImage(tx, input);
+          const replacedLogoIds = await restoreCatalogImage(tx, input);
           if (dependencies && actorUser) {
             if (!context) throw new Error("Image does not exist.");
             await writeProductAdminAudit(dependencies.audit, tx, {
@@ -6103,6 +6103,17 @@ export function createCatalogService(
               reason: input.reason,
               targetId: context.makerId,
             });
+            // The restored logo retired its theme's current logo.
+            for (const imageId of replacedLogoIds ?? [])
+              await writeProductAdminAudit(dependencies.audit, tx, {
+                actor: input.actor,
+                actorUser,
+                after: { deleted: true, imageId },
+                before: { deleted: false, imageId },
+                definition: productAudit.makerImageDeleted,
+                reason: input.reason,
+                targetId: context.makerId,
+              });
           }
         });
         return;
@@ -14615,6 +14626,7 @@ async function softDeleteCatalogImage(
  *
  * @param db - Application database.
  * @param input - Actor, image identifier, and image target type.
+ * @returns For a maker logo, the ids of the logos it replaced.
  * @rejects When authorization or a database query or update fails.
  */
 async function restoreCatalogImage(
@@ -14673,26 +14685,29 @@ async function restoreCatalogImage(
       .limit(1);
     assertCanRestoreImage(image, input.actor, "products.manage");
     // A restored logo replaces its theme's current logo, as an upload does.
-    if (image && image.kind !== "gallery")
-      await db
-        .update(schema.makerImage)
-        .set({
-          deletedAt: new Date(),
-          deletedByClerkId: input.actor.clerkId,
-          deletedByRole: "admin",
-        })
-        .where(
-          and(
-            eq(schema.makerImage.makerId, image.makerId),
-            eq(schema.makerImage.kind, image.kind),
-            isNull(schema.makerImage.deletedAt),
-          ),
-        );
+    const replaced =
+      image && image.kind !== "gallery"
+        ? await db
+            .update(schema.makerImage)
+            .set({
+              deletedAt: new Date(),
+              deletedByClerkId: input.actor.clerkId,
+              deletedByRole: "admin",
+            })
+            .where(
+              and(
+                eq(schema.makerImage.makerId, image.makerId),
+                eq(schema.makerImage.kind, image.kind),
+                isNull(schema.makerImage.deletedAt),
+              ),
+            )
+            .returning({ id: schema.makerImage.id })
+        : [];
     await db
       .update(schema.makerImage)
       .set({ deletedAt: null, deletedByClerkId: null, deletedByRole: null })
       .where(eq(schema.makerImage.id, input.imageId));
-    return;
+    return replaced.map(({ id }) => id);
   }
   if (input.targetType === "product") {
     const [image] = await db

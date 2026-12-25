@@ -470,7 +470,7 @@ export function createStorageService(input: {
           const makerContext = await makerTargetContext(tx, target);
           const before = await collectionTargetImageState(tx, target);
           const catalog = catalogUploadPayload(session.payload, target.type);
-          await attachImages(tx, {
+          const replacedLogoIds = await attachImages(tx, {
             target,
             files,
             actor,
@@ -549,6 +549,17 @@ export function createStorageService(input: {
                 reason,
                 targetId: target.id,
               });
+              // The new logo retired its theme's previous logo.
+              for (const imageId of replacedLogoIds)
+                await writeProductAdminAudit(audit, tx, {
+                  actor,
+                  actorUser,
+                  after: { deleted: true, imageId },
+                  before: { deleted: false, imageId },
+                  definition: productAudit.makerImageDeleted,
+                  reason,
+                  targetId: target.id,
+                });
             }
           }
         }

@@ -116,5 +116,10 @@ describe("maker logos", () => {
       .where(eq(schema.makerImage.makerId, maker.id));
     expect(rows.find(({ id }) => id === old)?.deletedAt).toBeNull();
     expect(rows.find(({ id }) => id === current)?.deletedAt).not.toBeNull();
+    const deletions = await db
+      .select({ after: schema.auditEvent.afterState })
+      .from(schema.auditEvent)
+      .where(eq(schema.auditEvent.action, "products.maker_image.deleted"));
+    expect(deletions).toEqual([{ after: { deleted: true, imageId: current } }]);
   });
 });
