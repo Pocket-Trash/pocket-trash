@@ -9,6 +9,8 @@ import {
 } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { MakerMap } from "@/components/maker-map";
+import { mapMakerFixtures } from "@/components/maker-map-fixtures";
 import { PaginatedCards } from "@/components/paginated-cards";
 import { markHydrated } from "@/lib/hydration-marker";
 import {
@@ -16,6 +18,7 @@ import {
   parseMakerDetailSearch,
   withMakerPage,
 } from "@/lib/maker-pagination";
+import "@/styles.css";
 
 /** Deterministic products spanning three mobile pages. */
 const products = Array.from(
@@ -69,8 +72,36 @@ const makerRoute = createRoute({
   component: MakerPaginationHarness,
 });
 
+/** Maker map with fixture makers, as `/makers/map` renders it. */
+const makerMapRoute = createRoute({
+  /**
+   * Resolves the parent route for the maker map fixture.
+   *
+   * @returns The harness root route.
+   */
+  getParentRoute: () => rootRoute,
+  path: "/makers/map",
+  /**
+   * Renders the map around Grimsmo at full zoom.
+   *
+   * @returns The maker map fixture.
+   */
+  component: () => (
+    <main ref={markHydrated}>
+      <MakerMap
+        initialView={{ latitude: 43.22, longitude: -79.76, zoom: 8 }}
+        makers={mapMakerFixtures}
+        productTypes={[
+          { name: "Pen", slug: "pen" },
+          { name: "Slider", slug: "slider" },
+        ]}
+      />
+    </main>
+  ),
+});
+
 /** Complete route tree for the local regression harness. */
-const routeTree = rootRoute.addChildren([makerRoute]);
+const routeTree = rootRoute.addChildren([makerMapRoute, makerRoute]);
 /** Browser router under test. */
 const router = createRouter({ routeTree });
 

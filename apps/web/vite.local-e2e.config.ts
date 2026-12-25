@@ -1,15 +1,22 @@
 import { fileURLToPath } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   resolve: {
     alias: [
       {
         find: "@/lib/catalog-copy",
         replacement: fileURLToPath(
           new URL("./e2e/local/src/catalog-copy.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@/providers/locale-provider",
+        replacement: fileURLToPath(
+          new URL("./e2e/local/src/locale-provider.ts", import.meta.url),
         ),
       },
       {
