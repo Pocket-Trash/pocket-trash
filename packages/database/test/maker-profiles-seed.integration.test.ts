@@ -166,6 +166,7 @@ describe("maker profile seed", () => {
   });
 
   it("keeps an admin's edits on a rerun", async () => {
+    await seedMakerProfiles(db, config, profiles);
     await db
       .update(maker)
       .set({ phone: "+16045550100" })
@@ -195,6 +196,49 @@ describe("maker profile seed", () => {
       ["logo_dark", false],
     ]);
     expect(uploads).toHaveLength(0);
+  });
+
+  it("moves logos copied from development into the preview namespace", async () => {
+    await seedMakerProfiles(db, config, profiles);
+    uploads.length = 0;
+
+    await seedMakerProfiles(
+      db,
+      { ...config, imageFolderPrefix: "images/preview/pr-42" },
+      profiles,
+    );
+
+    const moved = await profile();
+    const light = moved.logos.find(({ kind }) => kind === "logo_light");
+    expect(light?.objectPath).toMatch(
+      new RegExp(`^images/preview/makers/${makerId}/`),
+    );
+    expect(light?.uploadedByClerkId).toBeNull();
+    // The shared preview object already exists, so nothing is uploaded.
+    expect(uploads).toHaveLength(0);
+  });
+
+  it("skips a maker whose keys match different rows", async () => {
+    // An admin moved Q3D's website, and a second row now holds the old one.
+    await db
+      .update(maker)
+      .set({ rootUrl: "https://q3d.example" })
+      .where(eq(maker.slug, "q3d"));
+    await db.insert(maker).values({
+      name: "Shop Q3D",
+      rootUrl: "https://www.shopq3d.com",
+      slug: "shop-q3d",
+    });
+
+    await seedMakerProfiles(db, config, [
+      { links: [], phone: "+16045550111", slug: "q3d" },
+    ]);
+
+    const [q3d] = await db
+      .select({ phone: maker.phone })
+      .from(maker)
+      .where(eq(maker.slug, "q3d"));
+    expect(q3d?.phone).toBeNull();
   });
 
   it("names a seed maker in every approved profile", () => {

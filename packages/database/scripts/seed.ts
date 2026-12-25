@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { eq, inArray, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import {
   createUploadStorage,
   type UploadStorage,
@@ -787,7 +787,7 @@ export function matchSeedMaker<
  * later seed steps still find a maker whose name an admin changed.
  *
  * @param db - Database client.
- * @param slug - Slug of a maker in `seedMakers` or `machinedpensMakers`.
+ * @param slug - Slug of a maker in `seedMakers`.
  * @returns The stored maker ID.
  * @rejects When the maker is not stored or its keys match different makers.
  * @internal
@@ -796,9 +796,9 @@ export async function findSeedMakerId(
   db: ReturnType<typeof createDb>,
   slug: string,
 ): Promise<number> {
-  const seed: SeedMaker | undefined = (
-    [...seedMakers, ...machinedpensMakers] as readonly SeedMaker[]
-  ).find((value) => value.slug === slug);
+  const seed: SeedMaker | undefined = seedMakers.find(
+    (value) => value.slug === slug,
+  );
   if (!seed) throw new Error(`Seed maker ${slug} is not defined.`);
   const rows = await db
     .select({
@@ -1414,18 +1414,30 @@ export async function seedMakerProfiles(
     imageFolderPrefix: seedFolderPrefix,
     zoneName: config.zoneName,
   });
+  const seeds = new Map(
+    ([...seedMakers, ...machinedpensMakers] as readonly SeedMaker[]).map(
+      (value) => [value.slug, value],
+    ),
+  );
+  const rows = await db.select().from(maker);
   for (const profile of profiles) {
-    const makerId = await findSeedMakerId(db, profile.slug);
-    const [stored] = await db
-      .select({ name: maker.name, phone: maker.phone })
-      .from(maker)
-      .where(eq(maker.id, makerId));
-    if (!stored) throw new Error(`Seed maker ${profile.slug} is missing.`);
+    const seed = seeds.get(profile.slug);
+    if (!seed) throw new Error(`Seed maker ${profile.slug} is not defined.`);
+    const stored = matchSeedMaker(rows, seed);
+    // The catalog seed skipped this maker too.
+    if (!stored || stored === "conflict") {
+      console.warn(
+        `SKIP maker profile ${profile.slug}: no single maker matches.`,
+      );
+      continue;
+    }
+    const makerId = stored.id;
+    // An admin may save a phone while the seed runs.
     if (profile.phone && !stored.phone)
       await db
         .update(maker)
         .set({ phone: profile.phone, updatedAt: new Date() })
-        .where(eq(maker.id, makerId));
+        .where(and(eq(maker.id, makerId), isNull(maker.phone)));
     const [link] = await db
       .select({ id: makerLink.id })
       .from(makerLink)
@@ -1442,7 +1454,9 @@ export async function seedMakerProfiles(
     const images = await db
       .select({
         deletedAt: makerImage.deletedAt,
+        id: makerImage.id,
         kind: makerImage.kind,
+        objectPath: makerImage.objectPath,
         sha256: makerImage.sha256,
       })
       .from(makerImage)
@@ -1451,20 +1465,43 @@ export async function seedMakerProfiles(
       ["logo_light", profile.logo?.light],
       ["logo_dark", profile.logo?.dark],
     ] as const) {
-      // A current logo, or this one after an admin removed it, stays as it is.
-      if (
-        !source ||
-        images.some(
-          (image) =>
-            image.sha256 === source.sha256 ||
-            (image.kind === kind && image.deletedAt === null),
-        )
-      )
-        continue;
+      if (!source) continue;
       const target = storage.createImageTarget(source, {
         entity: "makers",
         entityId: makerId,
       });
+      const matching = images.find(({ sha256 }) => sha256 === source.sha256);
+      // A seeded logo copied from another environment, as preview is from development.
+      if (
+        matching?.kind === kind &&
+        matching.deletedAt === null &&
+        (matching.objectPath !== target.objectPath || !storageOwned)
+      ) {
+        await ensureSeedImage({
+          config,
+          productName: stored.name,
+          source,
+          storage,
+          storageOwned,
+          target,
+        });
+        if (matching.objectPath !== target.objectPath)
+          await db
+            .update(makerImage)
+            .set({
+              objectPath: target.objectPath,
+              uploadedByClerkId: storageOwned ? seedOwnerClerkId : null,
+              url: target.url,
+            })
+            .where(eq(makerImage.id, matching.id));
+        continue;
+      }
+      // An admin's logo, or this one after an admin removed it, stays as it is.
+      if (
+        matching ||
+        images.some((image) => image.kind === kind && image.deletedAt === null)
+      )
+        continue;
       await ensureSeedImage({
         config,
         productName: stored.name,
