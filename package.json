@@ -60,6 +60,7 @@
     "storybook": "pnpm --filter @app/web storybook --no-open",
     "test": "pnpm test:icons && pnpm icons:check && pnpm test:jsdoc && pnpm test:workflows && pnpm test:security && pnpm infisical:check && turbo run test",
     "test:ci": "pnpm icons:check && pnpm test:ci:suites",
+    "test:ci:suites": "pnpm test:icons && pnpm test:jsdoc && pnpm test:workflows && pnpm test:security && turbo run test:ci",
     "test:icons": "node --test scripts/check-fontawesome-icons.test.mjs",
     "test:jsdoc": "node --test scripts/check-jsdoc.test.mjs",
     "test:logger:axiom": "tsx packages/infisical-runner/src/cli.ts logger test:axiom -- tsx packages/logger/integration/axiom-live.ts",
@@ -71,8 +72,7 @@
     "typecheck:railway": "tsc -p .railway/tsconfig.json --noEmit",
     "users:reconcile": "pnpm --filter @app/api users:reconcile",
     "users:revoke-banned-keys": "pnpm --filter @app/api users:revoke-banned-keys",
-    "validate:pr": "node scripts/validate-pr.mjs",
-    "test:ci:suites": "pnpm test:icons && pnpm test:jsdoc && pnpm test:workflows && pnpm test:security && turbo run test:ci"
+    "validate:pr": "node scripts/validate-pr.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.4",
