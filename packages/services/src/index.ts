@@ -11,6 +11,7 @@ import {
   signResourceUrl,
 } from "@package/storage";
 import { createDbServices, type DbServices } from "./db/index.js";
+import { createNominatimGeocoder } from "./geocoding.js";
 import { createStorageService, type StorageService } from "./storage/index.js";
 
 export type { Actor, Permission, Role } from "./authorization.js";
@@ -149,6 +150,7 @@ export type {
   PublicStatusProductTrendValue,
   PublicStatusTrendValue,
   PublicUserCollectionItem,
+  SavedCatalogMaker,
   SearchCounts,
   SearchGroup,
   SearchHighlight,
@@ -224,7 +226,15 @@ export {
   spinnerTrendMetricIds,
   UserBanStateError,
 } from "./db/index.js";
+export {
+  createNominatimGeocoder,
+  type Geocode,
+  type GeocodePrecision,
+  type GeocodeResult,
+  geocoderUnavailable,
+} from "./geocoding.js";
 export { hashLogIdentifier } from "./logging.js";
+export type { MakerAddress, MakerLocation } from "./maker-location.js";
 export type {
   DimensionMeasurement,
   DimensionUnit,
@@ -279,6 +289,11 @@ export type ServicesConfig = {
   };
   /** Database client configuration for database-backed services. */
   db?: DatabaseConfig;
+  /** Maker address lookup on admin saves; without it, a changed address fails as unavailable. */
+  geocoding?: {
+    /** User-Agent naming the app, as the Nominatim usage policy requires. */
+    userAgent: string;
+  };
   /** Remote image storage configuration. */
   images?: RemoteImageStorageConfig;
   /** Logger configuration or an existing logger instance. */
@@ -346,6 +361,7 @@ export class Services {
         db,
         this.#logger,
         cdn && ((objectPath) => signImageUrl({ ...cdn, objectPath })),
+        config.geocoding && createNominatimGeocoder(config.geocoding),
       );
       this.#flags = createFeatureFlagsService(
         db,

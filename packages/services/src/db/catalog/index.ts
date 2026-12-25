@@ -52,7 +52,19 @@ import type {
   NibItemWrite,
   NibWrite,
 } from "../../fountain-pens.js";
+import {
+  type Geocode,
+  type GeocodeResult,
+  geocoderUnavailable,
+} from "../../geocoding.js";
 import { hashLogIdentifier, loggedMutation } from "../../logging.js";
+import {
+  isCompleteOrEmptyAddress,
+  type MakerAddress,
+  type MakerLocation,
+  sameMakerAddress,
+  toPublicMakerLocation,
+} from "../../maker-location.js";
 import type {
   DimensionMeasurement,
   DimensionUnit,
@@ -459,12 +471,20 @@ export type CatalogMaker = {
   id: number;
   /** Ordered active images, plus archived images for authorized administration reads. */
   images: CatalogImage[];
+  /** Public address and coordinates; public reads round the coordinates to 2 decimals. */
+  location: MakerLocation | null;
   /** Display name. */
   name: string;
   /** Optional external website root URL. */
   rootUrl: string | null;
   /** Stable public URL identifier. */
   slug: string;
+};
+
+/** A saved maker profile with the place its new address was looked up to. */
+export type SavedCatalogMaker = CatalogMaker & {
+  /** The looked-up place when this save changed the address to a non-empty one, otherwise `null`. */
+  pin: GeocodeResult | null;
 };
 
 /** Public maker directory entry with visibility-filtered catalog totals. */
@@ -1459,19 +1479,23 @@ export type CatalogService = {
     slug: string;
   }): Promise<CatalogLookup>;
   /**
-   * Creates maker.
+   * Creates maker, looking up its address first when one is given.
    *
-   * @param input - Maker name, optional root URL, and authenticated actor.
-   * @returns Created maker.
-   * @rejects When validation, authorization, persistence, auditing, or operation logging fails.
+   * @param input - Maker name, optional root URL and address, and authenticated actor.
+   * @returns Created maker with the looked-up place.
+   * @rejects When validation, authorization, the address lookup (`web.admin.makers.locationNotFound` or `locationUnavailable`), persistence, auditing, or operation logging fails.
    */
   createMaker(input: {
     /**
      * Authenticated actor.
      */
     actor: Actor;
+    /** Optional public address; omitted or all-blank stores no location. */
+    address?: MakerAddress;
     /** Optional Markdown profile description. */
     description?: string | null;
+    /** Language for the looked-up place name. @default "en-US" */
+    locale?: string;
     /**
      * Display name; omit it to keep the saved one.
      */
@@ -1480,7 +1504,7 @@ export type CatalogService = {
      * Root URL.
      */
     rootUrl: string | null;
-  }): Promise<CatalogMaker>;
+  }): Promise<SavedCatalogMaker>;
   /**
    * Creates material.
    *
@@ -2088,22 +2112,29 @@ export type CatalogService = {
   /**
    * Updates mutable maker profile fields without changing its stable slug.
    *
+   * Looks up the address only when it changed, and writes it with its
+   * coordinates; an unchanged address leaves the stored location alone.
+   *
    * @param input - Maker fields and authenticated administrator.
-   * @returns The updated maker profile.
-   * @rejects When authorization, lookup, conflicts, persistence, auditing, or operation logging fails.
+   * @returns The updated maker profile with the looked-up place.
+   * @rejects When authorization, the address lookup (`web.admin.makers.locationNotFound` or `locationUnavailable`), a concurrent address change (`web.admin.makers.locationConflict`), conflicts, persistence, auditing, or operation logging fails.
    */
   updateMaker(input: {
     /** Authenticated administrator. */
     actor: Actor;
+    /** Public address; omit it to keep the stored location. */
+    address?: MakerAddress;
     /** Optional Markdown profile description. */
     description: string | null;
+    /** Language for the looked-up place name. @default "en-US" */
+    locale?: string;
     /** Maker identifier. */
     makerId: number;
     /** Display name. */
     name: string;
     /** Optional external website root URL. */
     rootUrl: string | null;
-  }): Promise<CatalogMaker>;
+  }): Promise<SavedCatalogMaker>;
   /**
    * Updates product.
    *
@@ -3330,6 +3361,7 @@ export type CollectionsService = {
  * @param logger - Structured operation logger.
  * @param users - Optional user service required by audited mutations.
  * @param audit - Optional audit service required by audited mutations.
+ * @param geocode - Optional address lookup; without it, saving a changed maker address fails as unavailable.
  * @returns Catalog operations bound to the supplied dependencies.
  */
 export function createCatalogService(
@@ -3337,7 +3369,45 @@ export function createCatalogService(
   logger: Logger,
   users?: UsersService,
   audit?: AuditService,
+  geocode?: Geocode,
 ): CatalogService {
+  /**
+   * Looks up a changed maker address, outside any transaction so a slow lookup holds no locks.
+   *
+   * @param address - Submitted address, or `undefined` to keep the stored one.
+   * @param stored - Address stored before the save.
+   * @param locale - Language for the place name.
+   * @param attributes - Safe log attributes of the save.
+   * @returns `undefined` when the address is absent or unchanged; otherwise the address to write and its pin, `null` for a cleared address.
+   * @rejects With `web.admin.makers.locationIncomplete`, `locationNotFound` or `locationUnavailable`.
+   */
+  async function lookUpChangedAddress(
+    address: MakerAddress | undefined,
+    stored: MakerAddress,
+    locale: string,
+    attributes: ReturnType<typeof actorAttributes>,
+  ) {
+    if (!address || sameMakerAddress(address, stored)) return undefined;
+    if (!isCompleteOrEmptyAddress(address))
+      throw new Error("web.admin.makers.locationIncomplete");
+    const { countryCode } = address;
+    if (!countryCode) return { address, pin: null };
+    if (!geocode) throw new Error(geocoderUnavailable);
+    const pin = await logger.operation(
+      loggerMessages.database.catalog.geocodeMakerAddress,
+      () => geocode({ ...address, countryCode }, locale),
+      attributes,
+    );
+    logger.info(loggerMessages.database.catalog.geocodeMakerAddressResult, {
+      attributes: {
+        ...attributes.attributes,
+        precision: pin?.precision ?? "none",
+      },
+    });
+    if (!pin) throw new Error("web.admin.makers.locationNotFound");
+    return { address, pin };
+  }
+
   return {
     /**
      * Reads shared fountain-pen form references.
@@ -3860,6 +3930,19 @@ export function createCatalogService(
       const actorUser = dependencies
         ? await dependencies.users.ensure({ clerkId: input.actor.clerkId })
         : null;
+      // Fail a duplicate name before spending a lookup on it.
+      const [taken] = await db
+        .select({ id: schema.maker.id })
+        .from(schema.maker)
+        .where(eq(sql`lower(${schema.maker.name})`, input.name.toLowerCase()))
+        .limit(1);
+      if (taken) throw new Error("Maker name already exists.");
+      const located = await lookUpChangedAddress(
+        input.address,
+        emptyMakerAddress,
+        input.locale ?? "en-US",
+        actorAttributes(input.actor.clerkId),
+      );
       return await logger.operation(
         loggerMessages.database.catalog.createMaker,
         async () =>
@@ -3879,26 +3962,24 @@ export function createCatalogService(
             const existingSlugs = await tx
               .select({ slug: schema.maker.slug })
               .from(schema.maker);
-            const slug = nextAvailableSlug(
-              input.name,
-              existingSlugs.map((maker) => maker.slug),
-            );
+            const slug = nextAvailableSlug(input.name, [
+              // Reserved for the `/makers/map` route.
+              "map",
+              ...existingSlugs.map((maker) => maker.slug),
+            ]);
 
             const [row] = await tx
               .insert(schema.maker)
               .values({
+                ...(located
+                  ? makerLocationColumns(located.address, located.pin)
+                  : {}),
                 description: input.description ?? null,
                 name: input.name,
                 rootUrl: input.rootUrl,
                 slug,
               })
-              .returning({
-                description: schema.maker.description,
-                id: schema.maker.id,
-                name: schema.maker.name,
-                rootUrl: schema.maker.rootUrl,
-                slug: schema.maker.slug,
-              })
+              .returning(makerProfileColumns)
               .catch(mapCatalogNameConflict);
             if (!row) throw new Error("Failed to create maker.");
             if (dependencies && actorUser) {
@@ -3910,7 +3991,11 @@ export function createCatalogService(
                 targetId: row.id,
               });
             }
-            return { ...row, images: [] };
+            return {
+              ...toCatalogMakerProfile(row),
+              images: [],
+              pin: located?.pin ?? null,
+            };
           }),
         actorAttributes(input.actor.clerkId),
       );
@@ -4599,7 +4684,7 @@ export function createCatalogService(
      * @rejects When the database query fails.
      */
     async listMakers() {
-      return await queryMakerProfiles(db, false);
+      return (await queryMakerProfiles(db, false)).map(toPublicMaker);
     },
     /**
      * Returns one public maker profile with public products and collection items.
@@ -4609,10 +4694,11 @@ export function createCatalogService(
      * @rejects When maker or catalog data cannot be queried.
      */
     async getPublicMakerDetail(slug) {
-      const maker = (await queryMakerProfiles(db, false)).find(
+      const stored = (await queryMakerProfiles(db, false)).find(
         (candidate) => candidate.slug === slug,
       );
-      if (!maker) return null;
+      if (!stored) return null;
+      const maker = toPublicMaker(stored);
       const [products, collectionItems] = await Promise.all([
         queryProducts(db),
         queryOwnedItems(db, undefined, undefined, {
@@ -4637,38 +4723,43 @@ export function createCatalogService(
      * @rejects When the database query fails.
      */
     async listPublicMakers() {
-      const result = await db.execute<{
-        /** Public collection-item count. */
-        collectionItemCount: number | string;
-        /** Optional Markdown description. */
-        description: string | null;
-        /** Lead image content type. */
-        imageContentType: string | null;
-        /** Lead image creation time. */
-        imageCreatedAt: Date | null;
-        /** Lead image filename. */
-        imageFileName: string | null;
-        /** Lead image identifier. */
-        imageId: number | string | null;
-        /** Lead image object path. */
-        imageObjectPath: string | null;
-        /** Lead image position. */
-        imagePosition: number | null;
-        /** Lead image size in bytes. */
-        imageSize: number | null;
-        /** Lead image URL. */
-        imageUrl: string | null;
-        /** Maker identifier. */
-        id: number | string;
-        /** Maker display name. */
-        name: string;
-        /** Public product count. */
-        productCount: number | string;
-        /** Optional maker website. */
-        rootUrl: string | null;
-        /** Stable maker slug. */
-        slug: string;
-      }>(sql`
+      const result = await db.execute<
+        {
+          /** Public collection-item count. */
+          collectionItemCount: number | string;
+          /** Optional Markdown description. */
+          description: string | null;
+          /** Lead image content type. */
+          imageContentType: string | null;
+          /** Lead image creation time. */
+          imageCreatedAt: Date | null;
+          /** Lead image filename. */
+          imageFileName: string | null;
+          /** Lead image identifier. */
+          imageId: number | string | null;
+          /** Lead image object path. */
+          imageObjectPath: string | null;
+          /** Lead image position. */
+          imagePosition: number | null;
+          /** Lead image size in bytes. */
+          imageSize: number | null;
+          /** Lead image URL. */
+          imageUrl: string | null;
+          /** Maker identifier. */
+          id: number | string;
+          /** Maker display name. */
+          name: string;
+          /** Public product count. */
+          productCount: number | string;
+          /** Optional maker website. */
+          rootUrl: string | null;
+          /** Stable maker slug. */
+          slug: string;
+        } & Omit<
+          MakerProfileRow,
+          "description" | "id" | "name" | "rootUrl" | "slug"
+        >
+      >(sql`
         with public_products as (
           select product.id, product.maker_id
           from product
@@ -4705,6 +4796,13 @@ export function createCatalogService(
         select makers.id, makers.name, makers.slug,
           makers.root_url as "rootUrl",
           makers.description,
+          makers.address_street as "addressStreet",
+          makers.address_city as "addressCity",
+          makers.address_region as "addressRegion",
+          makers.address_postal_code as "addressPostalCode",
+          makers.address_country_code as "addressCountryCode",
+          makers.latitude,
+          makers.longitude,
           coalesce(product_counts.product_count, 0)::int as "productCount",
           coalesce(item_counts.item_count, 0)::int as "collectionItemCount",
           lead_image.id as "imageId",
@@ -4729,9 +4827,8 @@ export function createCatalogService(
         order by lower(makers.name), makers.id
       `);
       return result.rows.map((row) => ({
+        ...toPublicMaker(toCatalogMakerProfile({ ...row, id: Number(row.id) })),
         collectionItemCount: Number(row.collectionItemCount),
-        description: row.description,
-        id: Number(row.id),
         images:
           row.imageId === null
             ? []
@@ -4750,10 +4847,7 @@ export function createCatalogService(
                   url: row.imageUrl ?? "",
                 },
               ],
-        name: row.name,
         productCount: Number(row.productCount),
-        rootUrl: row.rootUrl,
-        slug: row.slug,
       }));
     },
     /**
@@ -6031,39 +6125,54 @@ export function createCatalogService(
       const actorUser = dependencies
         ? await dependencies.users.ensure({ clerkId: input.actor.clerkId })
         : null;
+      const attributes = actorAttributes(input.actor.clerkId, {
+        makerId: input.makerId,
+      });
+      const [stored] = await db
+        .select(makerProfileColumns)
+        .from(schema.maker)
+        .where(eq(schema.maker.id, input.makerId))
+        .limit(1);
+      if (!stored) throw new Error("Maker does not exist.");
+      const located = await lookUpChangedAddress(
+        input.address,
+        storedMakerAddress(stored),
+        input.locale ?? "en-US",
+        attributes,
+      );
       return await logger.operation(
         loggerMessages.database.catalog.updateMaker,
         async () =>
           await db.transaction(async (tx) => {
             const [before] = await tx
-              .select({
-                description: schema.maker.description,
-                id: schema.maker.id,
-                name: schema.maker.name,
-                rootUrl: schema.maker.rootUrl,
-                slug: schema.maker.slug,
-              })
+              .select(makerProfileColumns)
               .from(schema.maker)
               .where(eq(schema.maker.id, input.makerId))
+              .for("update")
               .limit(1);
             if (!before) throw new Error("Maker does not exist.");
+            if (
+              located &&
+              !sameMakerAddress(
+                storedMakerAddress(before),
+                storedMakerAddress(stored),
+              )
+            )
+              throw new Error("web.admin.makers.locationConflict");
 
             const [after] = await tx
               .update(schema.maker)
               .set({
+                ...(located
+                  ? makerLocationColumns(located.address, located.pin)
+                  : {}),
                 description: input.description,
                 name: input.name,
                 rootUrl: input.rootUrl,
                 updatedAt: new Date(),
               })
               .where(eq(schema.maker.id, input.makerId))
-              .returning({
-                description: schema.maker.description,
-                id: schema.maker.id,
-                name: schema.maker.name,
-                rootUrl: schema.maker.rootUrl,
-                slug: schema.maker.slug,
-              })
+              .returning(makerProfileColumns)
               .catch(mapCatalogNameConflict);
             if (!after) throw new Error("Maker does not exist.");
             if (dependencies && actorUser) {
@@ -6076,10 +6185,13 @@ export function createCatalogService(
                 targetId: after.id,
               });
             }
-            const images = await queryMakerProfiles(tx, true, after.id);
-            return images[0] ?? { ...after, images: [] };
+            const [profile] = await queryMakerProfiles(tx, true, after.id);
+            return {
+              ...(profile ?? { ...toCatalogMakerProfile(after), images: [] }),
+              pin: located?.pin ?? null,
+            };
           }),
-        actorAttributes(input.actor.clerkId, { makerId: input.makerId }),
+        attributes,
       );
     },
     /**
@@ -13483,13 +13595,7 @@ async function queryMakerProfiles(
   makerId?: number,
 ): Promise<CatalogMaker[]> {
   const makers = await db
-    .select({
-      description: schema.maker.description,
-      id: schema.maker.id,
-      name: schema.maker.name,
-      rootUrl: schema.maker.rootUrl,
-      slug: schema.maker.slug,
-    })
+    .select(makerProfileColumns)
     .from(schema.maker)
     .where(makerId === undefined ? undefined : eq(schema.maker.id, makerId))
     .orderBy(asc(schema.maker.name));
@@ -13521,11 +13627,137 @@ async function queryMakerProfiles(
     )
     .orderBy(asc(schema.makerImage.position), asc(schema.makerImage.id));
   return makers.map((maker) => ({
-    ...maker,
+    ...toCatalogMakerProfile(maker),
     images: images
       .filter((image) => image.makerId === maker.id)
       .map(toCatalogImage),
   }));
+}
+
+/** Maker columns selected for profile reads, save results and audit snapshots. */
+const makerProfileColumns = {
+  addressCity: schema.maker.addressCity,
+  addressCountryCode: schema.maker.addressCountryCode,
+  addressPostalCode: schema.maker.addressPostalCode,
+  addressRegion: schema.maker.addressRegion,
+  addressStreet: schema.maker.addressStreet,
+  description: schema.maker.description,
+  id: schema.maker.id,
+  latitude: schema.maker.latitude,
+  longitude: schema.maker.longitude,
+  name: schema.maker.name,
+  rootUrl: schema.maker.rootUrl,
+  slug: schema.maker.slug,
+};
+
+/** One maker row as {@link makerProfileColumns} selects it. */
+type MakerProfileRow = {
+  /** Stored city. */
+  addressCity: string | null;
+  /** Stored ISO country code. */
+  addressCountryCode: string | null;
+  /** Stored postal code. */
+  addressPostalCode: string | null;
+  /** Stored province or state. */
+  addressRegion: string | null;
+  /** Stored street line. */
+  addressStreet: string | null;
+  /** Optional Markdown description. */
+  description: string | null;
+  /** Maker identifier. */
+  id: number;
+  /** Stored latitude. */
+  latitude: number | null;
+  /** Stored longitude. */
+  longitude: number | null;
+  /** Display name. */
+  name: string;
+  /** Optional website. */
+  rootUrl: string | null;
+  /** Public slug. */
+  slug: string;
+};
+
+/** A maker with no address. */
+const emptyMakerAddress: MakerAddress = {
+  city: null,
+  countryCode: null,
+  postalCode: null,
+  region: null,
+  street: null,
+};
+
+/**
+ * Reads the stored address fields of a maker row.
+ *
+ * @param row - Selected maker row.
+ * @returns The stored address; every field is `null` when the maker has none.
+ */
+function storedMakerAddress(row: MakerProfileRow): MakerAddress {
+  return {
+    city: row.addressCity,
+    countryCode: row.addressCountryCode,
+    postalCode: row.addressPostalCode,
+    region: row.addressRegion,
+    street: row.addressStreet,
+  };
+}
+
+/**
+ * Converts a maker row into the profile shape without images.
+ *
+ * @param row - Selected maker row.
+ * @returns Profile fields with the location grouped, or `null` without an address.
+ */
+function toCatalogMakerProfile(
+  row: MakerProfileRow,
+): Omit<CatalogMaker, "images"> {
+  const { latitude, longitude } = row;
+  const address = storedMakerAddress(row);
+  return {
+    description: row.description,
+    id: row.id,
+    location:
+      address.countryCode !== null && latitude !== null && longitude !== null
+        ? { ...address, countryCode: address.countryCode, latitude, longitude }
+        : null,
+    name: row.name,
+    rootUrl: row.rootUrl,
+    slug: row.slug,
+  };
+}
+
+/**
+ * Builds the location columns of a maker write; they are always written together.
+ *
+ * @param address - Address to store; all-blank clears the location.
+ * @param pin - Looked-up place, or `null` for a cleared address.
+ * @returns Column values for an insert or update.
+ */
+function makerLocationColumns(
+  address: MakerAddress,
+  pin: GeocodeResult | null,
+) {
+  return {
+    addressCity: address.city,
+    addressCountryCode: address.countryCode,
+    addressPostalCode: address.postalCode,
+    addressRegion: address.region,
+    addressStreet: address.street,
+    latitude: pin?.latitude ?? null,
+    longitude: pin?.longitude ?? null,
+  };
+}
+
+/**
+ * Rounds a maker's coordinates to 2 decimals for public output.
+ *
+ * @template T - Maker shape.
+ * @param maker - Maker read with full-precision coordinates.
+ * @returns The maker with rounded coordinates.
+ */
+function toPublicMaker<T extends Pick<CatalogMaker, "location">>(maker: T): T {
+  return { ...maker, location: toPublicMakerLocation(maker.location) };
 }
 
 /**
