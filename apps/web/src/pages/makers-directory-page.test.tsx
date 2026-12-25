@@ -89,6 +89,7 @@ function maker(
     name,
     productCount: 1,
     rootUrl: null,
+    phone: null,
     slug: name.toLowerCase().replaceAll(" ", "-"),
   };
 }

@@ -264,6 +264,7 @@ const maker: PublicMakerDetail = {
   id: product.makerId,
   images: [productImage],
   links: [],
+  phone: null,
   location: {
     city: "Hamilton",
     countryCode: "CA",

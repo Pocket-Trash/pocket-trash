@@ -198,6 +198,7 @@ const maker: CatalogMaker = {
   name: "Maker",
   slug: "maker",
   rootUrl: null,
+  phone: null,
   description: "Profile",
   images: [],
   links: [],

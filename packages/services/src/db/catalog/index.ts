@@ -60,6 +60,11 @@ import {
 import { hashLogIdentifier, loggedMutation } from "../../logging.js";
 import { type MakerLink, makerLinksSchema } from "../../maker-links.js";
 import {
+  type MakerPhone,
+  parseMakerPhone,
+  toMakerPhone,
+} from "../../maker-phone.js";
+import {
   isCompleteOrEmptyAddress,
   type MakerAddress,
   type MakerLocation,
@@ -478,6 +483,8 @@ export type CatalogMaker = {
   location: MakerLocation | null;
   /** Display name. */
   name: string;
+  /** Public phone number, or null. */
+  phone: MakerPhone | null;
   /** Optional external website root URL. */
   rootUrl: string | null;
   /** Stable public URL identifier. */
@@ -1523,6 +1530,8 @@ export type CatalogService = {
      * Display name; omit it to keep the saved one.
      */
     name: string;
+    /** Phone number as typed; the address country fills in a missing country code. */
+    phone?: string | null;
     /**
      * Root URL.
      */
@@ -2164,6 +2173,8 @@ export type CatalogService = {
     makerId: number;
     /** Display name. */
     name: string;
+    /** Phone number as typed, null to clear it, or omitted to keep it. */
+    phone?: string | null;
     /** Optional external website root URL. */
     rootUrl: string | null;
   }): Promise<SavedCatalogMaker>;
@@ -3971,6 +3982,9 @@ export function createCatalogService(
         .limit(1);
       if (taken) throw new Error("Maker name already exists.");
       const links = parseMakerLinks(input.links ?? []);
+      const phone = input.phone
+        ? parseMakerPhone(input.phone, input.address?.countryCode ?? null)
+        : null;
       const located = await lookUpChangedAddress(
         input.address,
         emptyMakerAddress,
@@ -4010,6 +4024,7 @@ export function createCatalogService(
                   : {}),
                 description: input.description ?? null,
                 name: input.name,
+                phone,
                 rootUrl: input.rootUrl,
                 slug,
               })
@@ -6213,6 +6228,12 @@ export function createCatalogService(
         .limit(1);
       if (!stored) throw new Error("Maker does not exist.");
       const links = input.links && parseMakerLinks(input.links);
+      const phone =
+        input.phone &&
+        parseMakerPhone(
+          input.phone,
+          (input.address ?? storedMakerAddress(stored)).countryCode,
+        );
       const located = await lookUpChangedAddress(
         input.address,
         storedMakerAddress(stored),
@@ -6247,6 +6268,8 @@ export function createCatalogService(
                   : {}),
                 description: input.description,
                 name: input.name,
+                // Omitted keeps the stored number; null or blank clears it.
+                ...(input.phone === undefined ? {} : { phone: phone || null }),
                 rootUrl: input.rootUrl,
                 updatedAt: new Date(),
               })
@@ -13808,6 +13831,7 @@ const makerProfileColumns = {
   latitude: schema.maker.latitude,
   longitude: schema.maker.longitude,
   name: schema.maker.name,
+  phone: schema.maker.phone,
   rootUrl: schema.maker.rootUrl,
   slug: schema.maker.slug,
 };
@@ -13834,6 +13858,8 @@ type MakerProfileRow = {
   longitude: number | null;
   /** Display name. */
   name: string;
+  /** Stored E.164 phone number. */
+  phone: string | null;
   /** Optional website. */
   rootUrl: string | null;
   /** Public slug. */
@@ -13884,6 +13910,7 @@ function toCatalogMakerProfile(
         ? { ...address, countryCode: address.countryCode, latitude, longitude }
         : null,
     name: row.name,
+    phone: toMakerPhone(row.phone),
     rootUrl: row.rootUrl,
     slug: row.slug,
   };

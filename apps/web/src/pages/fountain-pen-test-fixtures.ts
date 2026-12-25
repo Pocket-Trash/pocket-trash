@@ -78,6 +78,7 @@ export const fountainCatalogOptions: CatalogOptions = {
       name: "Maker",
       slug: "maker",
       rootUrl: null,
+      phone: null,
       description: null,
       images: [],
       links: [],

@@ -236,6 +236,7 @@ export {
 } from "./geocoding.js";
 export { hashLogIdentifier } from "./logging.js";
 export type { MakerLink, MakerLinkKind } from "./maker-links.js";
+export type { MakerPhone } from "./maker-phone.js";
 export type { MakerAddress, MakerLocation } from "./maker-location.js";
 export type {
   DimensionMeasurement,

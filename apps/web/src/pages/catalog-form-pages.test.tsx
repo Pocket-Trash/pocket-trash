@@ -609,6 +609,7 @@ describe("product form conditional fields", () => {
                 id: product.makerId,
                 images: [],
                 links: [],
+                phone: null,
                 location: null,
                 name: product.makerName,
                 rootUrl: null,
