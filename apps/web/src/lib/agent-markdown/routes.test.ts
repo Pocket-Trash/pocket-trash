@@ -12,7 +12,7 @@ const pending: Record<string, string[]> = {
   "ENG-749 catalog": [
     "/makers/",
     "/makers/$slug",
-    "/makers/map",
+    "/makers/map/",
     "/materials/",
     "/materials/$materialSlug",
     "/materials/$materialSlug_/$materialSpecificSlug",
@@ -39,6 +39,7 @@ const excluded = [
   "__root__",
   "/admin",
   "/feedback",
+  "/makers/map",
   "/resources",
   "/user",
   // Sign-in and account flows.
