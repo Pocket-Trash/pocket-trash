@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -259,6 +260,20 @@ export const maker = pgTable(
     rootUrl: text("root_url"),
     /** Optional Markdown profile shown on the public maker page. */
     description: text("description"),
+    /** Optional public street address line. */
+    addressStreet: text("address_street"),
+    /** Public city or town. */
+    addressCity: text("address_city"),
+    /** Public province, state, or region. */
+    addressRegion: text("address_region"),
+    /** Public postal code. */
+    addressPostalCode: text("address_postal_code"),
+    /** ISO 3166-1 alpha-2 country code; set whenever any address field is set. */
+    addressCountryCode: text("address_country_code"),
+    /** Geocoded latitude, stored only with an address. */
+    latitude: doublePrecision("latitude"),
+    /** Geocoded longitude, stored only with an address. */
+    longitude: doublePrecision("longitude"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -267,15 +282,40 @@ export const maker = pgTable(
       .notNull(),
   },
   (table) => ({
+    addressValid: check(
+      "makers_address_valid",
+      sql`${sql.join(
+        [
+          table.addressStreet,
+          table.addressCity,
+          table.addressRegion,
+          table.addressPostalCode,
+        ].map(
+          (column) =>
+            sql`(${column} IS NULL OR (char_length(${column}) BETWEEN 1 AND 200 AND ${column} = btrim(${column})))`,
+        ),
+        sql` AND `,
+      )} AND (${table.addressCountryCode} IS NULL OR ${table.addressCountryCode} ~ '^[A-Z]{2}$') AND (CASE WHEN ${table.addressCountryCode} IS NULL THEN num_nonnulls(${table.addressStreet}, ${table.addressCity}, ${table.addressRegion}, ${table.addressPostalCode}) = 0 ELSE num_nonnulls(${table.addressCity}, ${table.addressPostalCode}) > 0 END)`,
+    ),
+    coordinatesValid: check(
+      "makers_coordinates_valid",
+      sql`(${table.latitude} IS NULL OR ${table.latitude} BETWEEN -90 AND 90) AND (${table.longitude} IS NULL OR ${table.longitude} BETWEEN -180 AND 180)`,
+    ),
     descriptionLength: check(
       "makers_description_length_check",
       sql`${table.description} IS NULL OR char_length(${table.description}) <= 5000`,
+    ),
+    locationConsistent: check(
+      "makers_location_consistent",
+      sql`num_nonnulls(${table.latitude}, ${table.longitude}) = CASE WHEN ${table.addressCountryCode} IS NULL THEN 0 ELSE 2 END`,
     ),
     nameCaseInsensitiveUnique: uniqueIndex(
       "makers_name_case_insensitive_unique",
     ).on(sql`lower(${table.name})`),
     rootUrlUnique: uniqueIndex("makers_root_url_unique").on(table.rootUrl),
     slugUnique: uniqueIndex("makers_slug_unique").on(table.slug),
+    // `/makers/map` is the maker map route, so no maker may own that slug.
+    slugValid: check("makers_slug_valid", sql`${table.slug} <> 'map'`),
   }),
 );
 
