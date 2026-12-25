@@ -86,16 +86,12 @@ const MakerLinkSchema = z
 /** A maker's phone number in two forms. */
 const MakerPhoneSchema = z
   .object({
-    display: z
-      .string()
-      .openapi({
-        description: "International format, such as +1 604 555 0142.",
-      }),
-    e164: z
-      .string()
-      .openapi({
-        description: "E.164 form for tel: links, such as +16045550142.",
-      }),
+    display: z.string().openapi({
+      description: "International format, such as +1 604 555 0142.",
+    }),
+    e164: z.string().openapi({
+      description: "E.164 form for tel: links, such as +16045550142.",
+    }),
   })
   .openapi("MakerPhone");
 

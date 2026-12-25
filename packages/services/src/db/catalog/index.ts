@@ -60,17 +60,17 @@ import {
 import { hashLogIdentifier, loggedMutation } from "../../logging.js";
 import { type MakerLink, makerLinksSchema } from "../../maker-links.js";
 import {
-  type MakerPhone,
-  parseMakerPhone,
-  toMakerPhone,
-} from "../../maker-phone.js";
-import {
   isCompleteOrEmptyAddress,
   type MakerAddress,
   type MakerLocation,
   sameMakerAddress,
   toPublicMakerLocation,
 } from "../../maker-location.js";
+import {
+  type MakerPhone,
+  parseMakerPhone,
+  toMakerPhone,
+} from "../../maker-phone.js";
 import type {
   DimensionMeasurement,
   DimensionUnit,

@@ -2,77 +2,46 @@
   "version": "8",
   "dialect": "postgres",
   "id": "86810b3f-b388-4aa4-bff3-02b08c25d4ad",
-  "prevIds": [
-    "9697cbab-0953-4c70-b9f1-e9afe92c5169"
-  ],
+  "prevIds": ["9697cbab-0953-4c70-b9f1-e9afe92c5169"],
   "ddl": [
     {
-      "values": [
-        "global",
-        "admin",
-        "user"
-      ],
+      "values": ["global", "admin", "user"],
       "name": "feature_flag_audience",
       "entityType": "enums",
       "schema": "public"
     },
     {
-      "values": [
-        "admin",
-        "user"
-      ],
+      "values": ["admin", "user"],
       "name": "feature_flag_override_source",
       "entityType": "enums",
       "schema": "public"
     },
     {
-      "values": [
-        "CAD",
-        "USD",
-        "EUR",
-        "GBP",
-        "AUD",
-        "JPY",
-        "CHF",
-        "NZD"
-      ],
+      "values": ["CAD", "USD", "EUR", "GBP", "AUD", "JPY", "CHF", "NZD"],
       "name": "currency_code",
       "entityType": "enums",
       "schema": "public"
     },
     {
-      "values": [
-        "in",
-        "mm"
-      ],
+      "values": ["in", "mm"],
       "name": "dimension_unit",
       "entityType": "enums",
       "schema": "public"
     },
     {
-      "values": [
-        "metric",
-        "imperial"
-      ],
+      "values": ["metric", "imperial"],
       "name": "measurement_system",
       "entityType": "enums",
       "schema": "public"
     },
     {
-      "values": [
-        "dark",
-        "light",
-        "system"
-      ],
+      "values": ["dark", "light", "system"],
       "name": "theme_mode",
       "entityType": "enums",
       "schema": "public"
     },
     {
-      "values": [
-        "g",
-        "oz"
-      ],
+      "values": ["g", "oz"],
       "name": "weight_unit",
       "entityType": "enums",
       "schema": "public"
@@ -21398,14 +21367,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "application_id"
-      ],
+      "columns": ["application_id"],
       "schemaTo": "public",
       "tableTo": "catalog_manifest_application",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "catalog_manifest_object_BkuqkWCLosPN_fkey",
@@ -21415,14 +21380,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "application_id"
-      ],
+      "columns": ["application_id"],
       "schemaTo": "public",
       "tableTo": "catalog_manifest_application",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "catalog_manifest_record_LmU4jvCzk0RV_fkey",
@@ -21432,14 +21393,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "maker_id"
-      ],
+      "columns": ["maker_id"],
       "schemaTo": "public",
       "tableTo": "makers",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "catalog_terminology_alias_maker_id_makers_id_fkey",
@@ -21449,16 +21406,10 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "concept_id",
-        "canonical_namespace"
-      ],
+      "columns": ["concept_id", "canonical_namespace"],
       "schemaTo": "public",
       "tableTo": "catalog_terminology_concept",
-      "columnsTo": [
-        "id",
-        "namespace"
-      ],
+      "columnsTo": ["id", "namespace"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "catalog_terminology_alias_concept_namespace_fk",
@@ -21468,14 +21419,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_detail_slider_id_collection_item_id_fkey",
@@ -21485,14 +21432,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_slider_id"
-      ],
+      "columns": ["product_slider_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_slider",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_slider_5hyYybfFqXZK_fkey",
@@ -21502,14 +21445,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "installed_plate_id"
-      ],
+      "columns": ["installed_plate_id"],
       "schemaTo": "public",
       "tableTo": "collection_detail_slider_plate",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "name": "collection_detail_slider_zZDUsWuiK66e_fkey",
@@ -21519,14 +21458,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "installed_insert_id"
-      ],
+      "columns": ["installed_insert_id"],
       "schemaTo": "public",
       "tableTo": "collection_detail_slider_insert",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "name": "collection_detail_slider_tmMDHo31Esby_fkey",
@@ -21536,14 +21471,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_detail_slider_insert_id_collection_item_id_fkey",
@@ -21553,14 +21484,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_slider_insert_id"
-      ],
+      "columns": ["product_slider_insert_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_slider_insert",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_slider_insert_Z2PxHSPb2oaw_fkey",
@@ -21570,14 +21497,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_detail_slider_plate_id_collection_item_id_fkey",
@@ -21587,14 +21510,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_slider_plate_id"
-      ],
+      "columns": ["product_slider_plate_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_slider_plate",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_slider_plate_H7sTBURf1LFN_fkey",
@@ -21604,14 +21523,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_detail_spinner_id_collection_item_id_fkey",
@@ -21621,14 +21536,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_spinner_id"
-      ],
+      "columns": ["product_spinner_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_spinner",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_spinner_Q35ikA2aePWo_fkey",
@@ -21638,14 +21549,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "installed_button_id"
-      ],
+      "columns": ["installed_button_id"],
       "schemaTo": "public",
       "tableTo": "collection_detail_spinner_button",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "name": "collection_detail_spinner_8Zcb53NDOCOe_fkey",
@@ -21655,14 +21562,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_detail_spinner_button_id_collection_item_id_fkey",
@@ -21672,14 +21575,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_spinner_button_id"
-      ],
+      "columns": ["product_spinner_button_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_spinner_button",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_spinner_button_oDWcd5KZqTiR_fkey",
@@ -21689,14 +21588,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "collection_id"
-      ],
+      "columns": ["collection_id"],
       "schemaTo": "public",
       "tableTo": "user_collection",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_image_collection_id_user_collection_id_fkey",
@@ -21706,14 +21601,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "owner_id"
-      ],
+      "columns": ["owner_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_item_owner_id_users_id_fkey",
@@ -21723,14 +21614,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "purchased_from_user_id"
-      ],
+      "columns": ["purchased_from_user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "name": "collection_item_purchased_from_user_id_users_id_fkey",
@@ -21740,14 +21627,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "sold_to_user_id"
-      ],
+      "columns": ["sold_to_user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "name": "collection_item_sold_to_user_id_users_id_fkey",
@@ -21757,16 +21640,10 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "collection_id",
-        "owner_id"
-      ],
+      "columns": ["collection_id", "owner_id"],
       "schemaTo": "public",
       "tableTo": "user_collection",
-      "columnsTo": [
-        "id",
-        "owner_id"
-      ],
+      "columnsTo": ["id", "owner_id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_item_collection_owner_fk",
@@ -21776,14 +21653,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "collection_item_id"
-      ],
+      "columns": ["collection_item_id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_item_image_VxOvKunkxIeg_fkey",
@@ -21793,14 +21666,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "collection_item_id"
-      ],
+      "columns": ["collection_item_id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_item_material_nRw5q34qtgvq_fkey",
@@ -21810,14 +21679,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "material_id"
-      ],
+      "columns": ["material_id"],
       "schemaTo": "public",
       "tableTo": "materials",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_item_material_material_id_materials_id_fkey",
@@ -21827,16 +21692,10 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "material_id",
-        "material_specific_id"
-      ],
+      "columns": ["material_id", "material_specific_id"],
       "schemaTo": "public",
       "tableTo": "material_specific",
-      "columnsTo": [
-        "material_id",
-        "id"
-      ],
+      "columnsTo": ["material_id", "id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_item_material_specific_parent_fk",
@@ -21846,14 +21705,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "collection_item_id"
-      ],
+      "columns": ["collection_item_id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_item_note_collection_item_id_collection_item_id_fkey",
@@ -21863,14 +21718,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "collection_item_id"
-      ],
+      "columns": ["collection_item_id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_item_ownership_period_5HCjo1xxywPQ_fkey",
@@ -21880,14 +21731,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "collection_item_id"
-      ],
+      "columns": ["collection_item_id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_item_status_otVYIU9zAfGV_fkey",
@@ -21897,14 +21744,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_id"
-      ],
+      "columns": ["product_id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "finish_option_product_id_product_id_fkey",
@@ -21914,14 +21757,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "collection_item_id"
-      ],
+      "columns": ["collection_item_id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "finish_option_collection_item_id_collection_item_id_fkey",
@@ -21931,14 +21770,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "source_product_finish_option_id"
-      ],
+      "columns": ["source_product_finish_option_id"],
       "schemaTo": "public",
       "tableTo": "finish_option",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "name": "finish_option_SSTvIxxFutYb_fkey",
@@ -21948,14 +21783,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "color_effect_id"
-      ],
+      "columns": ["color_effect_id"],
       "schemaTo": "public",
       "tableTo": "color_effect",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "finish_option_color_effect_id_color_effect_id_fkey",
@@ -21965,14 +21796,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "pattern_id"
-      ],
+      "columns": ["pattern_id"],
       "schemaTo": "public",
       "tableTo": "pattern",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "finish_option_pattern_id_pattern_id_fkey",
@@ -21982,14 +21809,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "finish_option_id"
-      ],
+      "columns": ["finish_option_id"],
       "schemaTo": "public",
       "tableTo": "finish_option",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "finish_option_color_finish_option_id_finish_option_id_fkey",
@@ -21999,14 +21822,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "color_id"
-      ],
+      "columns": ["color_id"],
       "schemaTo": "public",
       "tableTo": "color",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "finish_option_color_color_id_color_id_fkey",
@@ -22016,14 +21835,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "finish_option_id"
-      ],
+      "columns": ["finish_option_id"],
       "schemaTo": "public",
       "tableTo": "finish_option",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "finish_option_finish_finish_option_id_finish_option_id_fkey",
@@ -22033,14 +21848,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "finish_id"
-      ],
+      "columns": ["finish_id"],
       "schemaTo": "public",
       "tableTo": "finish",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "finish_option_finish_finish_id_finish_id_fkey",
@@ -22050,14 +21861,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "maker_id"
-      ],
+      "columns": ["maker_id"],
       "schemaTo": "public",
       "tableTo": "makers",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "maker_image_maker_id_makers_id_fkey",
@@ -22067,14 +21874,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "maker_id"
-      ],
+      "columns": ["maker_id"],
       "schemaTo": "public",
       "tableTo": "makers",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "maker_link_maker_id_makers_id_fkey",
@@ -22084,14 +21887,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "material_id"
-      ],
+      "columns": ["material_id"],
       "schemaTo": "public",
       "tableTo": "materials",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "material_image_material_id_materials_id_fkey",
@@ -22101,16 +21900,10 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "material_id",
-        "material_specific_id"
-      ],
+      "columns": ["material_id", "material_specific_id"],
       "schemaTo": "public",
       "tableTo": "material_specific",
-      "columnsTo": [
-        "material_id",
-        "id"
-      ],
+      "columnsTo": ["material_id", "id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "material_image_specific_parent_fk",
@@ -22120,14 +21913,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_type_id"
-      ],
+      "columns": ["product_type_id"],
       "schemaTo": "public",
       "tableTo": "product_types",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_product_type_id_product_types_id_fkey",
@@ -22137,14 +21926,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "maker_id"
-      ],
+      "columns": ["maker_id"],
       "schemaTo": "public",
       "tableTo": "makers",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_maker_id_makers_id_fkey",
@@ -22154,14 +21939,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_slider_id_product_id_fkey",
@@ -22171,14 +21952,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "included_plate_product_id"
-      ],
+      "columns": ["included_plate_product_id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_detail_slider_included_plate_product_id_product_id_fkey",
@@ -22188,14 +21965,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "included_insert_product_id"
-      ],
+      "columns": ["included_insert_product_id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_detail_slider_C5V3qAsPkpvY_fkey",
@@ -22205,14 +21978,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_slider_insert_id_product_id_fkey",
@@ -22222,14 +21991,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_slider_plate_id_product_id_fkey",
@@ -22239,14 +22004,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_spinner_id_product_id_fkey",
@@ -22256,14 +22017,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "compatible_button_id"
-      ],
+      "columns": ["compatible_button_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_spinner_button",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "SET NULL",
       "name": "product_detail_spinner_5EB9NQgdQ6cM_fkey",
@@ -22273,14 +22030,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_spinner_button_id_product_id_fkey",
@@ -22290,14 +22043,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_id"
-      ],
+      "columns": ["product_id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_image_product_id_product_id_fkey",
@@ -22307,14 +22056,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_id"
-      ],
+      "columns": ["product_id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_link_product_id_product_id_fkey",
@@ -22324,14 +22069,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_id"
-      ],
+      "columns": ["product_id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_material_product_id_product_id_fkey",
@@ -22341,14 +22082,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_material_id"
-      ],
+      "columns": ["product_material_id"],
       "schemaTo": "public",
       "tableTo": "product_material",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_material_component_65JlhhsIU6xR_fkey",
@@ -22358,14 +22095,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "material_id"
-      ],
+      "columns": ["material_id"],
       "schemaTo": "public",
       "tableTo": "materials",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_material_component_material_id_materials_id_fkey",
@@ -22375,16 +22108,10 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "material_id",
-        "material_specific_id"
-      ],
+      "columns": ["material_id", "material_specific_id"],
       "schemaTo": "public",
       "tableTo": "material_specific",
-      "columnsTo": [
-        "material_id",
-        "id"
-      ],
+      "columnsTo": ["material_id", "id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_material_component_specific_parent_fk",
@@ -22394,14 +22121,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "owner_id"
-      ],
+      "columns": ["owner_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "user_collection_owner_id_users_id_fkey",
@@ -22411,14 +22134,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "flag_id"
-      ],
+      "columns": ["flag_id"],
       "schemaTo": "public",
       "tableTo": "feature_flags",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "feature_flag_user_overrides_flag_id_feature_flags_id_fkey",
@@ -22428,14 +22147,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "feature_flag_user_overrides_user_id_users_id_fkey",
@@ -22445,14 +22160,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "feedback_id"
-      ],
+      "columns": ["feedback_id"],
       "schemaTo": "public",
       "tableTo": "feedback",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "feedback_notifications_feedback_id_feedback_id_fkey",
@@ -22462,14 +22173,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "feedback_id"
-      ],
+      "columns": ["feedback_id"],
       "schemaTo": "public",
       "tableTo": "feedback",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "feedback_votes_feedback_id_feedback_id_fkey",
@@ -22479,14 +22186,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_detail_fountain_pen_id_collection_item_id_fkey",
@@ -22496,14 +22199,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_fountain_pen_id"
-      ],
+      "columns": ["product_fountain_pen_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_fountain_pen",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_fountain_pen_dDtyl9AuCErj_fkey",
@@ -22513,14 +22212,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "section_option_id"
-      ],
+      "columns": ["section_option_id"],
       "schemaTo": "public",
       "tableTo": "fountain_pen_section_option",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_fountain_pen_OiC4IbLcd6TQ_fkey",
@@ -22530,14 +22225,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "finial_option_id"
-      ],
+      "columns": ["finial_option_id"],
       "schemaTo": "public",
       "tableTo": "fountain_pen_finial_option",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_fountain_pen_MKocGOSBZIHY_fkey",
@@ -22547,14 +22238,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "default_nib_width_id"
-      ],
+      "columns": ["default_nib_width_id"],
       "schemaTo": "public",
       "tableTo": "nib_width",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_fountain_pen_PdiJDVUwBW6n_fkey",
@@ -22564,14 +22251,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "installed_nib_collection_item_id"
-      ],
+      "columns": ["installed_nib_collection_item_id"],
       "schemaTo": "public",
       "tableTo": "collection_detail_nib",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_fountain_pen_tynPkOLFgZx8_fkey",
@@ -22581,14 +22264,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_detail_nib_id_collection_item_id_fkey",
@@ -22598,14 +22277,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_nib_id"
-      ],
+      "columns": ["product_nib_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_nib",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_nib_product_nib_id_product_detail_nib_id_fkey",
@@ -22615,14 +22290,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "width_id"
-      ],
+      "columns": ["width_id"],
       "schemaTo": "public",
       "tableTo": "nib_width",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_nib_width_id_nib_width_id_fkey",
@@ -22632,14 +22303,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "plating_style"
-      ],
+      "columns": ["plating_style"],
       "schemaTo": "public",
       "tableTo": "nib_plating_style",
-      "columnsTo": [
-        "slug"
-      ],
+      "columnsTo": ["slug"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_nib_plating_style_nib_plating_style_slug_fkey",
@@ -22649,14 +22316,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "coating_metal_id"
-      ],
+      "columns": ["coating_metal_id"],
       "schemaTo": "public",
       "tableTo": "nib_plating_metal",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_nib_mztdO955Lgro_fkey",
@@ -22666,14 +22329,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "body_coating_metal_id"
-      ],
+      "columns": ["body_coating_metal_id"],
       "schemaTo": "public",
       "tableTo": "nib_plating_metal",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_nib_55KjmANOlAcb_fkey",
@@ -22683,14 +22342,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "tines_coating_metal_id"
-      ],
+      "columns": ["tines_coating_metal_id"],
       "schemaTo": "public",
       "tableTo": "nib_plating_metal",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_nib_SVWUBi1a3OAo_fkey",
@@ -22700,14 +22355,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "pen_product_id"
-      ],
+      "columns": ["pen_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_fountain_pen",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "fountain_pen_compatible_nib_Q9WipBYyKeUg_fkey",
@@ -22717,14 +22368,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "nib_product_id"
-      ],
+      "columns": ["nib_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_nib",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "fountain_pen_compatible_nib_9HtCBYly9KZf_fkey",
@@ -22734,14 +22381,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "maker_id"
-      ],
+      "columns": ["maker_id"],
       "schemaTo": "public",
       "tableTo": "makers",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "fountain_pen_converter_maker_id_makers_id_fkey",
@@ -22751,14 +22394,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "connector_family_id"
-      ],
+      "columns": ["connector_family_id"],
       "schemaTo": "public",
       "tableTo": "fountain_pen_connector_family",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "fountain_pen_converter_3S34NNQf2a8e_fkey",
@@ -22768,14 +22407,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "pen_product_id"
-      ],
+      "columns": ["pen_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_fountain_pen",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "fountain_pen_filling_mechanism_assignment_OZD76YeOftKB_fkey",
@@ -22785,14 +22420,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "mechanism_id"
-      ],
+      "columns": ["mechanism_id"],
       "schemaTo": "public",
       "tableTo": "fountain_pen_filling_mechanism",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "fountain_pen_filling_mechanism_assignment_On3qXekyl3tP_fkey",
@@ -22802,14 +22433,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "pen_product_id"
-      ],
+      "columns": ["pen_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_fountain_pen",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "fountain_pen_finial_option_LWsTpKdk1SMz_fkey",
@@ -22819,14 +22446,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "section_option_id"
-      ],
+      "columns": ["section_option_id"],
       "schemaTo": "public",
       "tableTo": "fountain_pen_section_option",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "fountain_pen_section_compatible_nib_TqHVaM9gbPpS_fkey",
@@ -22836,14 +22459,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "nib_product_id"
-      ],
+      "columns": ["nib_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_nib",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "fountain_pen_section_compatible_nib_rRAWlyWzKOot_fkey",
@@ -22853,14 +22472,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "pen_product_id"
-      ],
+      "columns": ["pen_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_fountain_pen",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "fountain_pen_section_option_iTW5vFf4c0Ct_fkey",
@@ -22870,14 +22485,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "mount_id"
-      ],
+      "columns": ["mount_id"],
       "schemaTo": "public",
       "tableTo": "nib_mount",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "fountain_pen_section_option_mount_id_nib_mount_id_fkey",
@@ -22887,14 +22498,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "default_nib_product_id"
-      ],
+      "columns": ["default_nib_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_nib",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "fountain_pen_section_option_z2Omr2sYLxJA_fkey",
@@ -22904,14 +22511,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "nib_product_id"
-      ],
+      "columns": ["nib_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_nib",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "nib_mount_compatibility_aYWYGPLQhQyA_fkey",
@@ -22921,14 +22524,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "mount_id"
-      ],
+      "columns": ["mount_id"],
       "schemaTo": "public",
       "tableTo": "nib_mount",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "nib_mount_compatibility_mount_id_nib_mount_id_fkey",
@@ -22938,14 +22537,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "nib_product_id"
-      ],
+      "columns": ["nib_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_nib",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "nib_plating_metal_offering_uSltKL3u515q_fkey",
@@ -22955,14 +22550,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "metal_id"
-      ],
+      "columns": ["metal_id"],
       "schemaTo": "public",
       "tableTo": "nib_plating_metal",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "nib_plating_metal_offering_metal_id_nib_plating_metal_id_fkey",
@@ -22972,14 +22563,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "nib_product_id"
-      ],
+      "columns": ["nib_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_nib",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "nib_plating_style_offering_sFgztRcAfxF8_fkey",
@@ -22989,14 +22576,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "style"
-      ],
+      "columns": ["style"],
       "schemaTo": "public",
       "tableTo": "nib_plating_style",
-      "columnsTo": [
-        "slug"
-      ],
+      "columnsTo": ["slug"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "nib_plating_style_offering_style_nib_plating_style_slug_fkey",
@@ -23006,14 +22589,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "nib_product_id"
-      ],
+      "columns": ["nib_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_nib",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "nib_width_offering_nib_product_id_product_detail_nib_id_fkey",
@@ -23023,14 +22602,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "width_id"
-      ],
+      "columns": ["width_id"],
       "schemaTo": "public",
       "tableTo": "nib_width",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "nib_width_offering_width_id_nib_width_id_fkey",
@@ -23040,14 +22615,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_fountain_pen_id_product_id_fkey",
@@ -23057,14 +22628,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "connector_family_id"
-      ],
+      "columns": ["connector_family_id"],
       "schemaTo": "public",
       "tableTo": "fountain_pen_connector_family",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_detail_fountain_pen_jbfvlXEw2BZP_fkey",
@@ -23074,14 +22641,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "nib_construction_id"
-      ],
+      "columns": ["nib_construction_id"],
       "schemaTo": "public",
       "tableTo": "catalog_terminology_concept",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_detail_fountain_pen_VjassrslMn8J_fkey",
@@ -23091,14 +22654,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "body_silhouette_id"
-      ],
+      "columns": ["body_silhouette_id"],
       "schemaTo": "public",
       "tableTo": "catalog_terminology_concept",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_detail_fountain_pen_eXLrrVHsWQZr_fkey",
@@ -23108,14 +22667,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "cross_section_id"
-      ],
+      "columns": ["cross_section_id"],
       "schemaTo": "public",
       "tableTo": "catalog_terminology_concept",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_detail_fountain_pen_rdtfm8hqWUmc_fkey",
@@ -23125,14 +22680,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "form_factor_id"
-      ],
+      "columns": ["form_factor_id"],
       "schemaTo": "public",
       "tableTo": "catalog_terminology_concept",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_detail_fountain_pen_IB9MmzSpuOUs_fkey",
@@ -23142,14 +22693,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "cap_closure_id"
-      ],
+      "columns": ["cap_closure_id"],
       "schemaTo": "public",
       "tableTo": "catalog_terminology_concept",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_detail_fountain_pen_EqrvDemmNWuG_fkey",
@@ -23159,14 +22706,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "nib_deployment_id"
-      ],
+      "columns": ["nib_deployment_id"],
       "schemaTo": "public",
       "tableTo": "catalog_terminology_concept",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_detail_fountain_pen_OlBA3wCj8MtB_fkey",
@@ -23176,14 +22719,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "default_nib_product_id"
-      ],
+      "columns": ["default_nib_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_nib",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_detail_fountain_pen_tcd9L72hbQpy_fkey",
@@ -23193,14 +22732,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_nib_id_product_id_fkey",
@@ -23210,14 +22745,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "size_family_id"
-      ],
+      "columns": ["size_family_id"],
       "schemaTo": "public",
       "tableTo": "catalog_terminology_concept",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_detail_nib_O7vuAPMVkTtb_fkey",
@@ -23227,14 +22758,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "user_notifications_user_id_users_id_fkey",
@@ -23244,14 +22771,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "listing_id"
-      ],
+      "columns": ["listing_id"],
       "schemaTo": "public",
       "tableTo": "catalog_source_listing",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "catalog_source_image_listing_id_catalog_source_listing_id_fkey",
@@ -23261,14 +22784,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_image_id"
-      ],
+      "columns": ["product_image_id"],
       "schemaTo": "public",
       "tableTo": "product_image",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "catalog_source_image_product_image_id_product_image_id_fkey",
@@ -23278,14 +22797,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "maker_id"
-      ],
+      "columns": ["maker_id"],
       "schemaTo": "public",
       "tableTo": "makers",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "catalog_source_listing_maker_id_makers_id_fkey",
@@ -23295,14 +22810,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_detail_pen_id_collection_item_id_fkey",
@@ -23312,14 +22823,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_pen_id"
-      ],
+      "columns": ["product_pen_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_pen_product_pen_id_product_detail_pen_id_fkey",
@@ -23329,14 +22836,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "installed_refill_product_id"
-      ],
+      "columns": ["installed_refill_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_refill",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_pen_gLja9tHDjTkh_fkey",
@@ -23352,10 +22855,7 @@
       ],
       "schemaTo": "public",
       "tableTo": "refill_offering",
-      "columnsTo": [
-        "id",
-        "refill_product_id"
-      ],
+      "columnsTo": ["id", "refill_product_id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_pen_refill_offering_fk",
@@ -23365,14 +22865,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_detail_pen_actuator_id_collection_item_id_fkey",
@@ -23382,14 +22878,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_pen_actuator_id"
-      ],
+      "columns": ["product_pen_actuator_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen_actuator",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_pen_actuator_1Ale4qgO8Cyq_fkey",
@@ -23399,14 +22891,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_detail_pen_clip_id_collection_item_id_fkey",
@@ -23416,14 +22904,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_pen_clip_id"
-      ],
+      "columns": ["product_pen_clip_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen_clip",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_pen_clip_qy6JTuYmxTRv_fkey",
@@ -23433,14 +22917,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_detail_pen_mechanism_id_collection_item_id_fkey",
@@ -23450,14 +22930,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_pen_mechanism_id"
-      ],
+      "columns": ["product_pen_mechanism_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen_mechanism",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_pen_mechanism_jHCg1qoXrOpC_fkey",
@@ -23467,14 +22943,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_detail_pen_tip_id_collection_item_id_fkey",
@@ -23484,14 +22956,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_pen_tip_id"
-      ],
+      "columns": ["product_pen_tip_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen_tip",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_pen_tip_KzzSAJZd2vpu_fkey",
@@ -23501,14 +22969,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_detail_pen_top_cap_id_collection_item_id_fkey",
@@ -23518,14 +22982,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_pen_top_cap_id"
-      ],
+      "columns": ["product_pen_top_cap_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen_top_cap",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_detail_pen_top_cap_toxH7B6xxsun_fkey",
@@ -23535,14 +22995,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "pen_collection_item_id"
-      ],
+      "columns": ["pen_collection_item_id"],
       "schemaTo": "public",
       "tableTo": "collection_detail_pen",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "collection_item_installed_pen_part_CGi8wslt5s3T_fkey",
@@ -23552,14 +23008,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "part_collection_item_id"
-      ],
+      "columns": ["part_collection_item_id"],
       "schemaTo": "public",
       "tableTo": "collection_item",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "collection_item_installed_pen_part_LKaIkal5vM31_fkey",
@@ -23575,10 +23027,7 @@
       ],
       "schemaTo": "public",
       "tableTo": "collection_item_installed_pen_part",
-      "columnsTo": [
-        "pen_collection_item_id",
-        "part_collection_item_id"
-      ],
+      "columnsTo": ["pen_collection_item_id", "part_collection_item_id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "name": "installed_pen_actuation_mechanism_fk",
@@ -23588,14 +23037,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "actuator_product_id"
-      ],
+      "columns": ["actuator_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen_part",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "pen_actuator_mechanism_AwnN81Q3CEFJ_fkey",
@@ -23605,14 +23050,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "mechanism_product_id"
-      ],
+      "columns": ["mechanism_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen_mechanism",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "pen_actuator_mechanism_u70ck1vADs3R_fkey",
@@ -23622,14 +23063,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "pen_product_id"
-      ],
+      "columns": ["pen_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "pen_compatible_part_pen_product_id_product_detail_pen_id_fkey",
@@ -23639,14 +23076,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "part_product_id"
-      ],
+      "columns": ["part_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen_part",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "pen_compatible_part_rISxx5oKy7nM_fkey",
@@ -23656,14 +23089,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_id"
-      ],
+      "columns": ["product_id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "pen_nose_profile_assignment_product_id_product_id_fkey",
@@ -23673,16 +23102,10 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "concept_id",
-        "namespace"
-      ],
+      "columns": ["concept_id", "namespace"],
       "schemaTo": "public",
       "tableTo": "catalog_terminology_concept",
-      "columnsTo": [
-        "id",
-        "namespace"
-      ],
+      "columnsTo": ["id", "namespace"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "pen_nose_profile_assignment_concept_fk",
@@ -23692,14 +23115,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "part_product_id"
-      ],
+      "columns": ["part_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen_part",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "pen_part_role_assignment_rssYabBnuNXK_fkey",
@@ -23709,16 +23128,10 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "concept_id",
-        "namespace"
-      ],
+      "columns": ["concept_id", "namespace"],
       "schemaTo": "public",
       "tableTo": "catalog_terminology_concept",
-      "columnsTo": [
-        "id",
-        "namespace"
-      ],
+      "columnsTo": ["id", "namespace"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "pen_part_role_assignment_concept_fk",
@@ -23728,14 +23141,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_id"
-      ],
+      "columns": ["product_id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_alias_product_id_product_id_fkey",
@@ -23745,14 +23154,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_pen_id_product_id_fkey",
@@ -23762,14 +23167,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_pen_actuator_id_product_id_fkey",
@@ -23779,14 +23180,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen_part",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_pen_actuator_id_product_detail_pen_part_id_fkey",
@@ -23796,14 +23193,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_pen_clip_id_product_id_fkey",
@@ -23813,14 +23206,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen_part",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_pen_clip_id_product_detail_pen_part_id_fkey",
@@ -23830,14 +23219,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_pen_mechanism_id_product_id_fkey",
@@ -23847,14 +23232,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen_part",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_pen_mechanism_id_product_detail_pen_part_id_fkey",
@@ -23864,14 +23245,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "mechanism_id"
-      ],
+      "columns": ["mechanism_id"],
       "schemaTo": "public",
       "tableTo": "mechanisms",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_detail_pen_mechanism_mechanism_id_mechanisms_id_fkey",
@@ -23881,14 +23258,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_pen_part_id_product_id_fkey",
@@ -23898,14 +23271,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_pen_tip_id_product_id_fkey",
@@ -23915,14 +23284,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen_part",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_pen_tip_id_product_detail_pen_part_id_fkey",
@@ -23932,14 +23297,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_pen_top_cap_id_product_id_fkey",
@@ -23949,14 +23310,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen_part",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_pen_top_cap_id_product_detail_pen_part_id_fkey",
@@ -23966,14 +23323,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_refill_id_product_id_fkey",
@@ -23983,16 +23336,10 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "id",
-        "maker_id"
-      ],
+      "columns": ["id", "maker_id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id",
-        "maker_id"
-      ],
+      "columnsTo": ["id", "maker_id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "product_detail_refill_product_maker_fk",
@@ -24002,14 +23349,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_id"
-      ],
+      "columns": ["product_id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_source_listing_product_id_product_id_fkey",
@@ -24019,14 +23362,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "listing_id"
-      ],
+      "columns": ["listing_id"],
       "schemaTo": "public",
       "tableTo": "catalog_source_listing",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "product_source_listing_wCK2d07s7pgk_fkey",
@@ -24036,14 +23375,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "pen_product_id"
-      ],
+      "columns": ["pen_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_pen",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "refill_compatibility_assertion_dBwQXsNns32G_fkey",
@@ -24053,14 +23388,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "target_group_id"
-      ],
+      "columns": ["target_group_id"],
       "schemaTo": "public",
       "tableTo": "refill_compatibility_group",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "refill_compatibility_assertion_3utQCGns0JPy_fkey",
@@ -24070,14 +23401,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "target_refill_product_id"
-      ],
+      "columns": ["target_refill_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_refill",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "refill_compatibility_assertion_wMIBpVrNvTnw_fkey",
@@ -24087,16 +23414,10 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "concept_id",
-        "namespace"
-      ],
+      "columns": ["concept_id", "namespace"],
       "schemaTo": "public",
       "tableTo": "catalog_terminology_concept",
-      "columnsTo": [
-        "id",
-        "namespace"
-      ],
+      "columnsTo": ["id", "namespace"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "refill_compatibility_group_concept_fk",
@@ -24106,14 +23427,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "group_id"
-      ],
+      "columns": ["group_id"],
       "schemaTo": "public",
       "tableTo": "refill_compatibility_group",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "refill_compatibility_group_membership_9D7Q6pDzNEXk_fkey",
@@ -24123,14 +23440,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "refill_product_id"
-      ],
+      "columns": ["refill_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_refill",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "refill_compatibility_group_membership_CVmATEHViOvi_fkey",
@@ -24140,14 +23453,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "refill_product_id"
-      ],
+      "columns": ["refill_product_id"],
       "schemaTo": "public",
       "tableTo": "product_detail_refill",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "refill_offering_refill_product_id_product_detail_refill_id_fkey",
@@ -24157,14 +23466,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "tip_style_id"
-      ],
+      "columns": ["tip_style_id"],
       "schemaTo": "public",
       "tableTo": "refill_tip_style",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "refill_offering_tip_style_id_refill_tip_style_id_fkey",
@@ -24174,14 +23479,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "ink_color_id"
-      ],
+      "columns": ["ink_color_id"],
       "schemaTo": "public",
       "tableTo": "refill_ink_color",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "refill_offering_ink_color_id_refill_ink_color_id_fkey",
@@ -24191,14 +23492,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "offering_id"
-      ],
+      "columns": ["offering_id"],
       "schemaTo": "public",
       "tableTo": "refill_offering",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "refill_offering_identifier_offering_id_refill_offering_id_fkey",
@@ -24208,14 +23505,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "maker_id"
-      ],
+      "columns": ["maker_id"],
       "schemaTo": "public",
       "tableTo": "makers",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "refill_offering_identifier_maker_id_makers_id_fkey",
@@ -24225,14 +23518,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "version_id"
-      ],
+      "columns": ["version_id"],
       "schemaTo": "public",
       "tableTo": "resource_versions",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "resource_downloads_version_id_resource_versions_id_fkey",
@@ -24242,14 +23531,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "version_id"
-      ],
+      "columns": ["version_id"],
       "schemaTo": "public",
       "tableTo": "resource_versions",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "resource_files_version_id_resource_versions_id_fkey",
@@ -24259,14 +23544,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "resource_id"
-      ],
+      "columns": ["resource_id"],
       "schemaTo": "public",
       "tableTo": "resources",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "resource_images_resource_id_resources_id_fkey",
@@ -24276,14 +23557,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "resource_id"
-      ],
+      "columns": ["resource_id"],
       "schemaTo": "public",
       "tableTo": "resources",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "resource_notifications_resource_id_resources_id_fkey",
@@ -24293,14 +23570,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "category_id"
-      ],
+      "columns": ["category_id"],
       "schemaTo": "public",
       "tableTo": "resource_categories",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "resource_notifications_category_id_resource_categories_id_fkey",
@@ -24310,14 +23583,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "resource_id"
-      ],
+      "columns": ["resource_id"],
       "schemaTo": "public",
       "tableTo": "resources",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "resource_versions_resource_id_resources_id_fkey",
@@ -24327,14 +23596,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "resource_id"
-      ],
+      "columns": ["resource_id"],
       "schemaTo": "public",
       "tableTo": "resources",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "resources_to_categories_resource_id_resources_id_fkey",
@@ -24344,14 +23609,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "category_id"
-      ],
+      "columns": ["category_id"],
       "schemaTo": "public",
       "tableTo": "resource_categories",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "resources_to_categories_category_id_resource_categories_id_fkey",
@@ -24361,14 +23622,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "material_id"
-      ],
+      "columns": ["material_id"],
       "schemaTo": "public",
       "tableTo": "materials",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "material_specific_material_id_materials_id_fkey",
@@ -24378,14 +23635,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "pen_id"
-      ],
+      "columns": ["pen_id"],
       "schemaTo": "public",
       "tableTo": "tmp_autmog_pens",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_autmog_pen_materials_pen_id_tmp_autmog_pens_id_fkey",
@@ -24395,14 +23648,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "material_id"
-      ],
+      "columns": ["material_id"],
       "schemaTo": "public",
       "tableTo": "materials",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "tmp_autmog_pen_materials_material_id_materials_id_fkey",
@@ -24412,14 +23661,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "pen_id"
-      ],
+      "columns": ["pen_id"],
       "schemaTo": "public",
       "tableTo": "tmp_autmog_pens",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_autmog_pen_versions_pen_id_tmp_autmog_pens_id_fkey",
@@ -24429,14 +23674,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_id"
-      ],
+      "columns": ["product_id"],
       "schemaTo": "public",
       "tableTo": "tmp_products",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_autmog_pens_product_id_tmp_products_id_fkey",
@@ -24446,14 +23687,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "maker_id"
-      ],
+      "columns": ["maker_id"],
       "schemaTo": "public",
       "tableTo": "makers",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "tmp_autmog_pens_maker_id_makers_id_fkey",
@@ -24463,14 +23700,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "mechanism_id"
-      ],
+      "columns": ["mechanism_id"],
       "schemaTo": "public",
       "tableTo": "mechanisms",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "tmp_autmog_pens_mechanism_id_mechanisms_id_fkey",
@@ -24480,14 +23713,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "variation_id"
-      ],
+      "columns": ["variation_id"],
       "schemaTo": "public",
       "tableTo": "tmp_grimsmo_knife_variations",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_grimsmo_knife_variation_versions_Sfw2vcf2HSlG_fkey",
@@ -24497,14 +23726,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_variation_id"
-      ],
+      "columns": ["product_variation_id"],
       "schemaTo": "public",
       "tableTo": "tmp_product_variations",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_grimsmo_knife_variations_HAdtJPHU7GXo_fkey",
@@ -24514,14 +23739,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "knife_id"
-      ],
+      "columns": ["knife_id"],
       "schemaTo": "public",
       "tableTo": "tmp_grimsmo_knives",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_grimsmo_knife_variations_GkWd118zgXEL_fkey",
@@ -24531,14 +23752,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "knife_id"
-      ],
+      "columns": ["knife_id"],
       "schemaTo": "public",
       "tableTo": "tmp_grimsmo_knives",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_grimsmo_knife_versions_knife_id_tmp_grimsmo_knives_id_fkey",
@@ -24548,14 +23765,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_id"
-      ],
+      "columns": ["product_id"],
       "schemaTo": "public",
       "tableTo": "tmp_products",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_grimsmo_knives_product_id_tmp_products_id_fkey",
@@ -24565,14 +23778,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "maker_id"
-      ],
+      "columns": ["maker_id"],
       "schemaTo": "public",
       "tableTo": "makers",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "tmp_grimsmo_knives_maker_id_makers_id_fkey",
@@ -24582,14 +23791,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "variation_id"
-      ],
+      "columns": ["variation_id"],
       "schemaTo": "public",
       "tableTo": "tmp_grimsmo_pen_variations",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_grimsmo_pen_variation_versions_wd16MtMy7jPK_fkey",
@@ -24599,14 +23804,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_variation_id"
-      ],
+      "columns": ["product_variation_id"],
       "schemaTo": "public",
       "tableTo": "tmp_product_variations",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_grimsmo_pen_variations_1ti7OOX2KSFu_fkey",
@@ -24616,14 +23817,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "pen_id"
-      ],
+      "columns": ["pen_id"],
       "schemaTo": "public",
       "tableTo": "tmp_grimsmo_pens",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_grimsmo_pen_variations_pen_id_tmp_grimsmo_pens_id_fkey",
@@ -24633,14 +23830,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "pen_id"
-      ],
+      "columns": ["pen_id"],
       "schemaTo": "public",
       "tableTo": "tmp_grimsmo_pens",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_grimsmo_pen_versions_pen_id_tmp_grimsmo_pens_id_fkey",
@@ -24650,14 +23843,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_id"
-      ],
+      "columns": ["product_id"],
       "schemaTo": "public",
       "tableTo": "tmp_products",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_grimsmo_pens_product_id_tmp_products_id_fkey",
@@ -24667,14 +23856,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "maker_id"
-      ],
+      "columns": ["maker_id"],
       "schemaTo": "public",
       "tableTo": "makers",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "tmp_grimsmo_pens_maker_id_makers_id_fkey",
@@ -24684,14 +23869,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_id"
-      ],
+      "columns": ["product_id"],
       "schemaTo": "public",
       "tableTo": "tmp_products",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_images_product_id_tmp_products_id_fkey",
@@ -24701,14 +23882,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_variation_id"
-      ],
+      "columns": ["product_variation_id"],
       "schemaTo": "public",
       "tableTo": "tmp_product_variations",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_images_product_variation_id_tmp_product_variations_id_fkey",
@@ -24718,16 +23895,10 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "product_variation_id",
-        "product_id"
-      ],
+      "columns": ["product_variation_id", "product_id"],
       "schemaTo": "public",
       "tableTo": "tmp_product_variations",
-      "columnsTo": [
-        "id",
-        "product_id"
-      ],
+      "columnsTo": ["id", "product_id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "name": "tmp_images_product_variation_product_fk",
@@ -24737,14 +23908,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_id"
-      ],
+      "columns": ["product_id"],
       "schemaTo": "public",
       "tableTo": "tmp_products",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_product_product_types_product_id_tmp_products_id_fkey",
@@ -24754,14 +23921,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_type_id"
-      ],
+      "columns": ["product_type_id"],
       "schemaTo": "public",
       "tableTo": "product_types",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "tmp_product_product_types_product_type_id_product_types_id_fkey",
@@ -24771,14 +23934,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_id"
-      ],
+      "columns": ["product_id"],
       "schemaTo": "public",
       "tableTo": "tmp_products",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "tmp_product_variations_product_id_tmp_products_id_fkey",
@@ -24788,14 +23947,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "generation_id"
-      ],
+      "columns": ["generation_id"],
       "schemaTo": "public",
       "tableTo": "public_trends_generation",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "public_collection_item_material_trend_sn5exnLpymwD_fkey",
@@ -24805,14 +23960,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_type_id"
-      ],
+      "columns": ["product_type_id"],
       "schemaTo": "public",
       "tableTo": "product_types",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "public_collection_item_material_trend_krpLSMDjjvxf_fkey",
@@ -24822,14 +23973,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "material_id"
-      ],
+      "columns": ["material_id"],
       "schemaTo": "public",
       "tableTo": "materials",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "public_collection_item_material_trend_SechbZRIGqMb_fkey",
@@ -24839,16 +23986,10 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "material_id",
-        "material_specific_id"
-      ],
+      "columns": ["material_id", "material_specific_id"],
       "schemaTo": "public",
       "tableTo": "material_specific",
-      "columnsTo": [
-        "material_id",
-        "id"
-      ],
+      "columnsTo": ["material_id", "id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "public_collection_item_material_trend_specific_parent_fk",
@@ -24858,14 +23999,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "generation_id"
-      ],
+      "columns": ["generation_id"],
       "schemaTo": "public",
       "tableTo": "public_trends_generation",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "public_collection_item_product_type_trend_FpBU2EZvlJ3Q_fkey",
@@ -24875,14 +24012,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_type_id"
-      ],
+      "columns": ["product_type_id"],
       "schemaTo": "public",
       "tableTo": "product_types",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "public_collection_item_product_type_trend_KaRzZfyKndH6_fkey",
@@ -24892,14 +24025,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "generation_id"
-      ],
+      "columns": ["generation_id"],
       "schemaTo": "public",
       "tableTo": "public_trends_generation",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "public_collection_item_status_trend_8Oc8258x25ck_fkey",
@@ -24909,14 +24038,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_id"
-      ],
+      "columns": ["product_id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "public_collection_item_status_trend_product_id_product_id_fkey",
@@ -24926,14 +24051,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "generation_id"
-      ],
+      "columns": ["generation_id"],
       "schemaTo": "public",
       "tableTo": "public_trends_generation",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "public_collection_lifecycle_trend_B21zEUrOikfo_fkey",
@@ -24943,14 +24064,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_type_id"
-      ],
+      "columns": ["product_type_id"],
       "schemaTo": "public",
       "tableTo": "product_types",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "public_collection_lifecycle_trend_lg67Fh7o2UUY_fkey",
@@ -24960,14 +24077,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "maker_id"
-      ],
+      "columns": ["maker_id"],
       "schemaTo": "public",
       "tableTo": "makers",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "public_collection_lifecycle_trend_maker_id_makers_id_fkey",
@@ -24977,14 +24090,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "material_id"
-      ],
+      "columns": ["material_id"],
       "schemaTo": "public",
       "tableTo": "materials",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "public_collection_lifecycle_trend_material_id_materials_id_fkey",
@@ -24994,14 +24103,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "generation_id"
-      ],
+      "columns": ["generation_id"],
       "schemaTo": "public",
       "tableTo": "public_trends_generation",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "public_collection_maker_product_trend_otjwJFErhfam_fkey",
@@ -25011,14 +24116,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_type_id"
-      ],
+      "columns": ["product_type_id"],
       "schemaTo": "public",
       "tableTo": "product_types",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "public_collection_maker_product_trend_gxE454wl2oaY_fkey",
@@ -25028,14 +24129,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "material_id"
-      ],
+      "columns": ["material_id"],
       "schemaTo": "public",
       "tableTo": "materials",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "public_collection_maker_product_trend_OkqzohKKpjpU_fkey",
@@ -25045,14 +24142,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "maker_id"
-      ],
+      "columns": ["maker_id"],
       "schemaTo": "public",
       "tableTo": "makers",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "public_collection_maker_product_trend_maker_id_makers_id_fkey",
@@ -25062,14 +24155,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_id"
-      ],
+      "columns": ["product_id"],
       "schemaTo": "public",
       "tableTo": "product",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "public_collection_maker_product_trend_V97dcnKSS7KH_fkey",
@@ -25079,16 +24168,10 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "material_id",
-        "material_specific_id"
-      ],
+      "columns": ["material_id", "material_specific_id"],
       "schemaTo": "public",
       "tableTo": "material_specific",
-      "columnsTo": [
-        "material_id",
-        "id"
-      ],
+      "columnsTo": ["material_id", "id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "public_collection_maker_product_trend_specific_parent_fk",
@@ -25098,14 +24181,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "generation_id"
-      ],
+      "columns": ["generation_id"],
       "schemaTo": "public",
       "tableTo": "public_trends_generation",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "public_part_accessory_product_type_trend_NpiaO5DL99qC_fkey",
@@ -25115,14 +24194,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "product_type_id"
-      ],
+      "columns": ["product_type_id"],
       "schemaTo": "public",
       "tableTo": "product_types",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "RESTRICT",
       "name": "public_part_accessory_product_type_trend_BNA14p2Zt49O_fkey",
@@ -25132,14 +24207,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "session_id"
-      ],
+      "columns": ["session_id"],
       "schemaTo": "public",
       "tableTo": "upload_session",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "upload_file_session_id_upload_session_id_fkey",
@@ -25149,14 +24220,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "user_settings_user_id_users_id_fkey",
@@ -25166,14 +24233,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "schemaTo": "public",
       "tableTo": "users",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "user_ban_user_id_users_id_fkey",
@@ -25182,11 +24245,7 @@
       "table": "user_ban"
     },
     {
-      "columns": [
-        "collection_item_id",
-        "status",
-        "is_public"
-      ],
+      "columns": ["collection_item_id", "status", "is_public"],
       "nameExplicit": false,
       "name": "collection_item_status_pkey",
       "entityType": "pks",
@@ -25194,10 +24253,7 @@
       "table": "collection_item_status"
     },
     {
-      "columns": [
-        "finish_option_id",
-        "color_id"
-      ],
+      "columns": ["finish_option_id", "color_id"],
       "nameExplicit": false,
       "name": "finish_option_color_pkey",
       "entityType": "pks",
@@ -25205,10 +24261,7 @@
       "table": "finish_option_color"
     },
     {
-      "columns": [
-        "finish_option_id",
-        "finish_id"
-      ],
+      "columns": ["finish_option_id", "finish_id"],
       "nameExplicit": false,
       "name": "finish_option_finish_pkey",
       "entityType": "pks",
@@ -25216,10 +24269,7 @@
       "table": "finish_option_finish"
     },
     {
-      "columns": [
-        "feedback_id",
-        "voter_clerk_id"
-      ],
+      "columns": ["feedback_id", "voter_clerk_id"],
       "nameExplicit": false,
       "name": "feedback_votes_pkey",
       "entityType": "pks",
@@ -25227,10 +24277,7 @@
       "table": "feedback_votes"
     },
     {
-      "columns": [
-        "pen_product_id",
-        "nib_product_id"
-      ],
+      "columns": ["pen_product_id", "nib_product_id"],
       "nameExplicit": false,
       "name": "fountain_pen_compatible_nib_pkey",
       "entityType": "pks",
@@ -25238,10 +24285,7 @@
       "table": "fountain_pen_compatible_nib"
     },
     {
-      "columns": [
-        "pen_product_id",
-        "mechanism_id"
-      ],
+      "columns": ["pen_product_id", "mechanism_id"],
       "nameExplicit": false,
       "name": "fountain_pen_filling_mechanism_assignment_pkey",
       "entityType": "pks",
@@ -25249,10 +24293,7 @@
       "table": "fountain_pen_filling_mechanism_assignment"
     },
     {
-      "columns": [
-        "section_option_id",
-        "nib_product_id"
-      ],
+      "columns": ["section_option_id", "nib_product_id"],
       "nameExplicit": false,
       "name": "fountain_pen_section_compatible_nib_pkey",
       "entityType": "pks",
@@ -25260,10 +24301,7 @@
       "table": "fountain_pen_section_compatible_nib"
     },
     {
-      "columns": [
-        "nib_product_id",
-        "mount_id"
-      ],
+      "columns": ["nib_product_id", "mount_id"],
       "nameExplicit": false,
       "name": "nib_mount_compatibility_pkey",
       "entityType": "pks",
@@ -25271,10 +24309,7 @@
       "table": "nib_mount_compatibility"
     },
     {
-      "columns": [
-        "nib_product_id",
-        "metal_id"
-      ],
+      "columns": ["nib_product_id", "metal_id"],
       "nameExplicit": false,
       "name": "nib_plating_metal_offering_pkey",
       "entityType": "pks",
@@ -25282,10 +24317,7 @@
       "table": "nib_plating_metal_offering"
     },
     {
-      "columns": [
-        "nib_product_id",
-        "style"
-      ],
+      "columns": ["nib_product_id", "style"],
       "nameExplicit": false,
       "name": "nib_plating_style_offering_pkey",
       "entityType": "pks",
@@ -25293,10 +24325,7 @@
       "table": "nib_plating_style_offering"
     },
     {
-      "columns": [
-        "nib_product_id",
-        "width_id"
-      ],
+      "columns": ["nib_product_id", "width_id"],
       "nameExplicit": false,
       "name": "nib_width_offering_pkey",
       "entityType": "pks",
@@ -25304,10 +24333,7 @@
       "table": "nib_width_offering"
     },
     {
-      "columns": [
-        "pen_collection_item_id",
-        "part_collection_item_id"
-      ],
+      "columns": ["pen_collection_item_id", "part_collection_item_id"],
       "nameExplicit": false,
       "name": "collection_item_installed_pen_part_pkey",
       "entityType": "pks",
@@ -25315,10 +24341,7 @@
       "table": "collection_item_installed_pen_part"
     },
     {
-      "columns": [
-        "actuator_product_id",
-        "mechanism_product_id"
-      ],
+      "columns": ["actuator_product_id", "mechanism_product_id"],
       "nameExplicit": false,
       "name": "pen_actuator_mechanism_pkey",
       "entityType": "pks",
@@ -25326,10 +24349,7 @@
       "table": "pen_actuator_mechanism"
     },
     {
-      "columns": [
-        "pen_product_id",
-        "part_product_id"
-      ],
+      "columns": ["pen_product_id", "part_product_id"],
       "nameExplicit": false,
       "name": "pen_compatible_part_pkey",
       "entityType": "pks",
@@ -25337,10 +24357,7 @@
       "table": "pen_compatible_part"
     },
     {
-      "columns": [
-        "part_product_id",
-        "concept_id"
-      ],
+      "columns": ["part_product_id", "concept_id"],
       "nameExplicit": false,
       "name": "pen_part_role_assignment_pkey",
       "entityType": "pks",
@@ -25348,10 +24365,7 @@
       "table": "pen_part_role_assignment"
     },
     {
-      "columns": [
-        "resource_id",
-        "category_id"
-      ],
+      "columns": ["resource_id", "category_id"],
       "nameExplicit": false,
       "name": "resources_to_categories_pkey",
       "entityType": "pks",
@@ -25359,10 +24373,7 @@
       "table": "resources_to_categories"
     },
     {
-      "columns": [
-        "pen_id",
-        "material_id"
-      ],
+      "columns": ["pen_id", "material_id"],
       "nameExplicit": true,
       "name": "tmp_autmog_pen_materials_pk",
       "entityType": "pks",
@@ -25370,10 +24381,7 @@
       "table": "tmp_autmog_pen_materials"
     },
     {
-      "columns": [
-        "product_id",
-        "product_type_id"
-      ],
+      "columns": ["product_id", "product_type_id"],
       "nameExplicit": true,
       "name": "tmp_product_product_types_pk",
       "entityType": "pks",
@@ -25381,10 +24389,7 @@
       "table": "tmp_product_product_types"
     },
     {
-      "columns": [
-        "kind",
-        "source_id"
-      ],
+      "columns": ["kind", "source_id"],
       "nameExplicit": false,
       "name": "search_documents_pkey",
       "entityType": "pks",
@@ -25392,10 +24397,7 @@
       "table": "search_documents"
     },
     {
-      "columns": [
-        "generation_id",
-        "product_type_id"
-      ],
+      "columns": ["generation_id", "product_type_id"],
       "nameExplicit": false,
       "name": "public_collection_item_product_type_trend_pkey",
       "entityType": "pks",
@@ -25403,10 +24405,7 @@
       "table": "public_collection_item_product_type_trend"
     },
     {
-      "columns": [
-        "generation_id",
-        "product_type_id"
-      ],
+      "columns": ["generation_id", "product_type_id"],
       "nameExplicit": false,
       "name": "public_part_accessory_product_type_trend_pkey",
       "entityType": "pks",
@@ -25414,9 +24413,7 @@
       "table": "public_part_accessory_product_type_trend"
     },
     {
-      "columns": [
-        "delivery_key"
-      ],
+      "columns": ["delivery_key"],
       "nameExplicit": false,
       "name": "audit_delivery_pkey",
       "schema": "public",
@@ -25424,9 +24421,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "audit_event_pkey",
       "schema": "public",
@@ -25434,9 +24429,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "audit_export_pkey",
       "schema": "public",
@@ -25444,9 +24437,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "catalog_manifest_application_pkey",
       "schema": "public",
@@ -25454,9 +24445,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "catalog_manifest_object_pkey",
       "schema": "public",
@@ -25464,9 +24453,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "catalog_manifest_record_pkey",
       "schema": "public",
@@ -25474,9 +24461,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "catalog_terminology_alias_pkey",
       "schema": "public",
@@ -25484,9 +24469,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_detail_slider_pkey",
       "schema": "public",
@@ -25494,9 +24477,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_detail_slider_insert_pkey",
       "schema": "public",
@@ -25504,9 +24485,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_detail_slider_plate_pkey",
       "schema": "public",
@@ -25514,9 +24493,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_detail_spinner_pkey",
       "schema": "public",
@@ -25524,9 +24501,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_detail_spinner_button_pkey",
       "schema": "public",
@@ -25534,9 +24509,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_image_pkey",
       "schema": "public",
@@ -25544,9 +24517,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_item_pkey",
       "schema": "public",
@@ -25554,9 +24525,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_item_image_pkey",
       "schema": "public",
@@ -25564,9 +24533,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_item_material_pkey",
       "schema": "public",
@@ -25574,9 +24541,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_item_note_pkey",
       "schema": "public",
@@ -25584,9 +24549,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_item_ownership_period_pkey",
       "schema": "public",
@@ -25594,9 +24557,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "color_pkey",
       "schema": "public",
@@ -25604,9 +24565,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "color_effect_pkey",
       "schema": "public",
@@ -25614,9 +24573,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "finish_pkey",
       "schema": "public",
@@ -25624,9 +24581,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "finish_option_pkey",
       "schema": "public",
@@ -25634,9 +24589,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "maker_image_pkey",
       "schema": "public",
@@ -25644,9 +24597,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "maker_link_pkey",
       "schema": "public",
@@ -25654,9 +24605,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "material_image_pkey",
       "schema": "public",
@@ -25664,9 +24613,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "pattern_pkey",
       "schema": "public",
@@ -25674,9 +24621,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_pkey",
       "schema": "public",
@@ -25684,9 +24629,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_detail_slider_pkey",
       "schema": "public",
@@ -25694,9 +24637,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_detail_slider_insert_pkey",
       "schema": "public",
@@ -25704,9 +24645,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_detail_slider_plate_pkey",
       "schema": "public",
@@ -25714,9 +24653,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_detail_spinner_pkey",
       "schema": "public",
@@ -25724,9 +24661,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_detail_spinner_button_pkey",
       "schema": "public",
@@ -25734,9 +24669,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_image_pkey",
       "schema": "public",
@@ -25744,9 +24677,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_link_pkey",
       "schema": "public",
@@ -25754,9 +24685,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_material_pkey",
       "schema": "public",
@@ -25764,9 +24693,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_material_component_pkey",
       "schema": "public",
@@ -25774,9 +24701,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "slider_magnet_preset_pkey",
       "schema": "public",
@@ -25784,9 +24709,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "user_collection_pkey",
       "schema": "public",
@@ -25794,9 +24717,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "erasure_request_pkey",
       "schema": "public",
@@ -25804,9 +24725,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "feature_flag_user_overrides_pkey",
       "schema": "public",
@@ -25814,9 +24733,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "feature_flags_pkey",
       "schema": "public",
@@ -25824,9 +24741,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "feedback_pkey",
       "schema": "public",
@@ -25834,9 +24749,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "feedback_notifications_pkey",
       "schema": "public",
@@ -25844,9 +24757,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_detail_fountain_pen_pkey",
       "schema": "public",
@@ -25854,9 +24765,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_detail_nib_pkey",
       "schema": "public",
@@ -25864,9 +24773,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "fountain_pen_connector_family_pkey",
       "schema": "public",
@@ -25874,9 +24781,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "fountain_pen_converter_pkey",
       "schema": "public",
@@ -25884,9 +24789,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "fountain_pen_filling_mechanism_pkey",
       "schema": "public",
@@ -25894,9 +24797,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "fountain_pen_finial_option_pkey",
       "schema": "public",
@@ -25904,9 +24805,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "fountain_pen_section_option_pkey",
       "schema": "public",
@@ -25914,9 +24813,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "nib_mount_pkey",
       "schema": "public",
@@ -25924,9 +24821,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "nib_plating_metal_pkey",
       "schema": "public",
@@ -25934,9 +24829,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "nib_plating_style_pkey",
       "schema": "public",
@@ -25944,9 +24837,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "nib_width_pkey",
       "schema": "public",
@@ -25954,9 +24845,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_detail_fountain_pen_pkey",
       "schema": "public",
@@ -25964,9 +24853,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_detail_nib_pkey",
       "schema": "public",
@@ -25974,9 +24861,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "user_notifications_pkey",
       "schema": "public",
@@ -25984,9 +24869,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "catalog_source_image_pkey",
       "schema": "public",
@@ -25994,9 +24877,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "catalog_source_listing_pkey",
       "schema": "public",
@@ -26004,9 +24885,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "catalog_terminology_concept_pkey",
       "schema": "public",
@@ -26014,9 +24893,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_detail_pen_pkey",
       "schema": "public",
@@ -26024,9 +24901,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_detail_pen_actuator_pkey",
       "schema": "public",
@@ -26034,9 +24909,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_detail_pen_clip_pkey",
       "schema": "public",
@@ -26044,9 +24917,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_detail_pen_mechanism_pkey",
       "schema": "public",
@@ -26054,9 +24925,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_detail_pen_tip_pkey",
       "schema": "public",
@@ -26064,9 +24933,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "collection_detail_pen_top_cap_pkey",
       "schema": "public",
@@ -26074,9 +24941,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "product_id"
-      ],
+      "columns": ["product_id"],
       "nameExplicit": false,
       "name": "pen_nose_profile_assignment_pkey",
       "schema": "public",
@@ -26084,9 +24949,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_alias_pkey",
       "schema": "public",
@@ -26094,9 +24957,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_detail_pen_pkey",
       "schema": "public",
@@ -26104,9 +24965,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_detail_pen_actuator_pkey",
       "schema": "public",
@@ -26114,9 +24973,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_detail_pen_clip_pkey",
       "schema": "public",
@@ -26124,9 +24981,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_detail_pen_mechanism_pkey",
       "schema": "public",
@@ -26134,9 +24989,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_detail_pen_part_pkey",
       "schema": "public",
@@ -26144,9 +24997,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_detail_pen_tip_pkey",
       "schema": "public",
@@ -26154,9 +25005,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_detail_pen_top_cap_pkey",
       "schema": "public",
@@ -26164,9 +25013,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_detail_refill_pkey",
       "schema": "public",
@@ -26174,9 +25021,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "listing_id"
-      ],
+      "columns": ["listing_id"],
       "nameExplicit": false,
       "name": "product_source_listing_pkey",
       "schema": "public",
@@ -26184,9 +25029,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "refill_compatibility_assertion_pkey",
       "schema": "public",
@@ -26194,9 +25037,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "refill_compatibility_group_pkey",
       "schema": "public",
@@ -26204,9 +25045,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "refill_compatibility_group_membership_pkey",
       "schema": "public",
@@ -26214,9 +25053,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "refill_ink_color_pkey",
       "schema": "public",
@@ -26224,9 +25061,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "refill_offering_pkey",
       "schema": "public",
@@ -26234,9 +25069,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "refill_offering_identifier_pkey",
       "schema": "public",
@@ -26244,9 +25077,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "refill_tip_style_pkey",
       "schema": "public",
@@ -26254,9 +25085,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "resource_categories_pkey",
       "schema": "public",
@@ -26264,9 +25093,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "resource_downloads_pkey",
       "schema": "public",
@@ -26274,9 +25101,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "resource_files_pkey",
       "schema": "public",
@@ -26284,9 +25109,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "resource_images_pkey",
       "schema": "public",
@@ -26294,9 +25117,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "resource_notifications_pkey",
       "schema": "public",
@@ -26304,9 +25125,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "resource_versions_pkey",
       "schema": "public",
@@ -26314,9 +25133,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "resources_pkey",
       "schema": "public",
@@ -26324,9 +25141,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "makers_pkey",
       "schema": "public",
@@ -26334,9 +25149,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "materials_pkey",
       "schema": "public",
@@ -26344,9 +25157,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "material_specific_pkey",
       "schema": "public",
@@ -26354,9 +25165,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "mechanisms_pkey",
       "schema": "public",
@@ -26364,9 +25173,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "product_types_pkey",
       "schema": "public",
@@ -26374,9 +25181,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "scraper_runs_pkey",
       "schema": "public",
@@ -26384,9 +25189,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "tmp_autmog_pen_versions_pkey",
       "schema": "public",
@@ -26394,9 +25197,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "tmp_autmog_pens_pkey",
       "schema": "public",
@@ -26404,9 +25205,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "tmp_grimsmo_knife_variation_versions_pkey",
       "schema": "public",
@@ -26414,9 +25213,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "tmp_grimsmo_knife_variations_pkey",
       "schema": "public",
@@ -26424,9 +25221,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "tmp_grimsmo_knife_versions_pkey",
       "schema": "public",
@@ -26434,9 +25229,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "tmp_grimsmo_knives_pkey",
       "schema": "public",
@@ -26444,9 +25237,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "tmp_grimsmo_pen_variation_versions_pkey",
       "schema": "public",
@@ -26454,9 +25245,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "tmp_grimsmo_pen_variations_pkey",
       "schema": "public",
@@ -26464,9 +25253,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "tmp_grimsmo_pen_versions_pkey",
       "schema": "public",
@@ -26474,9 +25261,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "tmp_grimsmo_pens_pkey",
       "schema": "public",
@@ -26484,9 +25269,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "tmp_images_pkey",
       "schema": "public",
@@ -26494,9 +25277,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "tmp_product_variations_pkey",
       "schema": "public",
@@ -26504,9 +25285,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "tmp_products_pkey",
       "schema": "public",
@@ -26514,9 +25293,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "public_collection_item_material_trend_pkey",
       "schema": "public",
@@ -26524,9 +25301,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "public_collection_item_status_trend_pkey",
       "schema": "public",
@@ -26534,9 +25309,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "public_collection_lifecycle_trend_pkey",
       "schema": "public",
@@ -26544,9 +25317,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "public_collection_maker_product_trend_pkey",
       "schema": "public",
@@ -26554,9 +25325,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "public_trends_generation_pkey",
       "schema": "public",
@@ -26564,9 +25333,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "object_path"
-      ],
+      "columns": ["object_path"],
       "nameExplicit": false,
       "name": "storage_object_deletion_pkey",
       "schema": "public",
@@ -26574,9 +25341,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "upload_file_pkey",
       "schema": "public",
@@ -26584,9 +25349,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "upload_session_pkey",
       "schema": "public",
@@ -26594,9 +25357,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "nameExplicit": false,
       "name": "user_settings_pkey",
       "schema": "public",
@@ -26604,9 +25365,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "users_pkey",
       "schema": "public",
@@ -26614,9 +25373,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "user_id"
-      ],
+      "columns": ["user_id"],
       "nameExplicit": false,
       "name": "user_ban_pkey",
       "schema": "public",
@@ -26625,11 +25382,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "maker_id",
-        "canonical_namespace",
-        "normalized_value"
-      ],
+      "columns": ["maker_id", "canonical_namespace", "normalized_value"],
       "nullsNotDistinct": true,
       "name": "catalog_terminology_alias_scope_value_unique",
       "entityType": "uniques",
@@ -26638,9 +25391,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "object_path"
-      ],
+      "columns": ["object_path"],
       "nullsNotDistinct": false,
       "name": "collection_image_object_path_unique",
       "entityType": "uniques",
@@ -26649,10 +25400,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "collection_id",
-        "sha256"
-      ],
+      "columns": ["collection_id", "sha256"],
       "nullsNotDistinct": false,
       "name": "collection_image_collection_hash_unique",
       "entityType": "uniques",
@@ -26661,9 +25409,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "object_path"
-      ],
+      "columns": ["object_path"],
       "nullsNotDistinct": false,
       "name": "collection_item_image_object_path_unique",
       "entityType": "uniques",
@@ -26672,10 +25418,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "collection_item_id",
-        "sha256"
-      ],
+      "columns": ["collection_item_id", "sha256"],
       "nullsNotDistinct": false,
       "name": "collection_item_image_item_hash_unique",
       "entityType": "uniques",
@@ -26684,11 +25427,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "collection_item_id",
-        "material_id",
-        "material_specific_id"
-      ],
+      "columns": ["collection_item_id", "material_id", "material_specific_id"],
       "nullsNotDistinct": true,
       "name": "collection_item_material_unique",
       "entityType": "uniques",
@@ -26697,10 +25436,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "collection_item_id",
-        "normalized_name"
-      ],
+      "columns": ["collection_item_id", "normalized_name"],
       "nullsNotDistinct": false,
       "name": "collection_item_note_name_unique",
       "entityType": "uniques",
@@ -26709,10 +25445,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "id",
-        "product_id"
-      ],
+      "columns": ["id", "product_id"],
       "nullsNotDistinct": false,
       "name": "finish_option_id_product_unique",
       "entityType": "uniques",
@@ -26721,9 +25454,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "object_path"
-      ],
+      "columns": ["object_path"],
       "nullsNotDistinct": false,
       "name": "maker_image_object_path_unique",
       "entityType": "uniques",
@@ -26732,10 +25463,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "maker_id",
-        "sha256"
-      ],
+      "columns": ["maker_id", "sha256"],
       "nullsNotDistinct": false,
       "name": "maker_image_maker_hash_unique",
       "entityType": "uniques",
@@ -26744,10 +25472,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "maker_id",
-        "url"
-      ],
+      "columns": ["maker_id", "url"],
       "nullsNotDistinct": false,
       "name": "maker_link_maker_url_unique",
       "entityType": "uniques",
@@ -26756,9 +25481,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "object_path"
-      ],
+      "columns": ["object_path"],
       "nullsNotDistinct": false,
       "name": "material_image_object_path_unique",
       "entityType": "uniques",
@@ -26767,11 +25490,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "material_id",
-        "material_specific_id",
-        "sha256"
-      ],
+      "columns": ["material_id", "material_specific_id", "sha256"],
       "nullsNotDistinct": true,
       "name": "material_image_scope_hash_unique",
       "entityType": "uniques",
@@ -26780,10 +25499,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "id",
-        "maker_id"
-      ],
+      "columns": ["id", "maker_id"],
       "nullsNotDistinct": false,
       "name": "product_id_maker_unique",
       "entityType": "uniques",
@@ -26792,9 +25508,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "object_path"
-      ],
+      "columns": ["object_path"],
       "nullsNotDistinct": false,
       "name": "product_image_object_path_unique",
       "entityType": "uniques",
@@ -26803,10 +25517,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "product_id",
-        "sha256"
-      ],
+      "columns": ["product_id", "sha256"],
       "nullsNotDistinct": false,
       "name": "product_image_product_hash_unique",
       "entityType": "uniques",
@@ -26815,10 +25526,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "product_id",
-        "url"
-      ],
+      "columns": ["product_id", "url"],
       "nullsNotDistinct": false,
       "name": "product_link_product_url_unique",
       "entityType": "uniques",
@@ -26827,10 +25535,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "id",
-        "product_id"
-      ],
+      "columns": ["id", "product_id"],
       "nullsNotDistinct": false,
       "name": "product_material_id_product_unique",
       "entityType": "uniques",
@@ -26839,11 +25544,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "product_material_id",
-        "material_id",
-        "material_specific_id"
-      ],
+      "columns": ["product_material_id", "material_id", "material_specific_id"],
       "nullsNotDistinct": true,
       "name": "product_material_component_unique",
       "entityType": "uniques",
@@ -26852,9 +25553,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "normalized_name"
-      ],
+      "columns": ["normalized_name"],
       "nullsNotDistinct": false,
       "name": "slider_magnet_preset_normalized_name_unique",
       "entityType": "uniques",
@@ -26863,10 +25562,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "id",
-        "owner_id"
-      ],
+      "columns": ["id", "owner_id"],
       "nullsNotDistinct": false,
       "name": "user_collection_id_owner_unique",
       "entityType": "uniques",
@@ -26875,10 +25571,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "owner_id",
-        "normalized_name"
-      ],
+      "columns": ["owner_id", "normalized_name"],
       "nullsNotDistinct": false,
       "name": "user_collection_owner_name_unique",
       "entityType": "uniques",
@@ -26887,11 +25580,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "flag_id",
-        "user_id",
-        "source"
-      ],
+      "columns": ["flag_id", "user_id", "source"],
       "nullsNotDistinct": false,
       "name": "feature_flag_user_overrides_flag_user_source_unique",
       "entityType": "uniques",
@@ -26900,10 +25589,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "id",
-        "pen_product_id"
-      ],
+      "columns": ["id", "pen_product_id"],
       "nullsNotDistinct": false,
       "name": "fountain_pen_finial_option_id_pen_unique",
       "entityType": "uniques",
@@ -26912,10 +25598,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "id",
-        "pen_product_id"
-      ],
+      "columns": ["id", "pen_product_id"],
       "nullsNotDistinct": false,
       "name": "fountain_pen_section_option_id_pen_unique",
       "entityType": "uniques",
@@ -26924,10 +25607,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "send_id",
-        "user_id"
-      ],
+      "columns": ["send_id", "user_id"],
       "nullsNotDistinct": false,
       "name": "user_notifications_send_id_user_id_unique",
       "entityType": "uniques",
@@ -26936,10 +25616,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "listing_id",
-        "source_image_id"
-      ],
+      "columns": ["listing_id", "source_image_id"],
       "nullsNotDistinct": false,
       "name": "catalog_source_image_listing_identity_unique",
       "entityType": "uniques",
@@ -26948,10 +25625,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "listing_id",
-        "product_image_id"
-      ],
+      "columns": ["listing_id", "product_image_id"],
       "nullsNotDistinct": false,
       "name": "catalog_source_image_listing_product_image_unique",
       "entityType": "uniques",
@@ -26974,10 +25648,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "id",
-        "namespace"
-      ],
+      "columns": ["id", "namespace"],
       "nullsNotDistinct": false,
       "name": "catalog_terminology_concept_id_namespace_unique",
       "entityType": "uniques",
@@ -26986,10 +25657,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "namespace",
-        "key"
-      ],
+      "columns": ["namespace", "key"],
       "nullsNotDistinct": false,
       "name": "catalog_terminology_concept_namespace_key_unique",
       "entityType": "uniques",
@@ -26998,10 +25666,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "namespace",
-        "normalized_canonical_label"
-      ],
+      "columns": ["namespace", "normalized_canonical_label"],
       "nullsNotDistinct": false,
       "name": "catalog_terminology_concept_namespace_label_unique",
       "entityType": "uniques",
@@ -27022,9 +25687,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "part_collection_item_id"
-      ],
+      "columns": ["part_collection_item_id"],
       "nullsNotDistinct": false,
       "name": "collection_item_installed_pen_part_part_unique",
       "entityType": "uniques",
@@ -27033,10 +25696,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "product_id",
-        "normalized_value"
-      ],
+      "columns": ["product_id", "normalized_value"],
       "nullsNotDistinct": false,
       "name": "product_alias_product_value_unique",
       "entityType": "uniques",
@@ -27045,10 +25705,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "maker_id",
-        "normalized_model"
-      ],
+      "columns": ["maker_id", "normalized_model"],
       "nullsNotDistinct": false,
       "name": "product_detail_refill_maker_model_unique",
       "entityType": "uniques",
@@ -27070,9 +25727,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "concept_id"
-      ],
+      "columns": ["concept_id"],
       "nullsNotDistinct": false,
       "name": "refill_compatibility_group_concept_unique",
       "entityType": "uniques",
@@ -27081,10 +25736,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "group_id",
-        "refill_product_id"
-      ],
+      "columns": ["group_id", "refill_product_id"],
       "nullsNotDistinct": false,
       "name": "refill_compatibility_group_membership_unique",
       "entityType": "uniques",
@@ -27093,9 +25745,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "slug"
-      ],
+      "columns": ["slug"],
       "nullsNotDistinct": false,
       "name": "refill_ink_color_slug_unique",
       "entityType": "uniques",
@@ -27118,10 +25768,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "id",
-        "refill_product_id"
-      ],
+      "columns": ["id", "refill_product_id"],
       "nullsNotDistinct": false,
       "name": "refill_offering_id_refill_unique",
       "entityType": "uniques",
@@ -27130,11 +25777,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "maker_id",
-        "kind",
-        "comparison_value"
-      ],
+      "columns": ["maker_id", "kind", "comparison_value"],
       "nullsNotDistinct": false,
       "name": "refill_offering_identifier_value_unique",
       "entityType": "uniques",
@@ -27143,9 +25786,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "slug"
-      ],
+      "columns": ["slug"],
       "nullsNotDistinct": false,
       "name": "refill_tip_style_slug_unique",
       "entityType": "uniques",
@@ -27154,10 +25795,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "version_id",
-        "user_clerk_id"
-      ],
+      "columns": ["version_id", "user_clerk_id"],
       "nullsNotDistinct": false,
       "name": "resource_downloads_version_user_unique",
       "entityType": "uniques",
@@ -27166,9 +25804,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "object_path"
-      ],
+      "columns": ["object_path"],
       "nullsNotDistinct": false,
       "name": "resource_files_object_path_unique",
       "entityType": "uniques",
@@ -27177,10 +25813,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "resource_id",
-        "position"
-      ],
+      "columns": ["resource_id", "position"],
       "nullsNotDistinct": false,
       "name": "resource_images_resource_position_unique",
       "entityType": "uniques",
@@ -27189,9 +25822,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "object_path"
-      ],
+      "columns": ["object_path"],
       "nullsNotDistinct": false,
       "name": "resource_images_object_path_unique",
       "entityType": "uniques",
@@ -27200,10 +25831,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "resource_id",
-        "version"
-      ],
+      "columns": ["resource_id", "version"],
       "nullsNotDistinct": false,
       "name": "resource_versions_resource_version_unique",
       "entityType": "uniques",
@@ -27212,9 +25840,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "object_path"
-      ],
+      "columns": ["object_path"],
       "nullsNotDistinct": false,
       "name": "resource_versions_object_path_unique",
       "entityType": "uniques",
@@ -27223,9 +25849,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "archive_object_path"
-      ],
+      "columns": ["archive_object_path"],
       "nullsNotDistinct": false,
       "name": "resource_versions_archive_object_path_unique",
       "entityType": "uniques",
@@ -27234,10 +25858,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "material_id",
-        "id"
-      ],
+      "columns": ["material_id", "id"],
       "nullsNotDistinct": false,
       "name": "material_specific_parent_id_unique",
       "entityType": "uniques",
@@ -27246,10 +25867,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "material_id",
-        "slug"
-      ],
+      "columns": ["material_id", "slug"],
       "nullsNotDistinct": false,
       "name": "material_specific_parent_slug_unique",
       "entityType": "uniques",
@@ -27258,9 +25876,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "object_path"
-      ],
+      "columns": ["object_path"],
       "nullsNotDistinct": false,
       "name": "upload_file_path_reserved",
       "entityType": "uniques",
@@ -27269,11 +25885,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "session_id",
-        "kind",
-        "sha256"
-      ],
+      "columns": ["session_id", "kind", "sha256"],
       "nullsNotDistinct": false,
       "name": "upload_file_kind_hash_unique",
       "entityType": "uniques",
@@ -27282,9 +25894,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "subject_hmac"
-      ],
+      "columns": ["subject_hmac"],
       "nullsNotDistinct": false,
       "name": "erasure_request_subject_hmac_key",
       "schema": "public",
@@ -27293,9 +25903,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "slug"
-      ],
+      "columns": ["slug"],
       "nullsNotDistinct": false,
       "name": "feature_flags_slug_key",
       "schema": "public",
@@ -27304,9 +25912,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "linear_client_uuid"
-      ],
+      "columns": ["linear_client_uuid"],
       "nullsNotDistinct": false,
       "name": "feedback_linear_client_uuid_key",
       "schema": "public",
@@ -27315,9 +25921,7 @@
     },
     {
       "nameExplicit": true,
-      "columns": [
-        "installed_nib_collection_item_id"
-      ],
+      "columns": ["installed_nib_collection_item_id"],
       "nullsNotDistinct": false,
       "name": "collection_detail_fountain_pen_installed_nib_unique",
       "schema": "public",
@@ -27326,9 +25930,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "slug"
-      ],
+      "columns": ["slug"],
       "nullsNotDistinct": false,
       "name": "fountain_pen_connector_family_slug_key",
       "schema": "public",
@@ -27337,9 +25939,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "slug"
-      ],
+      "columns": ["slug"],
       "nullsNotDistinct": false,
       "name": "fountain_pen_converter_slug_key",
       "schema": "public",
@@ -27348,9 +25948,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "slug"
-      ],
+      "columns": ["slug"],
       "nullsNotDistinct": false,
       "name": "fountain_pen_filling_mechanism_slug_key",
       "schema": "public",
@@ -27359,9 +25957,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "slug"
-      ],
+      "columns": ["slug"],
       "nullsNotDistinct": false,
       "name": "nib_mount_slug_key",
       "schema": "public",
@@ -27370,9 +25966,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "slug"
-      ],
+      "columns": ["slug"],
       "nullsNotDistinct": false,
       "name": "nib_plating_metal_slug_key",
       "schema": "public",
@@ -27381,9 +25975,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "slug"
-      ],
+      "columns": ["slug"],
       "nullsNotDistinct": false,
       "name": "nib_plating_style_slug_key",
       "schema": "public",
@@ -27392,9 +25984,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "slug"
-      ],
+      "columns": ["slug"],
       "nullsNotDistinct": false,
       "name": "nib_width_slug_key",
       "schema": "public",
@@ -27403,9 +25993,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "slug"
-      ],
+      "columns": ["slug"],
       "nullsNotDistinct": false,
       "name": "resource_categories_slug_key",
       "schema": "public",
@@ -27414,9 +26002,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "clerk_id"
-      ],
+      "columns": ["clerk_id"],
       "nullsNotDistinct": false,
       "name": "users_clerk_id_key",
       "schema": "public",
