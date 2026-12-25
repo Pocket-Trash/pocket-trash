@@ -215,6 +215,20 @@ describe("fanOutOverlaps", () => {
         expect(distance(p, q)).toBeGreaterThanOrEqual(FAN_OUT_DISTANCE);
   });
 
+  it("keeps a fanned point clear of a neighbour outside its set", () => {
+    const input = [
+      { id: "a", x: 100, y: 100 },
+      { id: "b", x: 100, y: 100 },
+      // Far enough from a and b to stay out of their set, but on their ring.
+      { id: "c", x: 100, y: 100 - FAN_OUT_DISTANCE - 4 },
+    ];
+    const spread = fanOutOverlaps(input, FAN_OUT_DISTANCE);
+    const points = input.map((point) => spread.get(point.id) ?? point);
+    for (const [i, p] of points.entries())
+      for (const q of points.slice(i + 1))
+        expect(distance(p, q)).toBeGreaterThanOrEqual(FAN_OUT_DISTANCE);
+  });
+
   it("leaves points that are already far apart", () => {
     expect(
       fanOutOverlaps(

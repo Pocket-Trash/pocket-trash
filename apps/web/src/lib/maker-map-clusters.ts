@@ -298,9 +298,17 @@ type IdentifiedPoint = ScreenPoint & {
 };
 
 /**
+ * Reads where a point sits at one step of the fan-out.
+ *
+ * @param point - The point.
+ * @returns Its position.
+ */
+type PointPosition = (point: IdentifiedPoint) => ScreenPoint;
+
+/**
  * Spreads every connected set of points closer than a distance (A near B, B
  * near C) onto one ring around their centre, so neighbours on the ring sit at
- * least that far apart.
+ * least that far apart. A point a ring lands on joins that ring.
  *
  * @param points - Points with ids.
  * @param minDistance - Least distance between points, in pixels.
@@ -322,36 +330,64 @@ export function fanOutOverlaps(
     while (parent[r] !== r) r = parent[r] ?? r;
     return r;
   };
-  for (const [i, a] of points.entries())
-    for (const [j, b] of points.entries())
-      if (j > i && Math.hypot(a.x - b.x, a.y - b.y) < minDistance)
-        parent[root(j)] = root(i);
-
-  const sets = new Map<number, IdentifiedPoint[]>();
-  for (const [i, point] of points.entries())
-    sets.set(root(i), [...(sets.get(root(i)) ?? []), point]);
-  const moved = new Map<string, ScreenPoint>();
-  for (const members of sets.values()) {
-    if (members.length < 2) continue;
-    const cx = members.reduce((sum, { x }) => sum + x, 0) / members.length;
-    const cy = members.reduce((sum, { y }) => sum + y, 0) / members.length;
-    // A chord of 2R·sin(π/n) between ring neighbours, kept above minDistance.
-    const radius = Math.max(
-      minDistance,
-      (minDistance / 2 + 1) / Math.sin(Math.PI / members.length),
-    );
-    const ordered = [...members].sort(
-      (a, b) =>
-        Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx) ||
-        a.id.localeCompare(b.id),
-    );
-    for (const [i, { id }] of ordered.entries()) {
-      const angle = -Math.PI / 2 + (2 * Math.PI * i) / ordered.length;
-      moved.set(id, {
-        x: cx + radius * Math.cos(angle),
-        y: cy + radius * Math.sin(angle),
-      });
+  /**
+   * Joins the sets of any two points closer than `minDistance`.
+   *
+   * @param at - Where a point sits now.
+   * @returns Whether any sets joined.
+   */
+  const join = (at: PointPosition): boolean => {
+    let joined = false;
+    for (const [i, a] of points.entries())
+      for (const [j, b] of points.entries()) {
+        if (j <= i || root(i) === root(j)) continue;
+        const p = at(a);
+        const q = at(b);
+        if (Math.hypot(p.x - q.x, p.y - q.y) < minDistance) {
+          parent[root(j)] = root(i);
+          joined = true;
+        }
+      }
+    return joined;
+  };
+  /**
+   * Puts each set of two or more points on a ring around its centre.
+   *
+   * @returns New positions for the points that moved, by id.
+   */
+  const rings = (): Map<string, ScreenPoint> => {
+    const sets = new Map<number, IdentifiedPoint[]>();
+    for (const [i, point] of points.entries())
+      sets.set(root(i), [...(sets.get(root(i)) ?? []), point]);
+    const moved = new Map<string, ScreenPoint>();
+    for (const members of sets.values()) {
+      if (members.length < 2) continue;
+      const cx = members.reduce((sum, { x }) => sum + x, 0) / members.length;
+      const cy = members.reduce((sum, { y }) => sum + y, 0) / members.length;
+      // A chord of 2R·sin(π/n) between ring neighbours, kept above minDistance.
+      const radius = Math.max(
+        minDistance,
+        (minDistance / 2 + 1) / Math.sin(Math.PI / members.length),
+      );
+      const ordered = [...members].sort(
+        (a, b) =>
+          Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx) ||
+          a.id.localeCompare(b.id),
+      );
+      for (const [i, { id }] of ordered.entries()) {
+        const angle = -Math.PI / 2 + (2 * Math.PI * i) / ordered.length;
+        moved.set(id, {
+          x: cx + radius * Math.cos(angle),
+          y: cy + radius * Math.sin(angle),
+        });
+      }
     }
-  }
+    return moved;
+  };
+
+  join((point) => point);
+  let moved = rings();
+  // A ring can land on a point outside its set: that point joins, and the ring is redrawn.
+  while (join((point) => moved.get(point.id) ?? point)) moved = rings();
   return moved;
 }
