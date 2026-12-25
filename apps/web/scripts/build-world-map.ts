@@ -44,6 +44,12 @@ function simplified<T extends Topology>(input: T): T {
   return simplify(weighted, quantile(weighted, KEEP)) as unknown as T;
 }
 
+/** Objects in the world-atlas countries file. */
+type CountryObjects = {
+  /** Country shapes keyed by ISO numeric id. */
+  countries: GeometryCollection;
+};
+
 /**
  * Builds the outline and writes the SVG.
  *
@@ -53,7 +59,7 @@ async function main() {
   const require = createRequire(import.meta.url);
   const countries = JSON.parse(
     await readFile(require.resolve("world-atlas/countries-50m.json"), "utf8"),
-  ) as Topology<{ countries: GeometryCollection }>;
+  ) as Topology<CountryObjects>;
   countries.objects.countries.geometries =
     countries.objects.countries.geometries.filter(
       ({ id }) => id !== ANTARCTICA,
@@ -78,6 +84,13 @@ async function main() {
     .translate([WORLD_WIDTH / 2, WORLD_WIDTH / 2]);
   const path = geoPath(projection).digits(2);
   const viewBox = `0 ${NORTH_Y} ${WORLD_WIDTH} ${WORLD_HEIGHT}`;
+  /**
+   * Wraps one path in a symbol that shares the world's viewBox.
+   *
+   * @param id - Symbol id.
+   * @param d - Path data, or null when empty.
+   * @returns The symbol markup.
+   */
   const symbol = (id: string, d: string | null) =>
     `<symbol id="${id}" viewBox="${viewBox}"><path vector-effect="non-scaling-stroke" d="${d ?? ""}"/></symbol>`;
   const svg = [

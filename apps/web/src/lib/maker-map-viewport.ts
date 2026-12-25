@@ -50,14 +50,17 @@ const notReady: ViewportSnapshot = {
   width: 0,
 };
 
+/** Ignores a command while gestures are detached. */
+const ignore = () => {};
+
 /** Commands that do nothing while gestures are detached. */
 const idleCommands: MapCommands = {
-  fit: () => {},
-  panBy: () => {},
-  showAll: () => {},
-  zoomIn: () => {},
-  zoomOut: () => {},
-  zoomToGroup: () => {},
+  fit: ignore,
+  panBy: ignore,
+  showAll: ignore,
+  zoomIn: ignore,
+  zoomOut: ignore,
+  zoomToGroup: ignore,
 };
 
 /** An external store for the map's transform, with the gesture commands. */
@@ -76,12 +79,44 @@ export function createViewportSource() {
   return {
     /** Commands that forward to the attached gestures. */
     commands: {
-      fit: (points) => registered.fit(points),
-      panBy: (dx, dy) => registered.panBy(dx, dy),
-      showAll: () => registered.showAll(),
-      zoomIn: () => registered.zoomIn(),
-      zoomOut: () => registered.zoomOut(),
-      zoomToGroup: (points, zoom) => registered.zoomToGroup(points, zoom),
+      /**
+       * Fits places through the attached gestures.
+       *
+       * @param points - Places to fit.
+       */
+      fit: (points) => {
+        registered.fit(points);
+      },
+      /**
+       * Pans through the attached gestures.
+       *
+       * @param dx - Horizontal move in pixels.
+       * @param dy - Vertical move in pixels.
+       */
+      panBy: (dx, dy) => {
+        registered.panBy(dx, dy);
+      },
+      /** Fits every maker through the attached gestures. */
+      showAll: () => {
+        registered.showAll();
+      },
+      /** Zooms in through the attached gestures. */
+      zoomIn: () => {
+        registered.zoomIn();
+      },
+      /** Zooms out through the attached gestures. */
+      zoomOut: () => {
+        registered.zoomOut();
+      },
+      /**
+       * Zooms to a group through the attached gestures.
+       *
+       * @param points - The group's members.
+       * @param zoom - The group's expansion zoom.
+       */
+      zoomToGroup: (points, zoom) => {
+        registered.zoomToGroup(points, zoom);
+      },
     } satisfies MapCommands,
     /**
      * Reads the current snapshot.

@@ -40,7 +40,13 @@ export type ClusterIndex = {
   /** Makers by slug. */
   makers: ReadonlyMap<string, MapMaker>;
   /** Supercluster index; each point's id is a maker slug. */
-  supercluster: Supercluster<{ slug: string }>;
+  supercluster: Supercluster<PointProperties>;
+};
+
+/** Properties stored on each supercluster point. */
+type PointProperties = {
+  /** Maker slug. */
+  slug: string;
 };
 
 /** A screen position in pixels. */
@@ -111,7 +117,7 @@ export type MarkerLayout = {
  * @returns The index.
  */
 export function buildClusterIndex(makers: readonly MapMaker[]): ClusterIndex {
-  const supercluster = new Supercluster<{ slug: string }>({
+  const supercluster = new Supercluster<PointProperties>({
     // Radius in screen pixels: the world is 256 · 2^zoom pixels wide.
     extent: 256,
     maxZoom: MAX_CLUSTER_ZOOM,
@@ -191,6 +197,13 @@ export function layoutMarkers(
     (size.width + EDGE_PADDING - tx) / k,
     (size.height + EDGE_PADDING - ty) / k,
   );
+  /**
+   * Keeps a coordinate within ±limit, so the box stays on the world.
+   *
+   * @param value - Longitude or latitude.
+   * @param limit - Largest magnitude allowed.
+   * @returns The clamped value.
+   */
   const clamp = (value: number, limit: number) =>
     Math.min(limit, Math.max(-limit, value));
   const features = index.supercluster.getClusters(
@@ -203,6 +216,13 @@ export function layoutMarkers(
     zoom,
   );
 
+  /**
+   * Converts a place to a position in the frame.
+   *
+   * @param longitude - Degrees east.
+   * @param latitude - Degrees north.
+   * @returns The screen position.
+   */
   const toScreen = (longitude: number, latitude: number): ScreenPoint => {
     const world = project(longitude, latitude);
     return { x: world.x * k + tx, y: world.y * k + ty };
@@ -229,7 +249,7 @@ export function layoutMarkers(
         },
       ];
     }
-    const maker = index.makers.get((properties as { slug: string }).slug);
+    const maker = index.makers.get((properties as PointProperties).slug);
     return maker
       ? [{ ...anchor, anchor, id: maker.slug, kind: "pin", maker }]
       : [];
@@ -240,6 +260,13 @@ export function layoutMarkers(
     FAN_OUT_DISTANCE,
   );
   const half = MARKER_SIZE / 2;
+  /**
+   * Moves a marker centre inward until its whole hit target fits.
+   *
+   * @param value - Centre on one axis.
+   * @param max - Frame size on that axis.
+   * @returns The adjusted centre.
+   */
   const keepInside = (value: number, max: number) =>
     Math.min(max - half, Math.max(half, value));
   // A spot in the frame always shows, nudged at most half a target inward:
@@ -264,6 +291,12 @@ export function layoutMarkers(
   };
 }
 
+/** A screen position with the marker id it belongs to. */
+type IdentifiedPoint = ScreenPoint & {
+  /** Marker id. */
+  id: string;
+};
+
 /**
  * Spreads every connected set of points closer than a distance (A near B, B
  * near C) onto one ring around their centre, so neighbours on the ring sit at
@@ -274,10 +307,16 @@ export function layoutMarkers(
  * @returns New positions for the points that moved, by id.
  */
 export function fanOutOverlaps(
-  points: readonly (ScreenPoint & { id: string })[],
+  points: readonly IdentifiedPoint[],
   minDistance: number,
 ): Map<string, ScreenPoint> {
   const parent = points.map((_, i) => i);
+  /**
+   * Finds the set a point belongs to, by union-find.
+   *
+   * @param i - Point index.
+   * @returns Index of the set's root point.
+   */
   const root = (i: number): number => {
     let r = i;
     while (parent[r] !== r) r = parent[r] ?? r;
@@ -288,7 +327,7 @@ export function fanOutOverlaps(
       if (j > i && Math.hypot(a.x - b.x, a.y - b.y) < minDistance)
         parent[root(j)] = root(i);
 
-  const sets = new Map<number, (ScreenPoint & { id: string })[]>();
+  const sets = new Map<number, IdentifiedPoint[]>();
   for (const [i, point] of points.entries())
     sets.set(root(i), [...(sets.get(root(i)) ?? []), point]);
   const moved = new Map<string, ScreenPoint>();

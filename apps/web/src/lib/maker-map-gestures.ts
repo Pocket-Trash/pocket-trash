@@ -101,6 +101,11 @@ export function mountMapGestures(
   let moving = false;
   let gestureFrom: ZoomTransform = zoomIdentity;
 
+  /**
+   * Publishes a transform to the viewport store.
+   *
+   * @param transform - The d3 transform.
+   */
   const write = (transform: ZoomTransform) => {
     viewport.set({
       ...size,
@@ -154,6 +159,7 @@ export function mountMapGestures(
         );
     });
 
+  /** Sets the zoom limits and pan bounds for the current frame size. */
   const configure = () => {
     behaviour
       .extent([
@@ -166,6 +172,11 @@ export function mountMapGestures(
         [WORLD_WIDTH, NORTH_Y + WORLD_HEIGHT],
       ]);
   };
+  /**
+   * Sets a transform at once, with no animation and no settle report.
+   *
+   * @param transform - Target transform.
+   */
   const jump = (transform: MapTransform) => {
     const k = Math.max(minScale(size.width), transform.k);
     const next = toZoomTransform(constrainTransform({ ...transform, k }, size));
@@ -174,6 +185,11 @@ export function mountMapGestures(
     frame = 0;
     write(next);
   };
+  /**
+   * Animates to a transform, unless the user prefers reduced motion.
+   *
+   * @param transform - Target transform.
+   */
   const move = (transform: MapTransform) => {
     commanded = true;
     const target = toZoomTransform(constrainTransform(transform, size));
@@ -184,6 +200,11 @@ export function mountMapGestures(
         target,
       );
   };
+  /**
+   * Zooms around the centre, animated unless the user prefers reduced motion.
+   *
+   * @param factor - Scale multiplier.
+   */
   const scaleBy = (factor: number) => {
     commanded = true;
     if (prefersReducedMotion()) behaviour.scaleBy(selection, factor);
@@ -192,15 +213,43 @@ export function mountMapGestures(
   };
 
   const commands: MapCommands = {
-    fit: (points) => move(fitBounds(points, size)),
+    /**
+     * Fits places.
+     *
+     * @param points - Places to fit.
+     */
+    fit: (points) => {
+      move(fitBounds(points, size));
+    },
+    /**
+     * Pans by screen pixels.
+     *
+     * @param dx - Horizontal move.
+     * @param dy - Vertical move.
+     */
     panBy: (dx, dy) => {
       commanded = true;
       const { k } = viewport.getSnapshot();
       behaviour.translateBy(selection, dx / k, dy / k);
     },
-    showAll: () => move(fitBounds(options.allPoints, size)),
-    zoomIn: () => scaleBy(2),
-    zoomOut: () => scaleBy(0.5),
+    /** Fits every maker. */
+    showAll: () => {
+      move(fitBounds(options.allPoints, size));
+    },
+    /** Doubles the scale. */
+    zoomIn: () => {
+      scaleBy(2);
+    },
+    /** Halves the scale. */
+    zoomOut: () => {
+      scaleBy(0.5);
+    },
+    /**
+     * Zooms to where a group splits, centred on its members.
+     *
+     * @param points - The group's members.
+     * @param zoomLevel - The group's expansion zoom.
+     */
     zoomToGroup: (points, zoomLevel) => {
       const projected = points.map(({ longitude, latitude }) =>
         project(longitude, latitude),
@@ -216,6 +265,7 @@ export function mountMapGestures(
     },
   };
 
+  /** Attaches d3-zoom and shows the first view once the frame has a size. */
   const start = () => {
     const current = viewport.getSnapshot();
     const view = current.ready
@@ -240,17 +290,32 @@ export function mountMapGestures(
   });
   observer.observe(surface);
 
+  /**
+   * Builds a key action that pans by one step.
+   *
+   * @param dx - Horizontal step.
+   * @param dy - Vertical step.
+   * @returns The action.
+   */
+  const pan = (dx: number, dy: number) => () => {
+    commands.panBy(dx, dy);
+  };
   const keys: Record<string, () => void> = {
     "+": commands.zoomIn,
     "-": commands.zoomOut,
     "0": commands.showAll,
     "=": commands.zoomIn,
-    ArrowDown: () => commands.panBy(0, -PAN_STEP),
-    ArrowLeft: () => commands.panBy(PAN_STEP, 0),
-    ArrowRight: () => commands.panBy(-PAN_STEP, 0),
-    ArrowUp: () => commands.panBy(0, PAN_STEP),
+    ArrowDown: pan(0, -PAN_STEP),
+    ArrowLeft: pan(PAN_STEP, 0),
+    ArrowRight: pan(-PAN_STEP, 0),
+    ArrowUp: pan(0, PAN_STEP),
     Escape: options.onEscape,
   };
+  /**
+   * Runs the map key action when focus is on the map, a control or a marker.
+   *
+   * @param event - The key event.
+   */
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (
@@ -264,7 +329,12 @@ export function mountMapGestures(
     event.preventDefault();
     action();
   };
-  // At a zoom limit d3 lets the wheel through; a trackpad pinch must still never zoom the page.
+  /**
+   * Stops pinch and Ctrl+wheel from zooming the page. At a zoom limit d3 lets
+   * the wheel through; a trackpad pinch must still never zoom the page.
+   *
+   * @param event - Wheel or Safari gesture event.
+   */
   const blockPageZoom = (event: Event) => {
     if (!(event instanceof WheelEvent) || event.ctrlKey) event.preventDefault();
   };

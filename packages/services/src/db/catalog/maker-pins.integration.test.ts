@@ -58,6 +58,14 @@ describe("public maker pins", () => {
       .returning({ id: schema.maker.id });
     if (!pen || !slider || !plate || !hamilton || !quiet)
       throw new Error("Fixture rows are missing.");
+    /**
+     * Builds an approved public product row.
+     *
+     * @param name - Product name.
+     * @param productTypeId - Product type id.
+     * @param extra - Column overrides.
+     * @returns The insert values.
+     */
     const product = (
       name: string,
       productTypeId: number,

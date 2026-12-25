@@ -270,10 +270,26 @@ export function MakerMap({
       return mountMapGestures(node, {
         allPoints: makers,
         initialView: firstView.current,
-        onEscape: () => dispatch({ type: "dismissed" }),
-        onGestureEnd: () => dispatch({ type: "dropped" }),
-        onGestureStart: () => dispatch({ type: "dragged" }),
-        onViewSettled: (settledView) => settled.current?.(settledView),
+        /** Hides the card. */
+        onEscape: () => {
+          dispatch({ type: "dismissed" });
+        },
+        /** Lets the card show again after a pan or zoom. */
+        onGestureEnd: () => {
+          dispatch({ type: "dropped" });
+        },
+        /** Hides the card while the map moves. */
+        onGestureStart: () => {
+          dispatch({ type: "dragged" });
+        },
+        /**
+         * Reports a settled view to the latest callback.
+         *
+         * @param settledView - The view after the gesture.
+         */
+        onViewSettled: (settledView) => {
+          settled.current?.(settledView);
+        },
         viewport,
       });
     },
@@ -330,9 +346,19 @@ export function MakerMap({
    * @returns Pointer enter and leave handlers.
    */
   const hoverProps = (id: string) => ({
+    /**
+     * Shows the card for a mouse or pen.
+     *
+     * @param event - Pointer event.
+     */
     onPointerEnter: (event: React.PointerEvent) => {
       if (event.pointerType !== "touch") dispatch({ type: "hovered", id });
     },
+    /**
+     * Hides the card after a delay for a mouse or pen.
+     *
+     * @param event - Pointer event.
+     */
     onPointerLeave: (event: React.PointerEvent) => {
       if (event.pointerType !== "touch") dispatch({ type: "left" });
     },
@@ -469,7 +495,7 @@ export function MakerMap({
 function formatWithLink(
   text: string,
   placeholder: string,
-  link: (key: string) => React.ReactNode,
+  link: LinkRenderer,
 ): React.ReactNode[] {
   return text
     .split(placeholder)
@@ -487,7 +513,7 @@ function formatWithLink(
 function groupLabel(
   marker: GroupMarker,
   names: Intl.ListFormat,
-  t: ReturnType<typeof useCatalogCopy>,
+  t: CopyFormatter,
 ): string {
   const more = marker.count - marker.sample.length;
   return t("web.makers.map.groupLabel", {
@@ -498,6 +524,17 @@ function groupLabel(
     ]),
   });
 }
+
+/** Formats catalog copy for the map. */
+type CopyFormatter = ReturnType<typeof useCatalogCopy>;
+
+/**
+ * Renders a link inside translated text.
+ *
+ * @param key - React key for the link.
+ * @returns The link node.
+ */
+type LinkRenderer = (key: string) => React.ReactNode;
 
 /** Pointer handlers that show and hide the card. */
 type HoverProps = {
@@ -546,12 +583,22 @@ function MapPin({
   markerRef,
   t,
 }: {
+  /** Whether a first touch tap armed this pin. */
   armed: boolean;
+  /**
+   * Sends UI events.
+   *
+   * @param event - The event.
+   */
   dispatch: (event: MapUiEvent) => void;
+  /** Card hover handlers. */
   hoverProps: HoverProps;
+  /** The pin. */
   marker: PinMarker;
+  /** Focus-tracking ref. */
   markerRef: React.RefCallback<HTMLElement>;
-  t: ReturnType<typeof useCatalogCopy>;
+  /** Catalog copy formatter. */
+  t: CopyFormatter;
 }) {
   const pointer = useRef<string | null>(null);
   const { maker } = marker;
@@ -607,11 +654,21 @@ function MapGroup({
   markerRef,
   onZoom,
 }: {
+  /**
+   * Sends UI events.
+   *
+   * @param event - The event.
+   */
   dispatch: (event: MapUiEvent) => void;
+  /** Card hover handlers. */
   hoverProps: HoverProps;
+  /** Accessible name. */
   label: string;
+  /** The group. */
   marker: GroupMarker;
+  /** Focus-tracking ref. */
   markerRef: React.RefCallback<HTMLElement>;
+  /** Zooms into the group. */
   onZoom: () => void;
 }) {
   return (
@@ -651,16 +708,21 @@ function MapCard({
   productTypes,
   t,
 }: {
+  /** Card hover handlers, so the card stays while the pointer is on it. */
   hoverProps: HoverProps;
+  /** List formatters for names and types. */
   lists: {
     /** Conjunction list of names. */
     names: Intl.ListFormat;
     /** Short unit list of type names. */
     types: Intl.ListFormat;
   };
+  /** The marker the card describes. */
   marker: MapMarker;
+  /** Top-level product types, in chip order. */
   productTypes: readonly MapProductType[];
-  t: ReturnType<typeof useCatalogCopy>;
+  /** Catalog copy formatter. */
+  t: CopyFormatter;
 }) {
   const lines =
     marker.kind === "pin"
@@ -720,9 +782,12 @@ function MapControls({
   hintId,
   t,
 }: {
+  /** Map commands. */
   commands: MapCommands;
+  /** Id of the keyboard hint. */
   hintId: string;
-  t: ReturnType<typeof useCatalogCopy>;
+  /** Catalog copy formatter. */
+  t: CopyFormatter;
 }) {
   const controls = [
     { icon: faPlus, label: t("web.makers.map.zoomIn"), run: commands.zoomIn },

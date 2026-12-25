@@ -8,6 +8,7 @@ import {
   layoutMarkers,
   MARKER_SIZE,
   type MarkerLayout,
+  type ScreenPoint,
 } from "./maker-map-clusters";
 import {
   fitBounds,
@@ -63,10 +64,7 @@ function shownSlugs(layout: MarkerLayout) {
  * @param b - Second point.
  * @returns The distance.
  */
-function distance(
-  a: { x: number; y: number },
-  b: { x: number; y: number },
-): number {
+function distance(a: ScreenPoint, b: ScreenPoint): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 

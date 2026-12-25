@@ -127,6 +127,7 @@ export const WheelZoom: Story = {
    * Wheels in and checks one settled view.
    *
    * @param context - Story canvas and args.
+   * @rejects When the map surface is missing.
    */
   play: async ({ args, canvasElement }) => {
     const surface = canvasElement.querySelector(".maker-map-surface");
@@ -180,6 +181,7 @@ export const EnterGroup: Story = {
    * Activates a group from the keyboard and checks where focus lands.
    *
    * @param context - Story canvas.
+   * @rejects When the story renders no group.
    */
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
