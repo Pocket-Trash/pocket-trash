@@ -70,6 +70,26 @@ export type CollectionGalleryCopy = {
 };
 
 /**
+ * Orders a collection's gallery images after its cover, highest position first.
+ *
+ * @param images - Collection gallery images.
+ * @param coverImageId - Cover image ID, if any.
+ * @returns Gallery images other than the cover.
+ */
+export function nonCoverGalleryImages(
+  images: UserCollectionSummary["coverImages"],
+  coverImageId: number | undefined,
+) {
+  return [...images]
+    .filter(({ id }) => id !== coverImageId)
+    .sort((left, right) =>
+      right.position === left.position
+        ? right.id - left.id
+        : right.position - left.position,
+    );
+}
+
+/**
  * Renders collection details, a responsive image grid, and a shared lightbox.
  * The cover leads the lightbox; remaining images sort by descending position, then ID, in pages of six below 64rem and nine otherwise.
  *
@@ -97,13 +117,7 @@ export function CollectionGallery({
 }) {
   const nonCoverImages = useMemo(
     () =>
-      [...collection.coverImages]
-        .filter(({ id }) => id !== collection.coverImage?.id)
-        .sort((left, right) =>
-          right.position === left.position
-            ? right.id - left.id
-            : right.position - left.position,
-        ),
+      nonCoverGalleryImages(collection.coverImages, collection.coverImage?.id),
     [collection.coverImage?.id, collection.coverImages],
   );
   const images = useMemo(

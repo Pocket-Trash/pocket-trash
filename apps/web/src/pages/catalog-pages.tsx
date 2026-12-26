@@ -73,9 +73,11 @@ import {
   useCatalogCopy,
 } from "@/lib/catalog-copy";
 import {
+  collectionItemRank,
   compatiblePartsByType,
   directoryProductTypes,
   filterDirectoryProducts,
+  filterPublicCollections,
   productSpecs,
 } from "@/lib/catalog-directory";
 import {
@@ -93,10 +95,7 @@ import {
   matchCatalogSearch,
   normalizeCatalogSearch,
 } from "@/lib/catalog-search";
-import {
-  type DirectorySearchState,
-  rankedDirectoryIds,
-} from "@/lib/directory-search";
+import type { DirectorySearchState } from "@/lib/directory-search";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 import {
@@ -1046,48 +1045,12 @@ export function PublicCollectionsPage({
   searchQuery?: string;
 }) {
   const t = useCatalogCopy();
-  const publicItems = owners.flatMap(({ items }) =>
-    items.filter(
-      ({ approvalStatus, collectionIsPrivate, isPrivate }) =>
-        approvalStatus === "approved" && !(collectionIsPrivate || isPrivate),
-    ),
+  const { collections, publicItems } = filterPublicCollections(
+    owners,
+    directorySearch,
+    filters,
+    searchQuery,
   );
-  const filterOnly = { ...filters, query: "" };
-  const matchingCollectionIds = new Set(
-    publicItems
-      .filter((item) =>
-        matchesCatalogFilters(
-          collectionFilterItem(item, publicItems),
-          filterOnly,
-        ),
-      )
-      .map(({ collectionId }) => collectionId),
-  );
-  const rankedIds = rankedDirectoryIds(
-    directorySearch.items,
-    new Set(["collection"]),
-    new Set(["collection_item"]),
-  );
-  const rank = new Map(rankedIds.map((id, index) => [id, index]));
-  const hasFilters = hasCatalogFilters(filterOnly);
-  const collections = owners
-    .flatMap((owner) =>
-      owner.collections
-        .filter(({ isPrivate }) => !isPrivate)
-        .map((collection) => ({ collection, owner })),
-    )
-    .filter(
-      ({ collection }) =>
-        (!hasFilters || matchingCollectionIds.has(collection.id)) &&
-        (!searchQuery.trim() || rank.has(collection.id)),
-    )
-    .sort((left, right) =>
-      searchQuery.trim()
-        ? (rank.get(left.collection.id) ?? Number.MAX_SAFE_INTEGER) -
-          (rank.get(right.collection.id) ?? Number.MAX_SAFE_INTEGER)
-        : right.collection.updatedAt.getTime() -
-          left.collection.updatedAt.getTime(),
-    );
   const facets = buildCatalogFacets(
     publicItems.map((item) => collectionFilterItem(item, publicItems)),
     filters.productType,
@@ -1439,14 +1402,7 @@ export function CollectionPage({
   userArea?: boolean;
 }) {
   const t = useCatalogCopy();
-  const rankedPublicItemIds = directorySearch.items.flatMap((result) =>
-    result.kind === "collection_item" && result.parentId === collection.id
-      ? [result.id]
-      : [],
-  );
-  const publicRank = new Map(
-    rankedPublicItemIds.map((id, index) => [id, index]),
-  );
+  const publicRank = collectionItemRank(directorySearch, collection.id);
   const searchMatches = new Map<number, CatalogSearchMatch>();
   const effectiveFilters = userArea ? filters : { ...filters, query: "" };
   const filtered = items
