@@ -306,11 +306,6 @@ export const makerProfiles: readonly SeedMakerProfile[] = [
     slug: "modern-fuel",
     links: [
       {
-        kind: "instagram",
-        label: null,
-        url: "https://instagram.com/modern_fuel/reels",
-      },
-      {
         kind: "x",
         label: null,
         url: "https://twitter.com/modernfuel",
@@ -607,16 +602,6 @@ export const makerProfiles: readonly SeedMakerProfile[] = [
     slug: "nottingham-tactical",
     phone: "+16012778363",
     links: [
-      {
-        kind: "instagram",
-        label: null,
-        url: "https://instagram.com/nicholsdamascus",
-      },
-      {
-        kind: "instagram",
-        label: null,
-        url: "https://instagram.com/blade_show",
-      },
       {
         kind: "instagram",
         label: null,
@@ -1671,11 +1656,6 @@ export const makerProfiles: readonly SeedMakerProfile[] = [
   {
     slug: "blackside-customs",
     links: [
-      {
-        kind: "facebook",
-        label: null,
-        url: "https://facebook.com/profile.php",
-      },
       {
         kind: "instagram",
         label: null,
