@@ -1,5 +1,17 @@
 fa-brands fa-discord
+fa-brands fa-etsy
+fa-brands fa-instagram
+fa-brands fa-kickstarter-k
+fa-brands fa-linkedin
+fa-brands fa-patreon
+fa-brands fa-pinterest-p
+fa-brands fa-square-bluesky
+fa-brands fa-square-facebook
+fa-brands fa-square-reddit
+fa-brands fa-threads
+fa-brands fa-tiktok
 fa-brands fa-x-twitter
+fa-brands fa-youtube
 fa-classic fa-light fa-arrow-down
 fa-classic fa-light fa-arrow-left-to-line
 fa-classic fa-light fa-arrow-right-from-bracket

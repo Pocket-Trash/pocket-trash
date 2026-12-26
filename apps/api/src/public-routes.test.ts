@@ -48,6 +48,19 @@ const location = {
 function setup() {
   const catalog = {
     getPublicMakerDetail: vi.fn(async () => null),
+    listPublicMakerPins: vi.fn(async () => [
+      {
+        city: "Stoney Creek",
+        countryCode: "CA",
+        id: 4,
+        latitude: 43.22,
+        longitude: -79.76,
+        name: "Maker",
+        productTypes: ["pen"],
+        region: "Ontario",
+        slug: "maker",
+      },
+    ]),
     listProducts: vi.fn(async () => [product]),
     listPublicMakers: vi.fn(async () => [
       {
@@ -213,22 +226,46 @@ describe("public browsing routes", () => {
     ]);
   });
 
-  it("returns a maker's location", async () => {
+  it("lists makers for the map, not a maker named map", async () => {
     const { app, catalog } = setup();
+    const response = await app.request("/api/v0/makers/map", { headers });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([
+      expect.objectContaining({ productTypes: ["pen"], slug: "maker" }),
+    ]);
+    expect(catalog.getPublicMakerDetail).not.toHaveBeenCalled();
+  });
+
+  it("returns a maker's location, phone, links and logos", async () => {
+    const { app, catalog } = setup();
+    const light = { height: 64, url: "https://cdn.test/light.png", width: 180 };
+    const links = [
+      { kind: "website", label: "Store", url: "https://store.example" },
+      { kind: "instagram", label: null, url: "https://instagram.com/maker" },
+    ];
+    const phone = { display: "+1 604 555 0142", e164: "+16045550142" };
     catalog.getPublicMakerDetail.mockResolvedValueOnce({
       collectionItems: [],
       description: null,
       id: 4,
       images: [],
+      links,
       location,
+      logo: {
+        dark: null,
+        light: { ...light, objectPath: "images/makers/4/light.png" },
+      },
       name: "Maker",
+      phone,
       products: [],
       rootUrl: null,
       slug: "maker",
     } as never);
     const response = await app.request("/api/v0/makers/maker", { headers });
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ location, slug: "maker" });
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({ links, location, phone, slug: "maker" });
+    expect(body.logo).toEqual({ dark: null, light });
   });
 
   it("returns 404 for an unknown maker", async () => {

@@ -40,6 +40,7 @@ import { Route as HelpIndexRouteImport } from './routes/help.index'
 import { Route as HelpSlugRouteImport } from './routes/help.$slug'
 import { Route as MakersIndexRouteImport } from './routes/makers.index'
 import { Route as MakersSlugRouteImport } from './routes/makers.$slug'
+import { Route as MakersMapRouteImport } from './routes/makers.map'
 import { Route as MaterialsIndexRouteImport } from './routes/materials.index'
 import { Route as MaterialsMaterialSlugRouteImport } from './routes/materials.$materialSlug'
 import { Route as ProductsIndexRouteImport } from './routes/products.index'
@@ -80,6 +81,7 @@ import { Route as AdminTrashCatalogImagesRouteImport } from './routes/admin.tras
 import { Route as AdminTrashResourcesRouteImport } from './routes/admin.trash.resources'
 import { Route as CollectionsEditCollectionItemIdRouteImport } from './routes/collections.edit.$collectionItemId'
 import { Route as CollectionsUserIdCollectionIdRouteImport } from './routes/collections_.$userId.$collectionId'
+import { Route as MakersMapIndexRouteImport } from './routes/makers.map.index'
 import { Route as MaterialsMaterialSlugMaterialSpecificSlugRouteImport } from './routes/materials.$materialSlug_.$materialSpecificSlug'
 import { Route as ProductsProductTypeSlugProductSlugRouteImport } from './routes/products.$productTypeSlug.$productSlug'
 import { Route as ResourcesResourceIdEditRouteImport } from './routes/resources.$resourceId_.edit'
@@ -249,6 +251,11 @@ const MakersIndexRoute = MakersIndexRouteImport.update({
 const MakersSlugRoute = MakersSlugRouteImport.update({
   id: '/makers/$slug',
   path: '/makers/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MakersMapRoute = MakersMapRouteImport.update({
+  id: '/makers/map',
+  path: '/makers/map',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MaterialsIndexRoute = MaterialsIndexRouteImport.update({
@@ -456,6 +463,11 @@ const CollectionsUserIdCollectionIdRoute =
     path: '/collections/$userId/$collectionId',
     getParentRoute: () => rootRouteImport,
   } as any)
+const MakersMapIndexRoute = MakersMapIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => MakersMapRoute,
+} as any)
 const MaterialsMaterialSlugMaterialSpecificSlugRoute =
   MaterialsMaterialSlugMaterialSpecificSlugRouteImport.update({
     id: '/materials/$materialSlug_/$materialSpecificSlug',
@@ -562,6 +574,7 @@ export interface FileRoutesByFullPath {
   '/feedback/new': typeof FeedbackNewRoute
   '/help/$slug': typeof HelpSlugRoute
   '/makers/$slug': typeof MakersSlugRoute
+  '/makers/map': typeof MakersMapRouteWithChildren
   '/materials/$materialSlug': typeof MaterialsMaterialSlugRoute
   '/products/add': typeof ProductsAddRoute
   '/resources/$resourceId': typeof ResourcesResourceIdRoute
@@ -616,6 +629,7 @@ export interface FileRoutesByFullPath {
   '/admin/materials/': typeof AdminMaterialsIndexRoute
   '/admin/settings/': typeof AdminSettingsIndexRoute
   '/admin/trash/': typeof AdminTrashIndexRoute
+  '/makers/map/': typeof MakersMapIndexRoute
   '/admin/makers/$makerId/edit': typeof AdminMakersMakerIdEditRoute
   '/admin/materials/$materialId/edit': typeof AdminMaterialsMaterialIdEditRoute
   '/collections/$userId/$collectionId/$collectionItemId': typeof CollectionsUserIdCollectionIdCollectionItemIdRoute
@@ -699,6 +713,7 @@ export interface FileRoutesByTo {
   '/admin/materials': typeof AdminMaterialsIndexRoute
   '/admin/settings': typeof AdminSettingsIndexRoute
   '/admin/trash': typeof AdminTrashIndexRoute
+  '/makers/map': typeof MakersMapIndexRoute
   '/admin/makers/$makerId/edit': typeof AdminMakersMakerIdEditRoute
   '/admin/materials/$materialId/edit': typeof AdminMaterialsMaterialIdEditRoute
   '/collections/$userId/$collectionId/$collectionItemId': typeof CollectionsUserIdCollectionIdCollectionItemIdRoute
@@ -733,6 +748,7 @@ export interface FileRoutesById {
   '/feedback/new': typeof FeedbackNewRoute
   '/help/$slug': typeof HelpSlugRoute
   '/makers/$slug': typeof MakersSlugRoute
+  '/makers/map': typeof MakersMapRouteWithChildren
   '/materials/$materialSlug': typeof MaterialsMaterialSlugRoute
   '/products/add': typeof ProductsAddRoute
   '/resources/$resourceId': typeof ResourcesResourceIdRoute
@@ -787,6 +803,7 @@ export interface FileRoutesById {
   '/admin/materials/': typeof AdminMaterialsIndexRoute
   '/admin/settings/': typeof AdminSettingsIndexRoute
   '/admin/trash/': typeof AdminTrashIndexRoute
+  '/makers/map/': typeof MakersMapIndexRoute
   '/admin/makers/$makerId/edit': typeof AdminMakersMakerIdEditRoute
   '/admin/materials/$materialId/edit': typeof AdminMaterialsMaterialIdEditRoute
   '/collections_/$userId/$collectionId_/$collectionItemId': typeof CollectionsUserIdCollectionIdCollectionItemIdRoute
@@ -822,6 +839,7 @@ export interface FileRouteTypes {
     | '/feedback/new'
     | '/help/$slug'
     | '/makers/$slug'
+    | '/makers/map'
     | '/materials/$materialSlug'
     | '/products/add'
     | '/resources/$resourceId'
@@ -876,6 +894,7 @@ export interface FileRouteTypes {
     | '/admin/materials/'
     | '/admin/settings/'
     | '/admin/trash/'
+    | '/makers/map/'
     | '/admin/makers/$makerId/edit'
     | '/admin/materials/$materialId/edit'
     | '/collections/$userId/$collectionId/$collectionItemId'
@@ -959,6 +978,7 @@ export interface FileRouteTypes {
     | '/admin/materials'
     | '/admin/settings'
     | '/admin/trash'
+    | '/makers/map'
     | '/admin/makers/$makerId/edit'
     | '/admin/materials/$materialId/edit'
     | '/collections/$userId/$collectionId/$collectionItemId'
@@ -992,6 +1012,7 @@ export interface FileRouteTypes {
     | '/feedback/new'
     | '/help/$slug'
     | '/makers/$slug'
+    | '/makers/map'
     | '/materials/$materialSlug'
     | '/products/add'
     | '/resources/$resourceId'
@@ -1046,6 +1067,7 @@ export interface FileRouteTypes {
     | '/admin/materials/'
     | '/admin/settings/'
     | '/admin/trash/'
+    | '/makers/map/'
     | '/admin/makers/$makerId/edit'
     | '/admin/materials/$materialId/edit'
     | '/collections_/$userId/$collectionId_/$collectionItemId'
@@ -1073,6 +1095,7 @@ export interface RootRouteChildren {
   CollectionsAddRoute: typeof CollectionsAddRoute
   HelpSlugRoute: typeof HelpSlugRoute
   MakersSlugRoute: typeof MakersSlugRoute
+  MakersMapRoute: typeof MakersMapRouteWithChildren
   MaterialsMaterialSlugRoute: typeof MaterialsMaterialSlugRoute
   ProductsAddRoute: typeof ProductsAddRoute
   SignInSplatRoute: typeof SignInSplatRoute
@@ -1310,6 +1333,13 @@ declare module '@tanstack/react-router' {
       path: '/makers/$slug'
       fullPath: '/makers/$slug'
       preLoaderRoute: typeof MakersSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/makers/map': {
+      id: '/makers/map'
+      path: '/makers/map'
+      fullPath: '/makers/map'
+      preLoaderRoute: typeof MakersMapRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/materials/': {
@@ -1592,6 +1622,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CollectionsUserIdCollectionIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/makers/map/': {
+      id: '/makers/map/'
+      path: '/'
+      fullPath: '/makers/map/'
+      preLoaderRoute: typeof MakersMapIndexRouteImport
+      parentRoute: typeof MakersMapRoute
+    }
     '/materials/$materialSlug_/$materialSpecificSlug': {
       id: '/materials/$materialSlug_/$materialSpecificSlug'
       path: '/materials/$materialSlug/$materialSpecificSlug'
@@ -1837,6 +1874,18 @@ const UserRouteChildren: UserRouteChildren = {
 
 const UserRouteWithChildren = UserRoute._addFileChildren(UserRouteChildren)
 
+interface MakersMapRouteChildren {
+  MakersMapIndexRoute: typeof MakersMapIndexRoute
+}
+
+const MakersMapRouteChildren: MakersMapRouteChildren = {
+  MakersMapIndexRoute: MakersMapIndexRoute,
+}
+
+const MakersMapRouteWithChildren = MakersMapRoute._addFileChildren(
+  MakersMapRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountErasedRoute: AccountErasedRoute,
@@ -1856,6 +1905,7 @@ const rootRouteChildren: RootRouteChildren = {
   CollectionsAddRoute: CollectionsAddRoute,
   HelpSlugRoute: HelpSlugRoute,
   MakersSlugRoute: MakersSlugRoute,
+  MakersMapRoute: MakersMapRouteWithChildren,
   MaterialsMaterialSlugRoute: MaterialsMaterialSlugRoute,
   ProductsAddRoute: ProductsAddRoute,
   SignInSplatRoute: SignInSplatRoute,

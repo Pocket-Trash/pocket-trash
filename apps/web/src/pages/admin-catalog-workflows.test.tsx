@@ -198,8 +198,11 @@ const maker: CatalogMaker = {
   name: "Maker",
   slug: "maker",
   rootUrl: null,
+  phone: null,
   description: "Profile",
   images: [],
+  links: [],
+  logo: { dark: null, light: null },
   location: null,
 };
 /** Existing canonical material profile. */
@@ -326,7 +329,7 @@ describe("catalog administration workflows", () => {
       "Maker",
     );
     const file = new File(["png"], "new.png", { type: "image/png" });
-    await selectFiles(container.querySelector('input[type="file"]'), [file]);
+    await selectFiles(container.querySelector("#maker-images"), [file]);
     await submit();
     expect(saveAdminMaker).toHaveBeenCalledWith({
       data: expect.objectContaining({ name: "Maker", makerId: null }),
@@ -385,6 +388,75 @@ describe("catalog administration workflows", () => {
     );
   });
 
+  it("uploads each theme's logo with its size, and retries only a failed one", async () => {
+    vi.mocked(saveAdminMaker).mockResolvedValue({
+      ok: true,
+      maker,
+      pinned: null,
+    });
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(async () => ({ close: vi.fn(), height: 64, width: 180 })),
+    );
+    const light = new File(["light"], "light.png", { type: "image/png" });
+    const dark = new File(["dark"], "dark.png", { type: "image/png" });
+    vi.mocked(uploadImages)
+      .mockResolvedValueOnce({ uploaded: [light], failed: [] })
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ uploaded: [dark], failed: [] });
+    await act(async () => root.render(<AdminMakerFormPage maker={maker} />));
+    await selectFiles(container.querySelector("#maker-logo-light"), [light]);
+    await selectFiles(container.querySelector("#maker-logo-dark"), [dark]);
+    await submit();
+    expect(uploadImages).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        files: [light],
+        logo: { height: 64, kind: "logo_light", width: 180 },
+        targetId: 77,
+        targetType: "maker",
+      }),
+    );
+    expect(session.navigate).not.toHaveBeenCalled();
+    expect(container.textContent).not.toContain("light.png");
+    expect(container.textContent).toContain("dark.png");
+    await submit();
+    expect(uploadImages).toHaveBeenCalledTimes(3);
+    expect(uploadImages).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        files: [dark],
+        logo: { height: 64, kind: "logo_dark", width: 180 },
+      }),
+    );
+    expect(session.navigate).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
+  it("says why a duplicate logo was refused", async () => {
+    vi.mocked(saveAdminMaker).mockResolvedValue({
+      ok: true,
+      maker,
+      pinned: null,
+    });
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(async () => ({ close: vi.fn(), height: 64, width: 180 })),
+    );
+    vi.mocked(uploadImages).mockRejectedValueOnce({
+      key: "web.admin.makers.logoDuplicate",
+    });
+    await act(async () => root.render(<AdminMakerFormPage maker={maker} />));
+    await selectFiles(container.querySelector("#maker-logo-dark"), [
+      new File(["dark"], "dark.png", { type: "image/png" }),
+    ]);
+    await submit();
+    expect(container.textContent).toContain(
+      "This maker already has, or once had, that image.",
+    );
+    expect(container.textContent).toContain("dark.png");
+    vi.unstubAllGlobals();
+  });
+
   it("retains only failed maker uploads after partial completion", async () => {
     vi.mocked(saveAdminMaker).mockResolvedValue({
       ok: true,
@@ -397,7 +469,7 @@ describe("catalog administration workflows", () => {
       .mockResolvedValueOnce({ uploaded: [], failed: [failed] })
       .mockResolvedValueOnce({ uploaded: [], failed: [] });
     await act(async () => root.render(<AdminMakerFormPage maker={maker} />));
-    await selectFiles(container.querySelector('input[type="file"]'), [
+    await selectFiles(container.querySelector("#maker-images"), [
       uploaded,
       failed,
     ]);

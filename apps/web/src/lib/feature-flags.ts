@@ -34,6 +34,20 @@ export const canManageFeatureFlags = createServerFn().handler(async () => {
   return hasPermission(await getActor(), "feature_flags.manage");
 });
 
+/** Reports whether the maker map is on for the current visitor.
+ *
+ * @returns Whether the `maker-map` flag is on; it fails closed.
+ * @rejects When authentication or flag evaluation fails.
+ */
+export const isMakerMapEnabled = createServerFn().handler(async () => {
+  const { userId } = await auth();
+  const { s } = await import("@/lib/services");
+  return await s.flags.evaluate({
+    clerkId: userId ?? undefined,
+    slug: "maker-map",
+  });
+});
+
 /** Lists all feature flags for an authorized administrator.
  *
  * @returns Administrator-visible feature flags.

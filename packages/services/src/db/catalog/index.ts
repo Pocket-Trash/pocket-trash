@@ -58,6 +58,7 @@ import {
   geocoderUnavailable,
 } from "../../geocoding.js";
 import { hashLogIdentifier, loggedMutation } from "../../logging.js";
+import { type MakerLink, makerLinksSchema } from "../../maker-links.js";
 import {
   isCompleteOrEmptyAddress,
   type MakerAddress,
@@ -65,6 +66,11 @@ import {
   sameMakerAddress,
   toPublicMakerLocation,
 } from "../../maker-location.js";
+import {
+  type MakerPhone,
+  parseMakerPhone,
+  toMakerPhone,
+} from "../../maker-phone.js";
 import type {
   DimensionMeasurement,
   DimensionUnit,
@@ -471,10 +477,16 @@ export type CatalogMaker = {
   id: number;
   /** Ordered active images, plus archived images for authorized administration reads. */
   images: CatalogImage[];
+  /** Websites and social links in display order. */
+  links: MakerLink[];
+  /** The logo for each theme; with one, it shows in both. */
+  logo: MakerLogos;
   /** Public address and coordinates; public reads round the coordinates to 2 decimals. */
   location: MakerLocation | null;
   /** Display name. */
   name: string;
+  /** Public phone number, or null. */
+  phone: MakerPhone | null;
   /** Optional external website root URL. */
   rootUrl: string | null;
   /** Stable public URL identifier. */
@@ -487,12 +499,54 @@ export type SavedCatalogMaker = CatalogMaker & {
   pin: GeocodeResult | null;
 };
 
+/** A maker logo for one theme. */
+export type MakerLogo = {
+  /** Pixel height. */
+  height: number;
+  /** Storage object path, for signing. */
+  objectPath: string;
+  /** Unsigned CDN URL. */
+  url: string;
+  /** Pixel width. */
+  width: number;
+};
+
+/** A maker's logos for the light and dark themes. */
+export type MakerLogos = {
+  /** Logo for the dark theme, or `null`. */
+  dark: MakerLogo | null;
+  /** Logo for the light theme, or `null`. */
+  light: MakerLogo | null;
+};
+
 /** Public maker directory entry with visibility-filtered catalog totals. */
-export type PublicMakerSummary = CatalogMaker & {
+export type PublicMakerSummary = Omit<CatalogMaker, "links" | "logo"> & {
   /** Distinct public collection items associated with the maker. */
   collectionItemCount: number;
   /** Distinct approved public products associated with the maker. */
   productCount: number;
+};
+
+/** A located maker as the public maker map shows it. */
+export type PublicMakerPin = {
+  /** City, or `null` when the address names only a postal code. */
+  city: string | null;
+  /** ISO 3166-1 alpha-2 country code. */
+  countryCode: string;
+  /** Maker id, matching directory search results. */
+  id: number;
+  /** Latitude, rounded to 2 decimals (about 1 km). */
+  latitude: number;
+  /** Longitude, rounded to 2 decimals. */
+  longitude: number;
+  /** Display name. */
+  name: string;
+  /** Top-level product type slugs of the maker's public products, by type name. */
+  productTypes: string[];
+  /** Province or state, or `null`. */
+  region: string | null;
+  /** Stable maker slug. */
+  slug: string;
 };
 
 /** Public maker profile with its visibility-filtered related catalog data. */
@@ -1494,12 +1548,16 @@ export type CatalogService = {
     address?: MakerAddress;
     /** Optional Markdown profile description. */
     description?: string | null;
+    /** Websites and social links in display order. @default [] */
+    links?: readonly MakerLink[];
     /** Language for the looked-up place name. @default "en-US" */
     locale?: string;
     /**
      * Display name; omit it to keep the saved one.
      */
     name: string;
+    /** Phone number as typed; the address country fills in a missing country code. */
+    phone?: string | null;
     /**
      * Root URL.
      */
@@ -1762,6 +1820,13 @@ export type CatalogService = {
    * @rejects When the database query fails.
    */
   listPublicMakers(): Promise<PublicMakerSummary[]>;
+  /**
+   * Lists located makers for the public maker map.
+   *
+   * @returns Name-sorted pins with rounded coordinates.
+   * @rejects When the database query fails.
+   */
+  listPublicMakerPins(): Promise<PublicMakerPin[]>;
   /**
    * Lists maker profiles for an authorized product manager.
    *
@@ -2126,12 +2191,16 @@ export type CatalogService = {
     address?: MakerAddress;
     /** Optional Markdown profile description. */
     description: string | null;
+    /** Websites and social links in display order; omit them to keep the stored list. */
+    links?: readonly MakerLink[];
     /** Language for the looked-up place name. @default "en-US" */
     locale?: string;
     /** Maker identifier. */
     makerId: number;
     /** Display name. */
     name: string;
+    /** Phone number as typed, null to clear it, or omitted to keep it. */
+    phone?: string | null;
     /** Optional external website root URL. */
     rootUrl: string | null;
   }): Promise<SavedCatalogMaker>;
@@ -3938,6 +4007,10 @@ export function createCatalogService(
         .where(eq(sql`lower(${schema.maker.name})`, input.name.toLowerCase()))
         .limit(1);
       if (taken) throw new Error("Maker name already exists.");
+      const links = parseMakerLinks(input.links ?? []);
+      const phone = input.phone
+        ? parseMakerPhone(input.phone, input.address?.countryCode ?? null)
+        : null;
       const located = await lookUpChangedAddress(
         input.address,
         emptyMakerAddress,
@@ -3977,17 +4050,19 @@ export function createCatalogService(
                   : {}),
                 description: input.description ?? null,
                 name: input.name,
+                phone,
                 rootUrl: input.rootUrl,
                 slug,
               })
               .returning(makerProfileColumns)
               .catch(mapCatalogNameConflict);
             if (!row) throw new Error("Failed to create maker.");
+            await replaceMakerLinks(tx, row.id, links);
             if (dependencies && actorUser) {
               await writeProductAdminAudit(dependencies.audit, tx, {
                 actor: input.actor,
                 actorUser,
-                after: row,
+                after: { ...row, links },
                 definition: productAudit.makerCreated,
                 targetId: row.id,
               });
@@ -3995,6 +4070,8 @@ export function createCatalogService(
             return {
               ...toCatalogMakerProfile(row),
               images: [],
+              links,
+              logo: { dark: null, light: null },
               pin: located?.pin ?? null,
             };
           }),
@@ -4718,6 +4795,49 @@ export function createCatalogService(
       };
     },
     /**
+     * Lists located makers for the public maker map.
+     *
+     * @returns Name-sorted pins with rounded coordinates.
+     * @rejects When the database query fails.
+     */
+    async listPublicMakerPins() {
+      const result = await db.execute<
+        Omit<PublicMakerPin, "latitude" | "longitude"> & {
+          /** Stored latitude. */
+          latitude: number;
+          /** Stored longitude. */
+          longitude: number;
+        }
+      >(sql`
+        with pin_types as (
+          select distinct product.maker_id, product_types.slug, product_types.name
+          from product
+          join product_types on product_types.id = product.product_type_id
+          where product.approval_status = 'approved'
+            and not product.is_private
+            and not product_types.is_part_or_accessory
+        )
+        select makers.id, makers.slug, makers.name,
+          makers.address_city as city,
+          makers.address_region as region,
+          makers.address_country_code as "countryCode",
+          makers.latitude, makers.longitude,
+          coalesce(
+            (select json_agg(pin_types.slug order by pin_types.name, pin_types.slug)
+              from pin_types where pin_types.maker_id = makers.id),
+            '[]'
+          ) as "productTypes"
+        from makers
+        where makers.latitude is not null
+        order by lower(makers.name), makers.id
+      `);
+      return result.rows.map((row) => ({
+        ...row,
+        latitude: Math.round(row.latitude * 100) / 100,
+        longitude: Math.round(row.longitude * 100) / 100,
+      }));
+    },
+    /**
      * Lists public maker directory summaries.
      *
      * @returns Name-sorted maker summaries with visibility-filtered counts.
@@ -4797,6 +4917,7 @@ export function createCatalogService(
         select makers.id, makers.name, makers.slug,
           makers.root_url as "rootUrl",
           makers.description,
+          makers.phone,
           makers.address_street as "addressStreet",
           makers.address_city as "addressCity",
           makers.address_region as "addressRegion",
@@ -4821,6 +4942,7 @@ export function createCatalogService(
           select maker_image.*
           from maker_image
           where maker_image.maker_id = makers.id
+            and maker_image.kind = 'gallery'
             and maker_image.deleted_at is null
           order by maker_image.position, maker_image.id
           limit 1
@@ -5969,7 +6091,7 @@ export function createCatalogService(
           : null;
         await db.transaction(async (tx) => {
           const context = await makerImageContext(tx, input.imageId);
-          await restoreCatalogImage(tx, input);
+          const replacedLogoIds = await restoreCatalogImage(tx, input);
           if (dependencies && actorUser) {
             if (!context) throw new Error("Image does not exist.");
             await writeProductAdminAudit(dependencies.audit, tx, {
@@ -5981,6 +6103,17 @@ export function createCatalogService(
               reason: input.reason,
               targetId: context.makerId,
             });
+            // The restored logo retired its theme's current logo.
+            for (const imageId of replacedLogoIds ?? [])
+              await writeProductAdminAudit(dependencies.audit, tx, {
+                actor: input.actor,
+                actorUser,
+                after: { deleted: true, imageId },
+                before: { deleted: false, imageId },
+                definition: productAudit.makerImageDeleted,
+                reason: input.reason,
+                targetId: context.makerId,
+              });
           }
         });
         return;
@@ -6135,6 +6268,13 @@ export function createCatalogService(
         .where(eq(schema.maker.id, input.makerId))
         .limit(1);
       if (!stored) throw new Error("Maker does not exist.");
+      const links = input.links && parseMakerLinks(input.links);
+      const phone =
+        input.phone &&
+        parseMakerPhone(
+          input.phone,
+          (input.address ?? storedMakerAddress(stored)).countryCode,
+        );
       const located = await lookUpChangedAddress(
         input.address,
         storedMakerAddress(stored),
@@ -6169,6 +6309,8 @@ export function createCatalogService(
                   : {}),
                 description: input.description,
                 name: input.name,
+                // Omitted keeps the stored number; null or blank clears it.
+                ...(input.phone === undefined ? {} : { phone: phone || null }),
                 rootUrl: input.rootUrl,
                 updatedAt: new Date(),
               })
@@ -6176,21 +6318,21 @@ export function createCatalogService(
               .returning(makerProfileColumns)
               .catch(mapCatalogNameConflict);
             if (!after) throw new Error("Maker does not exist.");
+            const linksBefore = await queryMakerLinks(tx, [after.id]);
+            if (links) await replaceMakerLinks(tx, after.id, links);
             if (dependencies && actorUser) {
               await writeProductAdminAudit(dependencies.audit, tx, {
                 actor: input.actor,
                 actorUser,
-                after,
-                before,
+                after: { ...after, links: links ?? toMakerLinks(linksBefore) },
+                before: { ...before, links: toMakerLinks(linksBefore) },
                 definition: productAudit.makerUpdated,
                 targetId: after.id,
               });
             }
             const [profile] = await queryMakerProfiles(tx, true, after.id);
-            return {
-              ...(profile ?? { ...toCatalogMakerProfile(after), images: [] }),
-              pin: located?.pin ?? null,
-            };
+            if (!profile) throw new Error("Maker does not exist.");
+            return { ...profile, pin: located?.pin ?? null };
           }),
         attributes,
       );
@@ -13609,12 +13751,15 @@ async function queryMakerProfiles(
       deletedByClerkId: schema.makerImage.deletedByClerkId,
       deletedByRole: schema.makerImage.deletedByRole,
       fileName: schema.makerImage.fileName,
+      height: schema.makerImage.height,
       id: schema.makerImage.id,
+      kind: schema.makerImage.kind,
       makerId: schema.makerImage.makerId,
       objectPath: schema.makerImage.objectPath,
       position: schema.makerImage.position,
       size: schema.makerImage.size,
       url: schema.makerImage.url,
+      width: schema.makerImage.width,
     })
     .from(schema.makerImage)
     .where(
@@ -13627,12 +13772,125 @@ async function queryMakerProfiles(
       ),
     )
     .orderBy(asc(schema.makerImage.position), asc(schema.makerImage.id));
+  const links = await queryMakerLinks(
+    db,
+    makers.map(({ id }) => id),
+  );
+  /**
+   * Finds a maker's active logo of one kind.
+   *
+   * @param makerId - Owning maker.
+   * @param kind - Logo kind.
+   * @returns The logo, or `null` when the maker has none.
+   */
+  const logoOf = (
+    makerId: number,
+    kind: "logo_light" | "logo_dark",
+  ): MakerLogo | null => {
+    const image = images.find(
+      (candidate) =>
+        candidate.makerId === makerId &&
+        candidate.kind === kind &&
+        !candidate.deletedAt,
+    );
+    return image?.width && image.height
+      ? {
+          height: image.height,
+          objectPath: image.objectPath,
+          url: image.url,
+          width: image.width,
+        }
+      : null;
+  };
   return makers.map((maker) => ({
     ...toCatalogMakerProfile(maker),
     images: images
-      .filter((image) => image.makerId === maker.id)
+      .filter((image) => image.makerId === maker.id && image.kind === "gallery")
       .map(toCatalogImage),
+    links: toMakerLinks(links.filter((link) => link.makerId === maker.id)),
+    logo: {
+      dark: logoOf(maker.id, "logo_dark"),
+      light: logoOf(maker.id, "logo_light"),
+    },
   }));
+}
+
+/**
+ * Loads the links of some makers in display order.
+ *
+ * @param db - Application database or transaction.
+ * @param makerIds - Makers to load links for.
+ * @returns Link rows with their maker ids.
+ * @rejects When the query fails.
+ */
+async function queryMakerLinks(
+  db: Pick<Database, "select">,
+  makerIds: readonly number[],
+) {
+  return await db
+    .select({
+      kind: schema.makerLink.kind,
+      label: schema.makerLink.label,
+      makerId: schema.makerLink.makerId,
+      url: schema.makerLink.url,
+    })
+    .from(schema.makerLink)
+    .where(inArray(schema.makerLink.makerId, [...makerIds]))
+    .orderBy(asc(schema.makerLink.position));
+}
+
+/**
+ * Drops the maker id from link rows.
+ *
+ * @param rows - Link rows in display order.
+ * @returns The links.
+ */
+function toMakerLinks(
+  rows: readonly (MakerLink & {
+    /** Owning maker. */
+    makerId: number;
+  })[],
+): MakerLink[] {
+  return rows.map(({ kind, label, url }) => ({ kind, label, url }));
+}
+
+/**
+ * Replaces a maker's whole link list, keeping the given order.
+ *
+ * @param tx - Transaction that also writes the maker.
+ * @param makerId - Maker to update.
+ * @param links - Validated links in display order.
+ * @returns Completion after the write.
+ * @rejects When the delete or insert fails.
+ */
+async function replaceMakerLinks(
+  tx: Pick<Database, "delete" | "insert">,
+  makerId: number,
+  links: readonly MakerLink[],
+) {
+  await tx
+    .delete(schema.makerLink)
+    .where(eq(schema.makerLink.makerId, makerId));
+  if (links.length)
+    await tx
+      .insert(schema.makerLink)
+      .values(links.map((link, position) => ({ ...link, makerId, position })));
+}
+
+/**
+ * Validates a submitted link list with the shared rules.
+ *
+ * @param links - Links from the caller.
+ * @returns The trimmed links.
+ * @throws With the first problem's translation key when a link is invalid.
+ */
+function parseMakerLinks(links: readonly MakerLink[]): MakerLink[] {
+  const parsed = makerLinksSchema.safeParse(links);
+  if (!parsed.success)
+    throw new Error(
+      parsed.error.issues[0]?.message ?? "web.catalog.error.form",
+    );
+  return parsed.data;
 }
 
 /** Maker columns selected for profile reads, save results and audit snapshots. */
@@ -13647,6 +13905,7 @@ const makerProfileColumns = {
   latitude: schema.maker.latitude,
   longitude: schema.maker.longitude,
   name: schema.maker.name,
+  phone: schema.maker.phone,
   rootUrl: schema.maker.rootUrl,
   slug: schema.maker.slug,
 };
@@ -13673,6 +13932,8 @@ type MakerProfileRow = {
   longitude: number | null;
   /** Display name. */
   name: string;
+  /** Stored E.164 phone number. */
+  phone: string | null;
   /** Optional website. */
   rootUrl: string | null;
   /** Public slug. */
@@ -13712,7 +13973,7 @@ function storedMakerAddress(row: MakerProfileRow): MakerAddress {
  */
 function toCatalogMakerProfile(
   row: MakerProfileRow,
-): Omit<CatalogMaker, "images"> {
+): Omit<CatalogMaker, "images" | "links" | "logo"> {
   const { latitude, longitude } = row;
   const address = storedMakerAddress(row);
   return {
@@ -13723,6 +13984,7 @@ function toCatalogMakerProfile(
         ? { ...address, countryCode: address.countryCode, latitude, longitude }
         : null,
     name: row.name,
+    phone: toMakerPhone(row.phone),
     rootUrl: row.rootUrl,
     slug: row.slug,
   };
@@ -14364,6 +14626,7 @@ async function softDeleteCatalogImage(
  *
  * @param db - Application database.
  * @param input - Actor, image identifier, and image target type.
+ * @returns For a maker logo, the ids of the logos it replaced.
  * @rejects When authorization or a database query or update fails.
  */
 async function restoreCatalogImage(
@@ -14408,6 +14671,8 @@ async function restoreCatalogImage(
       .select({
         deletedByClerkId: schema.makerImage.deletedByClerkId,
         deletedByRole: schema.makerImage.deletedByRole,
+        kind: schema.makerImage.kind,
+        makerId: schema.makerImage.makerId,
         ownerClerkId: sql<string | null>`null`,
       })
       .from(schema.makerImage)
@@ -14419,11 +14684,30 @@ async function restoreCatalogImage(
       )
       .limit(1);
     assertCanRestoreImage(image, input.actor, "products.manage");
+    // A restored logo replaces its theme's current logo, as an upload does.
+    const replaced =
+      image && image.kind !== "gallery"
+        ? await db
+            .update(schema.makerImage)
+            .set({
+              deletedAt: new Date(),
+              deletedByClerkId: input.actor.clerkId,
+              deletedByRole: "admin",
+            })
+            .where(
+              and(
+                eq(schema.makerImage.makerId, image.makerId),
+                eq(schema.makerImage.kind, image.kind),
+                isNull(schema.makerImage.deletedAt),
+              ),
+            )
+            .returning({ id: schema.makerImage.id })
+        : [];
     await db
       .update(schema.makerImage)
       .set({ deletedAt: null, deletedByClerkId: null, deletedByRole: null })
       .where(eq(schema.makerImage.id, input.imageId));
-    return;
+    return replaced.map(({ id }) => id);
   }
   if (input.targetType === "product") {
     const [image] = await db

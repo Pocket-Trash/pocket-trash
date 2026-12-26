@@ -37,7 +37,9 @@ test("maker directory adapts and links to public profiles", async ({
     page.getByRole("heading", { level: 1, name: "Autmog" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Visit maker website" }),
+    page
+      .getByRole("region", { name: "Contact and links" })
+      .getByRole("link", { name: "autmog.com" }),
   ).toHaveAttribute("target", "_blank");
 });
 

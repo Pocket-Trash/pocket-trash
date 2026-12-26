@@ -188,11 +188,22 @@ export async function assertNoDuplicateImages(
       );
   }
 }
+/** A maker logo upload: its theme and pixel size. */
+export type MakerLogoUpload = {
+  /** Pixel height. */
+  height: number;
+  /** Which theme the logo is for. */
+  kind: "logo_light" | "logo_dark";
+  /** Pixel width. */
+  width: number;
+};
+
 /**
  * Appends uploaded images to a product, collection, or collection item.
  *
  * @param db - Application database.
  * @param input - Target, uploaded image metadata, and requesting actor.
+ * @returns Ids of the logos a new maker logo replaced.
  * @rejects When persistence fails, paths are pending deletion, the target is invalid or inaccessible, or an image is duplicated.
  */
 export async function attachImages(
@@ -206,9 +217,11 @@ export async function attachImages(
     files: UploadedFile[];
     /** Actor requesting the attachment. */
     actor: UploadActor;
+    /** For a maker logo: its theme and pixel size; it replaces that theme's logo. */
+    logo?: MakerLogoUpload;
   },
 ) {
-  const { target, files, actor } = input;
+  const { target, files, actor, logo } = input;
   for (const file of [...files].sort((a, b) =>
     a.objectPath.localeCompare(b.objectPath),
   )) {
@@ -237,6 +250,16 @@ export async function attachImages(
     sql`select coalesce(max(position),-1)::int + 1 as position from ${table} where ${column} = ${target.id} ${target.type === "material" ? sql`and material_specific_id is not distinct from ${input.materialSpecificId ?? null}` : sql``}`,
   );
   let position = result.rows[0]?.position ?? 0;
+  const replacedLogoIds = logo
+    ? (
+        await db.execute<{
+          /** Replaced logo id. */
+          id: number;
+        }>(
+          sql`update maker_image set deleted_at = now(), deleted_by_clerk_id = ${actor.clerkId}, deleted_by_role = 'admin' where maker_id = ${target.id} and kind = ${logo.kind} and deleted_at is null returning id`,
+        )
+      ).rows.map(({ id }) => Number(id))
+    : [];
   const collectionHasCover =
     target.type === "collection" &&
     (
@@ -246,13 +269,14 @@ export async function attachImages(
     ).rows.length > 0;
   for (const [index, file] of files.entries()) {
     await db.execute(
-      sql`insert into ${table} (${column}${target.type === "material" ? sql`, material_specific_id` : sql``}, position, file_name, content_type, size, sha256, object_path, url, uploaded_by_clerk_id${target.type === "collection" ? sql`, is_current` : sql``}) values (${target.id}${target.type === "material" ? sql`, ${input.materialSpecificId ?? null}` : sql``}, ${position++}, ${file.fileName}, ${file.contentType}, ${file.size}, ${file.sha256}, ${file.objectPath}, ${file.url}, ${actor.clerkId}${target.type === "collection" ? sql`, ${!collectionHasCover && index === 0}` : sql``})`,
+      sql`insert into ${table} (${column}${target.type === "material" ? sql`, material_specific_id` : sql``}, position, file_name, content_type, size, sha256, object_path, url, uploaded_by_clerk_id${target.type === "collection" ? sql`, is_current` : sql``}${logo ? sql`, kind, width, height` : sql``}) values (${target.id}${target.type === "material" ? sql`, ${input.materialSpecificId ?? null}` : sql``}, ${position++}, ${file.fileName}, ${file.contentType}, ${file.size}, ${file.sha256}, ${file.objectPath}, ${file.url}, ${actor.clerkId}${target.type === "collection" ? sql`, ${!collectionHasCover && index === 0}` : sql``}${logo ? sql`, ${logo.kind}, ${logo.width}, ${logo.height}` : sql``})`,
     );
   }
   if (target.type === "collection")
     await db.execute(
       sql`update user_collection set updated_at = now() where id = ${target.id}`,
     );
+  return replacedLogoIds;
 }
 /**
  * Replaces or clears a collection's current cover image.

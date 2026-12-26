@@ -41,6 +41,7 @@ import {
   attachImages,
   imageTargets,
   lockTarget,
+  type MakerLogoUpload,
 } from "./image-records.js";
 import {
   assertNotPendingDeletion,
@@ -157,6 +158,9 @@ export function createStorageService(input: {
           : catalogUploadPayload(manifest.payload, manifest.target.type);
       const payload = resource ?? catalog;
       validateManifest(manifest, resource?.operation);
+      // A logo replaces one image, so its upload holds exactly one.
+      if (catalog?.kind && manifest.files.length !== 1)
+        throw new UploadSessionError("invalid_request", 400);
       return db.transaction(async (tx) => {
         let targetId = manifest.target.id;
         const isCreate = resource?.operation === "create";
@@ -465,14 +469,20 @@ export function createStorageService(input: {
           const materialContext = await materialTargetContext(tx, target);
           const makerContext = await makerTargetContext(tx, target);
           const before = await collectionTargetImageState(tx, target);
-          await attachImages(tx, {
+          const catalog = catalogUploadPayload(session.payload, target.type);
+          const replacedLogoIds = await attachImages(tx, {
             target,
             files,
             actor,
-            materialSpecificId: catalogUploadPayload(
-              session.payload,
-              target.type,
-            )?.materialSpecificId,
+            logo:
+              catalog?.kind && catalog.width && catalog.height
+                ? {
+                    height: catalog.height,
+                    kind: catalog.kind,
+                    width: catalog.width,
+                  }
+                : undefined,
+            materialSpecificId: catalog?.materialSpecificId,
           });
           if (
             collectionContext ||
@@ -539,6 +549,17 @@ export function createStorageService(input: {
                 reason,
                 targetId: target.id,
               });
+              // The new logo retired its theme's previous logo.
+              for (const imageId of replacedLogoIds)
+                await writeProductAdminAudit(audit, tx, {
+                  actor,
+                  actorUser,
+                  after: { deleted: true, imageId },
+                  before: { deleted: false, imageId },
+                  definition: productAudit.makerImageDeleted,
+                  reason,
+                  targetId: target.id,
+                });
             }
           }
         }
@@ -1005,18 +1026,36 @@ function catalogUploadPayload(
   reason?: string;
   /** Optional material-specific scope preserved through session completion. */
   materialSpecificId?: number | null;
+  /** For a maker logo: which theme it is for. */
+  kind?: MakerLogoUpload["kind"];
+  /** For a maker logo: pixel width. */
+  width?: number;
+  /** For a maker logo: pixel height. */
+  height?: number;
 } | null {
   if (value === undefined || value === null) return null;
+  const size = z.number().int().positive().max(20_000).optional();
   const parsed = z
     .object({
       reason: z.string().trim().max(1000).optional(),
       materialSpecificId: z.number().int().positive().nullable().optional(),
+      kind: z.enum(["logo_light", "logo_dark"]).optional(),
+      width: size,
+      height: size,
     })
     .strict()
     .safeParse(value);
   if (
     !parsed.success ||
     (targetType !== "material" && parsed.data.materialSpecificId !== undefined)
+  )
+    throw new UploadSessionError("invalid_request", 400);
+  const { height, kind, width } = parsed.data;
+  // A size only comes with a logo kind, and a logo kind only with a size, on a maker.
+  if (
+    (kind === undefined) !== (width === undefined) ||
+    (kind === undefined) !== (height === undefined) ||
+    (kind && targetType !== "maker")
   )
     throw new UploadSessionError("invalid_request", 400);
   return parsed.data;

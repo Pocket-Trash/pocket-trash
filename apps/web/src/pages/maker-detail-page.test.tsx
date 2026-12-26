@@ -33,18 +33,32 @@ vi.mock("@tanstack/react-router", () => ({
    *
    * @param root0 - Test link properties.
    * @param root0.children - Linked content.
+   * @param root0.search - Route search, as a query string.
    * @param root0.to - Route destination.
    * @returns A static route anchor.
    */
   Link: ({
     children,
+    search,
     to,
   }: {
     /** Linked content. */
     children: React.ReactNode;
+    /** Route search. */
+    search?: Record<string, string | number>;
     /** Route destination. */
     to: string;
-  }) => <a href={to}>{children}</a>,
+  }) => (
+    <a
+      href={
+        search
+          ? `${to}?${new URLSearchParams(Object.entries(search).map(([key, value]) => [key, String(value)]))}`
+          : to
+      }
+    >
+      {children}
+    </a>
+  ),
   /**
    * Supplies a navigation stub to unrelated imported catalog pages.
    *
@@ -110,15 +124,17 @@ vi.mock("@/lib/catalog-copy", () => ({
 
 /**
  * Returns a localization key, followed by the address when one is given.
+ * A logo's alt text is followed by the maker's name.
  *
  * @param key - Translation key.
  * @param values - Placeholder values.
- * @returns The key, with the address appended when given.
+ * @returns The key, with the address or logo name appended when given.
  */
 function testCatalogCopy(
   key: string,
   values: Readonly<Record<string, unknown>> = {},
 ) {
+  if (key === "web.makers.logoAlt") return `${key}: ${values.name}`;
   return values.address ? `${key}: ${values.address}` : key;
 }
 
@@ -167,6 +183,81 @@ describe("MakerDetailPage", () => {
     expect(html).toContain(
       "web.makers.location: Mount Maunganui, Bay of Plenty, New Zealand",
     );
+    expect(html).not.toContain("web.makers.viewOnMap");
+  });
+
+  it("links a located maker to its spot on the map while the map is on", () => {
+    const located = {
+      ...maker(),
+      location: {
+        city: "Mount Maunganui",
+        countryCode: "NZ",
+        latitude: -37.64,
+        longitude: 176.19,
+        postalCode: null,
+        region: null,
+        street: null,
+      },
+    };
+    /**
+     * Renders the page with the map flag set.
+     *
+     * @param page - The maker.
+     * @returns Static markup.
+     */
+    const render = (page: typeof located | ReturnType<typeof maker>) =>
+      renderToStaticMarkup(
+        <MakerDetailPage
+          collectionItemsPage={0}
+          mapEnabled
+          maker={page}
+          onCollectionItemsPageChange={vi.fn()}
+          onProductsPageChange={vi.fn()}
+          productsPage={0}
+        />,
+      );
+
+    expect(render(located)).toContain(
+      '<a href="/makers/map?lat=-37.64&amp;lng=176.19&amp;z=8">web.makers.viewOnMap</a>',
+    );
+    expect(render(maker())).not.toContain("web.makers.viewOnMap");
+  });
+
+  it.each([
+    {
+      expected: [["https://cdn.test/light.png", ""]],
+      logo: { dark: null, light: logo("light") },
+      name: "one logo, shown in both themes",
+    },
+    {
+      expected: [
+        ["https://cdn.test/light.png", "dark:hidden"],
+        ["https://cdn.test/dark.png", "hidden dark:block"],
+      ],
+      logo: { dark: logo("dark"), light: logo("light") },
+      name: "a logo for each theme",
+    },
+  ])("shows $name", ({ expected, logo }) => {
+    const html = renderToStaticMarkup(
+      <MakerDetailPage
+        collectionItemsPage={0}
+        maker={{ ...maker(), logo }}
+        onCollectionItemsPageChange={vi.fn()}
+        onProductsPageChange={vi.fn()}
+        productsPage={0}
+      />,
+    );
+    const images = [...html.matchAll(/<img[^>]*>/g)].map(([tag]) => tag);
+
+    expect(images).toHaveLength(expected.length);
+    for (const [index, [src, theme]] of expected.entries()) {
+      expect(images[index]).toContain(`src="${src}"`);
+      expect(images[index]).toContain('alt="web.makers.logoAlt: Maker"');
+      expect(images[index]).toContain('width="180"');
+      expect(images[index]).toContain('height="64"');
+      expect(images[index]?.includes("dark:")).toBe(theme !== "");
+      if (theme) expect(images[index]).toContain(theme);
+    }
   });
 
   it("renders active images, Markdown, and a safe external website link", () => {
@@ -205,7 +296,54 @@ describe("MakerDetailPage", () => {
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer"');
   });
+
+  it("lists the main website, other websites, then social links", () => {
+    const html = renderToStaticMarkup(
+      <MakerDetailPage
+        collectionItemsPage={0}
+        maker={{
+          ...maker(),
+          links: [
+            {
+              kind: "instagram",
+              label: null,
+              url: "https://www.instagram.com/maker/",
+            },
+            { kind: "website", label: "Shop", url: "https://shop.maker.test" },
+          ],
+          rootUrl: "https://maker.test/",
+        }}
+        onCollectionItemsPageChange={vi.fn()}
+        onProductsPageChange={vi.fn()}
+        productsPage={0}
+      />,
+    );
+    const order = ["maker.test<", ">Shop<", "instagram.com/maker<"].map(
+      (text) => html.indexOf(text),
+    );
+
+    expect(html).toContain("web.makers.contactAndLinks");
+    expect(order.every((index) => index > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(html).toContain("web.makers.linkKind.instagram");
+    expect(html).not.toContain(">https://");
+  });
 });
+
+/**
+ * Creates a 180 by 64 logo fixture.
+ *
+ * @param theme - Theme the logo is for, used in its URL.
+ * @returns A maker logo.
+ */
+function logo(theme: "dark" | "light") {
+  return {
+    height: 64,
+    objectPath: `images/makers/1/${theme}.png`,
+    url: `https://cdn.test/${theme}.png`,
+    width: 180,
+  };
+}
 
 /**
  * Creates an empty public maker detail fixture.
@@ -218,6 +356,9 @@ function maker(): PublicMakerDetail {
     description: null,
     id: 1,
     images: [],
+    links: [],
+    logo: { dark: null, light: null },
+    phone: null,
     location: null,
     name: "Maker",
     products: [],

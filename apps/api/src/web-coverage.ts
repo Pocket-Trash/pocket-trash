@@ -838,6 +838,7 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
     why: "Permission check that shows or hides admin links.",
   },
   listAdminMakers: { exempt: "admin" },
+  listPublicMakerPins: { api: ["listPublicMakerPins"] },
   listPublicMakers: { api: ["listPublicMakers"] },
   getPublicMakerDetail: { api: ["getPublicMaker"] },
   getAdminMaker: { exempt: "admin" },
@@ -899,6 +900,10 @@ export const webCoverage: Readonly<Record<string, WebCoverageEntry>> = {
   canManageFeatureFlags: {
     exempt: "web-only",
     why: "Permission check that shows or hides admin links.",
+  },
+  isMakerMapEnabled: {
+    exempt: "web-only",
+    why: "Flag check that shows or hides the web maker map page; the API reads no flags.",
   },
   listAdminFeatureFlags: { exempt: "admin" },
   loadAdminFeatureFlagSettings: { exempt: "admin" },

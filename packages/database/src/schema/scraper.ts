@@ -260,6 +260,8 @@ export const maker = pgTable(
     rootUrl: text("root_url"),
     /** Optional Markdown profile shown on the public maker page. */
     description: text("description"),
+    /** Optional public phone number in E.164 form, such as `+16045550142`. */
+    phone: text("phone"),
     /** Optional public street address line. */
     addressStreet: text("address_street"),
     /** Public city or town. */
@@ -308,6 +310,10 @@ export const maker = pgTable(
     locationConsistent: check(
       "makers_location_consistent",
       sql`num_nonnulls(${table.latitude}, ${table.longitude}) = CASE WHEN ${table.addressCountryCode} IS NULL THEN 0 ELSE 2 END`,
+    ),
+    phoneValid: check(
+      "makers_phone_valid",
+      sql`${table.phone} IS NULL OR ${table.phone} ~ '^\\+[1-9][0-9]{6,14}$'`,
     ),
     nameCaseInsensitiveUnique: uniqueIndex(
       "makers_name_case_insensitive_unique",

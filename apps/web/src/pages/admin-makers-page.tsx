@@ -1,5 +1,7 @@
 import {
+  faArrowDown,
   faArrowRotateLeft,
+  faArrowUp,
   faIndustry,
   faPencil,
   faTrash,
@@ -12,6 +14,13 @@ import {
   maxImageSessionBytes,
   maxImageSessionFiles,
 } from "@package/services/constants";
+import {
+  detectMakerLinkKind,
+  type MakerLinkKind,
+  makerLinkKinds,
+  maxMakerLinkLabelLength,
+  maxMakerLinks,
+} from "@package/services/maker-links";
 import { countryCodes } from "@package/services/maker-location";
 import {
   formatTranslation,
@@ -23,6 +32,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { type EffectEntity, useEffectReducer } from "use-effect-reducer";
+import type { z } from "zod";
 import { AdminPageShell } from "@/components/admin-page-shell";
 import { CatalogMarkdownEditor } from "@/components/catalog-markdown-editor";
 import { FileDropInput } from "@/components/resource-file-input";
@@ -37,7 +47,11 @@ import {
   softDeleteCatalogImage,
 } from "@/lib/catalog-api";
 import { getImageUploadGuidance } from "@/lib/help-content";
-import { formatMiB, uploadImages } from "@/lib/upload-sessions";
+import {
+  formatMiB,
+  type ImageUploadError,
+  uploadImages,
+} from "@/lib/upload-sessions";
 import { cn } from "@/lib/utils";
 import { useLocale } from "@/providers/locale-provider";
 
@@ -157,26 +171,76 @@ export function AdminMakersPage({ makers }: AdminMakersPageProperties) {
   );
 }
 
+/**
+ * Maps each schema issue to its form field path; the first issue for a field wins.
+ *
+ * @param issues - Issues from a failed maker profile parse.
+ * @returns Error keys by field path, such as `links[0].url`.
+ */
+function fieldErrorKeys(
+  issues: readonly z.core.$ZodIssue[],
+): Record<string, string> {
+  const fields: Record<string, string> = {};
+  for (const { message, path } of issues) {
+    const name = path
+      .map((part, i) =>
+        typeof part === "number"
+          ? `[${part}]`
+          : `${i ? "." : ""}${String(part)}`,
+      )
+      .join("");
+    fields[name] ??= message;
+  }
+  return fields;
+}
+
 /** Address fields of the maker form, in display order. */
 const addressFields = ["street", "city", "region", "postalCode"] as const;
 /** Maker form fields that can show their own error. */
 type MakerFieldName =
   | "name"
   | "rootUrl"
+  | "phone"
   | "description"
   | (typeof addressFields)[number]
-  | "countryCode";
+  | "countryCode"
+  | "links";
+/** One link row as the form edits it; a blank name means none. */
+type MakerLinkDraft = {
+  /** Link kind. */
+  kind: MakerLinkKind;
+  /** Optional name. */
+  label: string;
+  /** Address. */
+  url: string;
+};
+/** A link row control that takes focus after the list changes. */
+type LinkFocus = {
+  /** Row index, or -1 for the "Add link" button. */
+  index: number;
+  /** Which control. */
+  control: "add" | "down" | "remove" | "up" | "url";
+};
 /** Maker schema/form feedback normalized by TanStack Form. */
 type MakerValidation = {
   /** Existing global error key. */
   form?: string;
-  /** Existing per-field error keys. */
-  fields?: Partial<Record<MakerFieldName, string>>;
+  /** Per-field error keys by field path, such as `links[0].url`. */
+  fields?: Partial<Record<string, string>>;
 };
+/** Form fields holding a pending logo, with the theme each is for. */
+const makerLogoFields = [
+  { field: "logoLight", kind: "logo_light", theme: "light" },
+  { field: "logoDark", kind: "logo_dark", theme: "dark" },
+] as const;
+/** Form field holding a pending logo. */
+type MakerLogoField = (typeof makerLogoFields)[number]["field"];
 /** Maker failure feedback and any captured files still needing upload. */
 type MakerSaveOutcome = MakerValidation & {
   /** Failed captured uploads retained for retry. */
   failedImages?: File[];
+  /** Logo fields whose files uploaded before the failure. */
+  uploadedLogos?: MakerLogoField[];
 };
 /** Maker profile save and editor readiness. */
 type MakerEditorState = {
@@ -204,10 +268,14 @@ type MakerEditorEvent =
         countryCode: string;
         /** Existing profile description. */
         description: string;
+        /** Link rows in display order. */
+        links: MakerLinkDraft[];
         /** Existing maker identity. */
         makerId: number | null;
         /** Existing name. */
         name: string;
+        /** Phone number as typed. */
+        phone: string;
         /** Postal code. */
         postalCode: string;
         /** Province or state. */
@@ -219,6 +287,8 @@ type MakerEditorEvent =
       };
       /** Pending image files captured at submission. */
       images: File[];
+      /** Pending logo files captured at submission. */
+      logos: Partial<Record<MakerLogoField, File>>;
     }
   | {
       /** Stops a completed profile save. */
@@ -260,14 +330,24 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
     defaultValues: {
       name: maker?.name ?? "",
       rootUrl: maker?.rootUrl ?? "",
+      phone: maker?.phone?.display ?? "",
       description: maker?.description ?? "",
       street: maker?.location?.street ?? "",
       city: maker?.location?.city ?? "",
       region: maker?.location?.region ?? "",
       postalCode: maker?.location?.postalCode ?? "",
       countryCode: maker?.location?.countryCode ?? "",
+      links: (maker?.links ?? []).map(
+        ({ kind, label, url }): MakerLinkDraft => ({
+          kind,
+          label: label ?? "",
+          url,
+        }),
+      ),
       images: [] as File[],
       existingImages: maker?.images ?? [],
+      logoLight: [] as File[],
+      logoDark: [] as File[],
     },
     validators: {
       /**
@@ -283,14 +363,7 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
         if (!result.success)
           return {
             form: "web.catalog.error.form",
-            fields: Object.fromEntries(
-              Object.entries(result.error.flatten().fieldErrors).map(
-                ([name, errors]) => [
-                  name,
-                  Array.isArray(errors) ? errors[0] : undefined,
-                ],
-              ),
-            ),
+            fields: fieldErrorKeys(result.error.issues),
           };
         return undefined;
       },
@@ -305,23 +378,38 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
         values: {
           name: value.name,
           rootUrl: value.rootUrl,
+          phone: value.phone,
           description: value.description,
           street: value.street,
           city: value.city,
           region: value.region,
           postalCode: value.postalCode,
           countryCode: value.countryCode,
+          links: value.links,
           makerId: savedMakerId.current,
         },
         images: value.images,
+        logos: { logoDark: value.logoDark[0], logoLight: value.logoLight[0] },
       });
     },
   });
-  const { name, rootUrl, description, images, existingImages, ...address } =
-    useStore(form.store, (state) => state.values);
+  const {
+    name,
+    rootUrl,
+    phone,
+    description,
+    images,
+    existingImages,
+    links,
+    logoDark,
+    logoLight,
+    ...address
+  } = useStore(form.store, (state) => state.values);
   const fieldErrors = useStore(form.store, (state) => state.fieldMeta);
   const formError = useStore(form.store, (state) => state.errorMap.onSubmit);
   const savedMakerId = useRef(maker?.id ?? null);
+  // Read by the next commit's ref callbacks, after a row is added, moved or removed.
+  const linkFocus = useRef<LinkFocus | null>(null);
   const task = useRef<{
     /** Descriptor whose profile mutation must not replay. */
     effect: MakerEditorEffect;
@@ -359,6 +447,7 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
           task.current = {
             effect,
             promise: (async (): Promise<MakerSaveOutcome | undefined> => {
+              const uploadedLogos: MakerLogoField[] = [];
               try {
                 const result = await saveAdminMaker({
                   data: {
@@ -390,6 +479,22 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
                       locale,
                     ),
                   );
+                for (const { field, kind } of makerLogoFields) {
+                  const file = effect.logos[field];
+                  if (!file) continue;
+                  const bitmap = await createImageBitmap(file);
+                  const { height, width } = bitmap;
+                  bitmap.close();
+                  await uploadImages({
+                    files: [file],
+                    getToken,
+                    locale,
+                    logo: { height, kind, width },
+                    targetId: result.maker.id,
+                    targetType: "maker",
+                  });
+                  uploadedLogos.push(field);
+                }
                 if (effect.images.length) {
                   const uploads = await uploadImages({
                     files: effect.images,
@@ -402,11 +507,19 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
                     return {
                       form: "web.catalog.error.form",
                       failedImages: uploads.failed,
+                      uploadedLogos,
                     };
                 }
                 return undefined;
-              } catch {
-                return { form: "web.catalog.error.form" };
+              } catch (error) {
+                return {
+                  form:
+                    (error as ImageUploadError | null)?.key ===
+                    "web.admin.makers.logoDuplicate"
+                      ? "web.admin.makers.logoDuplicate"
+                      : "web.catalog.error.form",
+                  uploadedLogos,
+                };
               }
             })(),
           };
@@ -420,6 +533,10 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
                 ...current.filter((file) => !effect.images.includes(file)),
                 ...failed,
               ]);
+            for (const field of error.uploadedLogos ?? [])
+              form.setFieldValue(field, (current) =>
+                current[0] === effect.logos[field] ? [] : current,
+              );
             form.setErrorMap({ onSubmit: error });
           } else void navigate({ to: "/admin/makers" });
         });
@@ -460,6 +577,38 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
   function errorFor(field: MakerFieldName) {
     const key = fieldErrors[field]?.errors[0];
     return key ? t(key as TranslationKey) : undefined;
+  }
+
+  /**
+   * Returns the first localized error for one link row field.
+   *
+   * @param index - Row index.
+   * @param field - `url` or `label`.
+   * @returns The localized error, or `undefined` when valid.
+   */
+  function linkErrorFor(index: number, field: "label" | "url") {
+    const key = fieldErrors[`links[${index}].${field}`]?.errors[0];
+    const kind = links[index]?.kind ?? "website";
+    return key
+      ? t(key as TranslationKey, { kind: t(`web.makers.linkKind.${kind}`) })
+      : undefined;
+  }
+
+  /**
+   * Gives a link control focus when the last list change asked for it.
+   *
+   * @param index - Row index, or -1 for "Add link".
+   * @param control - Which control.
+   * @returns A ref callback.
+   */
+  function focusLink(index: number, control: LinkFocus["control"]) {
+    return (node: HTMLElement | null) => {
+      const target = linkFocus.current;
+      if (!node || target?.index !== index || target.control !== control)
+        return;
+      linkFocus.current = null;
+      node.focus();
+    };
   }
 
   return (
@@ -513,6 +662,229 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
               value={rootUrl}
             />
           </MakerField>
+          <MakerField
+            error={errorFor("phone")}
+            label={t("web.admin.makers.phone")}
+          >
+            <Input
+              aria-invalid={Boolean(errorFor("phone"))}
+              autoComplete="off"
+              disabled={busy}
+              onChange={(event) =>
+                form.setFieldValue("phone", event.target.value)
+              }
+              type="tel"
+              value={phone}
+            />
+          </MakerField>
+          <form.Field mode="array" name="links">
+            {(linksField) => (
+              <fieldset className="grid gap-4 rounded-lg border border-border p-4">
+                <legend className="px-1 text-sm font-semibold">
+                  {t("web.admin.makers.links")}
+                </legend>
+                <p className="m-0 text-sm text-muted-foreground">
+                  {t("web.admin.makers.linksHint")}
+                </p>
+                {links.length ? (
+                  <ol className="m-0 grid list-none gap-3 p-0">
+                    {links.map((link, index) => {
+                      const number = index + 1;
+                      const urlError = linkErrorFor(index, "url");
+                      const labelError = linkErrorFor(index, "label");
+                      return (
+                        // Rows have no id; TanStack Form moves values and errors by index.
+                        <li
+                          className="grid gap-3 rounded-md border border-border p-3 sm:grid-cols-[11rem_minmax(0,1fr)]"
+                          key={index}
+                        >
+                          <MakerField label={t("web.admin.makers.linkKind")}>
+                            <select
+                              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                              disabled={busy}
+                              onChange={(event) => {
+                                form.setFieldValue(
+                                  `links[${index}].kind`,
+                                  event.target.value as MakerLinkKind,
+                                );
+                                // The URL's error named the old kind; the next save checks again.
+                                form.setFieldMeta(
+                                  `links[${index}].url`,
+                                  (meta) => ({
+                                    ...meta,
+                                    errorMap: {
+                                      ...meta.errorMap,
+                                      onSubmit: undefined,
+                                    },
+                                  }),
+                                );
+                              }}
+                              value={link.kind}
+                            >
+                              {makerLinkKinds.map((kind) => (
+                                <option key={kind} value={kind}>
+                                  {t(`web.makers.linkKind.${kind}`)}
+                                </option>
+                              ))}
+                            </select>
+                          </MakerField>
+                          <form.Field name={`links[${index}].url`}>
+                            {(field) => (
+                              <MakerField
+                                error={urlError}
+                                label={t("web.admin.makers.linkUrl")}
+                              >
+                                <Input
+                                  aria-invalid={Boolean(urlError)}
+                                  autoComplete="off"
+                                  disabled={busy}
+                                  onChange={(event) =>
+                                    field.handleChange(event.target.value)
+                                  }
+                                  onPaste={(event) => {
+                                    const kind = detectMakerLinkKind(
+                                      event.clipboardData
+                                        .getData("text")
+                                        .trim(),
+                                    );
+                                    if (kind)
+                                      form.setFieldValue(
+                                        `links[${index}].kind`,
+                                        kind,
+                                      );
+                                  }}
+                                  ref={focusLink(index, "url")}
+                                  type="url"
+                                  value={field.state.value}
+                                />
+                              </MakerField>
+                            )}
+                          </form.Field>
+                          <form.Field name={`links[${index}].label`}>
+                            {(field) => (
+                              <MakerField
+                                error={labelError}
+                                label={t("web.admin.makers.linkName")}
+                              >
+                                <Input
+                                  aria-invalid={Boolean(labelError)}
+                                  autoComplete="off"
+                                  disabled={busy}
+                                  maxLength={maxMakerLinkLabelLength}
+                                  onChange={(event) =>
+                                    field.handleChange(event.target.value)
+                                  }
+                                  value={field.state.value}
+                                />
+                              </MakerField>
+                            )}
+                          </form.Field>
+                          <div className="flex gap-2 sm:col-span-2 sm:justify-end">
+                            <Button
+                              aria-label={t("web.admin.makers.moveLinkUp", {
+                                number,
+                              })}
+                              disabled={busy || index === 0}
+                              onClick={() => {
+                                // At the top the up button is disabled, so focus its neighbour.
+                                linkFocus.current = {
+                                  index: index - 1,
+                                  control: index === 1 ? "down" : "up",
+                                };
+                                linksField.moveValue(index, index - 1);
+                              }}
+                              ref={focusLink(index, "up")}
+                              size="icon"
+                              type="button"
+                              variant="outline"
+                            >
+                              <FontAwesomeIcon
+                                aria-hidden="true"
+                                icon={faArrowUp}
+                              />
+                            </Button>
+                            <Button
+                              aria-label={t("web.admin.makers.moveLinkDown", {
+                                number,
+                              })}
+                              disabled={busy || index === links.length - 1}
+                              onClick={() => {
+                                linkFocus.current = {
+                                  index: index + 1,
+                                  control:
+                                    index + 2 === links.length ? "up" : "down",
+                                };
+                                linksField.moveValue(index, index + 1);
+                              }}
+                              ref={focusLink(index, "down")}
+                              size="icon"
+                              type="button"
+                              variant="outline"
+                            >
+                              <FontAwesomeIcon
+                                aria-hidden="true"
+                                icon={faArrowDown}
+                              />
+                            </Button>
+                            <Button
+                              aria-label={t("web.admin.makers.removeLink", {
+                                number,
+                              })}
+                              disabled={busy}
+                              onClick={() => {
+                                linkFocus.current =
+                                  links.length > 1
+                                    ? {
+                                        index: Math.min(
+                                          index,
+                                          links.length - 2,
+                                        ),
+                                        control: "remove",
+                                      }
+                                    : { index: -1, control: "add" };
+                                linksField.removeValue(index);
+                              }}
+                              ref={focusLink(index, "remove")}
+                              size="icon"
+                              type="button"
+                              variant="outline"
+                            >
+                              <FontAwesomeIcon
+                                aria-hidden="true"
+                                icon={faTrash}
+                              />
+                            </Button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                ) : null}
+                {errorFor("links") ? (
+                  <p className="m-0 text-xs text-destructive" role="alert">
+                    {errorFor("links")}
+                  </p>
+                ) : null}
+                <Button
+                  className="w-fit"
+                  disabled={busy || links.length >= maxMakerLinks}
+                  onClick={() => {
+                    linkFocus.current = { index: links.length, control: "url" };
+                    linksField.pushValue({
+                      kind: "website",
+                      label: "",
+                      url: "",
+                    });
+                  }}
+                  ref={focusLink(-1, "add")}
+                  type="button"
+                  variant="outline"
+                >
+                  {t("web.admin.makers.addLink")}
+                </Button>
+              </fieldset>
+            )}
+          </form.Field>
           <fieldset className="grid gap-4 rounded-lg border border-border p-4">
             <legend className="px-1 text-sm font-semibold">
               {t("web.admin.makers.location")}
@@ -593,6 +965,54 @@ function AdminMakerForm({ maker }: AdminMakerFormPageProperties) {
             onChange={(value) => form.setFieldValue("description", value)}
             onLoadingChange={receiveEditorLoading}
           />
+          <fieldset className="grid gap-3">
+            <legend className="mb-1 text-sm font-medium">
+              {t("web.admin.makers.logo")}
+            </legend>
+            <div className="grid gap-4 md:grid-cols-2">
+              {makerLogoFields.map(({ field, theme }) => {
+                // What a visitor sees in this theme: one logo shows in both.
+                const saved =
+                  maker?.logo[theme] ??
+                  maker?.logo[theme === "light" ? "dark" : "light"];
+                return (
+                  <div className="grid content-start gap-2" key={field}>
+                    <FileDropInput
+                      accept=".avif,.jpeg,.jpg,.png,.webp"
+                      browseLabel={t("web.resources.upload.browseFiles")}
+                      description={t("web.admin.makers.logoHint")}
+                      fileTypes={t("web.resources.upload.imageTypes")}
+                      files={field === "logoLight" ? logoLight : logoDark}
+                      id={`maker-logo-${theme}`}
+                      label={t(
+                        field === "logoLight"
+                          ? "web.admin.makers.logoLight"
+                          : "web.admin.makers.logoDark",
+                      )}
+                      onFilesChange={(files) =>
+                        form.setFieldValue(field, files)
+                      }
+                      onRemove={() => form.setFieldValue(field, [])}
+                      removeFileLabel={t("web.action.close")}
+                    />
+                    {saved ? (
+                      <div
+                        className={`${theme} grid h-24 place-items-center rounded-lg border border-border bg-card p-3`}
+                      >
+                        <img
+                          alt={t("web.makers.logoAlt", { name: maker?.name })}
+                          className="h-16 w-auto max-w-60 object-contain"
+                          height={saved.height}
+                          src={saved.url}
+                          width={saved.width}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+          </fieldset>
           <MakerImageFields
             existingImages={existingImages}
             images={images}

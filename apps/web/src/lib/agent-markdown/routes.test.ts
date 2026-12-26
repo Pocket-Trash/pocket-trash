@@ -9,6 +9,7 @@ import { markdownPages } from "./pages";
 
 /** Public pages whose Markdown a later ticket adds. Agents get signed-out HTML until then. */
 const pending: Record<string, string[]> = {
+  "ENG-825 maker map": ["/makers/map/"],
   "ENG-750 community": [
     "/collections/",
     "/collections/$userId",
@@ -29,6 +30,7 @@ const excluded = [
   "__root__",
   "/admin",
   "/feedback",
+  "/makers/map",
   "/resources",
   "/user",
   // Sign-in and account flows.

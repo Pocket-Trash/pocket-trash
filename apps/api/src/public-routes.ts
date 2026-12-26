@@ -1,10 +1,13 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import type {
-  CatalogImage,
-  CatalogProduct,
-  PublicCollectionOwner,
-  UserCollectionItem,
+import {
+  type CatalogImage,
+  type CatalogProduct,
+  type MakerLogo,
+  type PublicCollectionOwner,
+  signImages,
+  type UserCollectionItem,
 } from "@package/services";
+import { makerLinkKinds } from "@package/services/maker-links";
 import { SEARCH_QUERY_MAX_LENGTH } from "@package/services/search-limits";
 import type { ApiEnv } from "./app.js";
 import {
@@ -70,6 +73,65 @@ const MakerLocationSchema = z
       "Address the maker publishes. Coordinates are rounded to 2 decimals (about 1 km). Coordinates © OpenStreetMap contributors, ODbL.",
   });
 
+/** A maker logo for one theme. */
+const MakerLogoSchema = z
+  .object({
+    height: z.number().int().openapi({ description: "Pixel height." }),
+    url: z.string().openapi({ description: "Image URL." }),
+    width: z.number().int().openapi({ description: "Pixel width." }),
+  })
+  .openapi("MakerLogo");
+
+/**
+ * Signs a maker's logos and keeps only their public fields.
+ *
+ * @param logo - The maker's logo for each theme.
+ * @param services - User services that may sign URLs.
+ * @returns Each theme's logo URL and size, or `null`.
+ * @rejects When signing fails.
+ */
+async function toLogos(
+  logo: Record<"dark" | "light", MakerLogo | null>,
+  services: UserServices,
+) {
+  const [dark, light] = await Promise.all(
+    [logo.dark, logo.light].map(async (image) => {
+      if (!image) return null;
+      const [signed] = services.signImageUrl
+        ? await signImages([image], services.signImageUrl)
+        : [image];
+      return signed
+        ? { height: signed.height, url: signed.url, width: signed.width }
+        : null;
+    }),
+  );
+  return { dark: dark ?? null, light: light ?? null };
+}
+
+/** One of a maker's websites or social links. */
+const MakerLinkSchema = z
+  .object({
+    kind: z.enum(makerLinkKinds),
+    label: z
+      .string()
+      .nullable()
+      .openapi({ description: "Name to show as the link text, if any." }),
+    url: z.string().openapi({ description: "Full https address." }),
+  })
+  .openapi("MakerLink");
+
+/** A maker's phone number in two forms. */
+const MakerPhoneSchema = z
+  .object({
+    display: z.string().openapi({
+      description: "International format, such as +1 604 555 0142.",
+    }),
+    e164: z.string().openapi({
+      description: "E.164 form for tel: links, such as +16045550142.",
+    }),
+  })
+  .openapi("MakerPhone");
+
 /** A maker with gallery images. */
 const MakerSchema = z.object({
   description: z.string().nullable(),
@@ -80,6 +142,28 @@ const MakerSchema = z.object({
   rootUrl: z.string().nullable(),
   slug: z.string(),
 });
+
+/** A located maker as the maker map shows it. */
+const MakerPinSchema = z
+  .object({
+    city: z.string().nullable(),
+    countryCode: z
+      .string()
+      .openapi({ description: "ISO 3166-1 alpha-2 country code." }),
+    id: z.number().int(),
+    latitude: z
+      .number()
+      .openapi({ description: "Rounded to 2 decimals, about 1 km." }),
+    longitude: z.number().openapi({ description: "Rounded to 2 decimals." }),
+    name: z.string(),
+    productTypes: z.array(z.string()).openapi({
+      description:
+        "Top-level product type slugs of the maker's public products, by type name.",
+    }),
+    region: z.string().nullable(),
+    slug: z.string(),
+  })
+  .openapi("MakerPin");
 
 /** Catalog and collection counts for a maker or material. */
 const counts = {
@@ -474,6 +558,31 @@ export function registerPublicRoutes(
   api.openapi(
     createRoute({
       method: "get",
+      // Before /makers/{makerSlug}; no maker can take the slug "map".
+      path: "/makers/map",
+      operationId: "listPublicMakerPins",
+      summary: "List makers for the map",
+      tags: ["Public"],
+      security,
+      middleware: [read],
+      responses: {
+        ...ok(
+          z.array(MakerPinSchema),
+          "Located makers with their top-level product types.",
+        ),
+        ...commonResponses,
+      },
+    }),
+    async (context) => {
+      const { services } = context.get("userRuntime");
+      return context.json(await services.catalog.listPublicMakerPins(), 200);
+    },
+    validationHook,
+  );
+
+  api.openapi(
+    createRoute({
+      method: "get",
       path: "/makers/{makerSlug}",
       operationId: "getPublicMaker",
       summary: "Read a maker",
@@ -485,6 +594,19 @@ export function registerPublicRoutes(
         ...ok(
           MakerSchema.extend({
             collectionItems: z.array(PublicItemSchema),
+            links: z.array(MakerLinkSchema).openapi({
+              description: "Websites and social links in display order.",
+            }),
+            logo: z
+              .object({
+                dark: MakerLogoSchema.nullable(),
+                light: MakerLogoSchema.nullable(),
+              })
+              .openapi({
+                description:
+                  "The logo for each theme; with one, show it in both.",
+              }),
+            phone: MakerPhoneSchema.nullable(),
             products: z.array(ProductSchema),
           }).openapi("MakerDetail"),
           "The maker, its products, and public items.",
@@ -505,8 +627,11 @@ export function registerPublicRoutes(
           description: maker.description,
           id: maker.id,
           images: await toImages(maker.images, services),
+          links: maker.links,
           location: maker.location,
+          logo: await toLogos(maker.logo, services),
           name: maker.name,
+          phone: maker.phone,
           products: await toProducts(maker.products, services),
           rootUrl: maker.rootUrl,
           slug: maker.slug,

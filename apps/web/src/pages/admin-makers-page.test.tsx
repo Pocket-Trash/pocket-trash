@@ -95,6 +95,9 @@ describe("maker administration pages", () => {
             description: null,
             id: 1000,
             images: [],
+            links: [],
+            logo: { dark: null, light: null },
+            phone: null,
             location: null,
             name: "Autmog",
             rootUrl: "https://autmog.com",
@@ -118,6 +121,9 @@ describe("maker administration pages", () => {
           description: "Profile",
           id: 1000,
           images: [],
+          links: [],
+          logo: { dark: null, light: null },
+          phone: null,
           location: null,
           name: "Renamed Autmog",
           rootUrl: null,
@@ -132,12 +138,49 @@ describe("maker administration pages", () => {
     expect(html).toContain("Profile");
   });
 
+  it("previews a single saved logo on both themes' cards", () => {
+    const html = renderToStaticMarkup(
+      <AdminMakerFormPage
+        maker={{
+          description: null,
+          id: 7,
+          images: [],
+          links: [],
+          location: null,
+          logo: {
+            dark: null,
+            light: {
+              height: 64,
+              objectPath: "images/makers/7/light.png",
+              url: "https://cdn.test/light.png",
+              width: 180,
+            },
+          },
+          name: "Maker",
+          phone: null,
+          rootUrl: null,
+          slug: "maker",
+        }}
+      />,
+    );
+
+    for (const theme of ["light", "dark"])
+      expect(html).toMatch(
+        new RegExp(
+          `<div class="${theme} [^"]*bg-card[^"]*"><img[^>]*src="https://cdn.test/light.png"`,
+        ),
+      );
+  });
+
   it("renders active and archived maker-image controls", () => {
     const html = renderToStaticMarkup(
       <AdminMakerFormPage
         maker={{
           description: null,
           id: 1000,
+          links: [],
+          logo: { dark: null, light: null },
+          phone: null,
           location: null,
           images: [
             {

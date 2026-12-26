@@ -1,5 +1,11 @@
+import {
+  formatTranslation,
+  type TranslationKey,
+} from "@pocket-trash/localizations";
+
 /**
- * Returns the small copy surface used by the local pagination regression.
+ * Returns the copy used by the local regressions: fixed pagination strings,
+ * then the English catalog.
  *
  * @returns A deterministic formatter that needs no application credentials.
  */
@@ -20,6 +26,22 @@ export function useCatalogCopy() {
     if (key === "web.collections.gallery.pageStatus") {
       return `Page ${String(values.page)} of ${String(values.pageCount)}`;
     }
-    return key;
+    return formatTranslation(key as TranslationKey, values, "en-US");
   };
+}
+
+/**
+ * Returns the type's name; the harness has no actuator types to relabel.
+ *
+ * @param _t - Catalog formatter.
+ * @param _slug - Product type slug.
+ * @param fallback - The type's name.
+ * @returns The name.
+ */
+export function catalogProductTypeLabel(
+  _t: ReturnType<typeof useCatalogCopy>,
+  _slug: string | null | undefined,
+  fallback: string,
+) {
+  return fallback;
 }

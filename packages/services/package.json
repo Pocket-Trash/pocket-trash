@@ -77,6 +77,10 @@
     "./maker-location": {
       "types": "./dist/maker-location.d.ts",
       "default": "./dist/maker-location.js"
+    },
+    "./maker-links": {
+      "types": "./dist/maker-links.d.ts",
+      "default": "./dist/maker-links.js"
     }
   },
   "scripts": {
@@ -94,8 +98,9 @@
     "@package/feature-flags": "workspace:*",
     "@package/logger": "workspace:*",
     "@package/storage": "workspace:*",
-    "@pocket-trash/localizations": "^0.67.0",
+    "@pocket-trash/localizations": "^0.68.0",
     "drizzle-orm": "1.0.0-rc.4",
+    "libphonenumber-js": "1.13.19",
     "zod": "^4.6.7"
   },
   "devDependencies": {

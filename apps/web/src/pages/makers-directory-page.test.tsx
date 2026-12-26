@@ -6,6 +6,26 @@ import {
   makerDirectorySections,
 } from "./makers-directory-page";
 
+vi.mock("@tanstack/react-router", () => ({
+  /**
+   * Renders route links as anchors for static tests.
+   *
+   * @param props - Link properties.
+   * @param props.children - Linked content.
+   * @param props.to - Route destination.
+   * @returns A static anchor.
+   */
+  Link: ({
+    children,
+    to,
+  }: {
+    /** Linked content. */
+    children: React.ReactNode;
+    /** Route destination. */
+    to: string;
+  }) => <a href={to}>{children}</a>,
+}));
+
 vi.mock("@/components/app-shell", () => ({
   /**
    * Renders only page content in directory tests.
@@ -32,6 +52,15 @@ vi.mock("@/lib/catalog-copy", () => ({
 }));
 
 describe("MakersDirectoryPage", () => {
+  it("links to the map only while the map is on", () => {
+    expect(
+      renderToStaticMarkup(<MakersDirectoryPage makers={[]} mapEnabled />),
+    ).toMatch(/<a[^>]*href="\/makers\/map"[^>]*>web\.makers\.viewMap<\/a>/u);
+    expect(
+      renderToStaticMarkup(<MakersDirectoryPage makers={[]} />),
+    ).not.toContain("web.makers.viewMap");
+  });
+
   it("groups and sorts makers into 0-9, A-Z, and Other sections", () => {
     const sections = makerDirectorySections([
       maker(1, "Élan"),
@@ -89,6 +118,7 @@ function maker(
     name,
     productCount: 1,
     rootUrl: null,
+    phone: null,
     slug: name.toLowerCase().replaceAll(" ", "-"),
   };
 }

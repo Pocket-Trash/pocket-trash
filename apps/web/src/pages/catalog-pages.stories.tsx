@@ -263,6 +263,9 @@ const maker: PublicMakerDetail = {
   description: "KAP EDC makes **precision-machined** everyday carry products.",
   id: product.makerId,
   images: [productImage],
+  links: [],
+  logo: { dark: null, light: null },
+  phone: null,
   location: {
     city: "Hamilton",
     countryCode: "CA",
@@ -316,6 +319,70 @@ export const MakerDetail: Story = {
       productsPage={0}
     />
   ),
+};
+
+/**
+ * Builds a 180 by 64 logo whose text has the given colour.
+ *
+ * @param fill - CSS colour of the logo text, URL-encoded.
+ * @returns A maker logo with an inline SVG URL.
+ */
+function storyLogo(fill: string) {
+  return {
+    height: 64,
+    objectPath: "images/makers/logo.svg",
+    url: `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='64'%3E%3Ctext x='0' y='46' font-family='sans-serif' font-size='44' font-weight='700' fill='${fill}'%3EKAP EDC%3C/text%3E%3C/svg%3E`,
+    width: 180,
+  };
+}
+
+/**
+ * Builds a maker detail story with the given logos.
+ *
+ * @param logo - The maker's logo for each theme.
+ * @returns A maker detail story.
+ */
+function makerDetailWithLogo(logo: PublicMakerDetail["logo"]): Story {
+  return {
+    /**
+     * Renders the public maker detail with logos.
+     *
+     * @returns A maker profile headed by its logo.
+     */
+    render: () => (
+      <MakerDetailPage
+        collectionItemsPage={0}
+        maker={{ ...maker, logo }}
+        onCollectionItemsPageChange={fn()}
+        onProductsPageChange={fn()}
+        productsPage={0}
+      />
+    ),
+  };
+}
+
+/** A maker with one logo, shown in the light theme. */
+export const MakerDetailOneLogo = makerDetailWithLogo({
+  dark: null,
+  light: storyLogo("%23c2410c"),
+});
+
+/** A maker with one logo, shown in the dark theme too. */
+export const MakerDetailOneLogoDark: Story = {
+  ...MakerDetailOneLogo,
+  globals: { theme: "dark" },
+};
+
+/** A maker with a logo for each theme, in the light theme. */
+export const MakerDetailThemeLogos = makerDetailWithLogo({
+  dark: storyLogo("%23ffffff"),
+  light: storyLogo("%23333333"),
+});
+
+/** A maker with a logo for each theme, in the dark theme. */
+export const MakerDetailThemeLogosDark: Story = {
+  ...MakerDetailThemeLogos,
+  globals: { theme: "dark" },
 };
 
 /** Collection page story. */

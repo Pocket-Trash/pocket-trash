@@ -1,6 +1,7 @@
 import { faIndustry } from "@awesome.me/kit-64c2f1f813/icons/classic/light";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import type { PublicMakerSummary } from "@package/services";
+import { Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import {
   DirectorySearch,
@@ -67,6 +68,7 @@ export function makerDirectorySections(
 export function MakersDirectoryPage({
   directorySearch: search = { items: [], status: "idle" },
   makers,
+  mapEnabled = false,
   onQueryChange = () => undefined,
   query = "",
 }: {
@@ -74,6 +76,8 @@ export function MakersDirectoryPage({
   directorySearch?: DirectorySearchState;
   /** Every public maker directory entry. */
   makers: PublicMakerSummary[];
+  /** Whether the `maker-map` flag is on, which shows the Map link. */
+  mapEnabled?: boolean;
   /**
    * Commits the debounced query to route search state.
    *
@@ -102,6 +106,14 @@ export function MakersDirectoryPage({
           <p className="m-0 text-muted-foreground">
             {t("web.makers.directoryDescription")}
           </p>
+          {mapEnabled ? (
+            <Link
+              className="w-fit underline underline-offset-4"
+              to="/makers/map"
+            >
+              {t("web.makers.viewMap")}
+            </Link>
+          ) : null}
           <DirectorySearch
             onQueryChange={onQueryChange}
             placeholderKey="web.search.directory.makersPlaceholder"

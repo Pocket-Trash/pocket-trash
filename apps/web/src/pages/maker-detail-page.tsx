@@ -1,5 +1,3 @@
-import { faArrowUpRightFromSquare } from "@awesome.me/kit-64c2f1f813/icons/classic/light";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import type {
   CatalogProduct,
   PublicUserCollectionItem,
@@ -7,14 +5,14 @@ import type {
 import { Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
 import { ImageGallery } from "@/components/image-gallery";
+import { MakerLinkList } from "@/components/maker-link-list";
 import { MarkdownContent } from "@/components/markdown-content";
 import { MaterialCombinationLinks } from "@/components/material-link";
 import { ProductCard } from "@/components/product-card";
-import { buttonVariants } from "@/components/ui/button";
 import type { PublicMakerPage } from "@/lib/catalog-api";
 import { catalogProductTypeLabel, useCatalogCopy } from "@/lib/catalog-copy";
 import { formatMakerAddress } from "@/lib/maker-location";
-import { cn } from "@/lib/utils";
+import { MAX_ZOOM } from "@/lib/maker-map-projection";
 import { useLocale } from "@/providers/locale-provider";
 import { PaginatedCards } from "./catalog-pages";
 
@@ -30,6 +28,8 @@ interface MakerDetailPageProps {
   collectionItemsPage: number;
   /** Public maker profile and related catalog data. */
   maker: PublicMakerPage;
+  /** Whether the `maker-map` flag is on, which shows "View on map". */
+  mapEnabled?: boolean;
   /**
    * Updates the collection-items page in the URL.
    *
@@ -64,6 +64,7 @@ const relatedCatalogGridClassName =
 export function MakerDetailPage({
   collectionItemsPage,
   maker,
+  mapEnabled = false,
   onCollectionItemsPageChange,
   onProductsPageChange,
   productsPage,
@@ -78,12 +79,44 @@ export function MakerDetailPage({
     >
       <main className="grid gap-8 p-4 md:p-[18px_22px_22px]">
         <div className="grid gap-1">
+          {[
+            // With one logo, it shows in both themes.
+            { image: maker.logo.light, theme: "dark:hidden" },
+            { image: maker.logo.dark, theme: "hidden dark:block" },
+          ].map(({ image, theme }) =>
+            image ? (
+              <img
+                alt={t("web.makers.logoAlt", { name: maker.name })}
+                className={`mb-2 h-16 w-auto max-w-60 object-contain object-left ${maker.logo.light && maker.logo.dark ? theme : ""}`}
+                height={image.height}
+                key={image.url}
+                src={image.url}
+                width={image.width}
+              />
+            ) : null,
+          )}
           <h1 className="m-0 text-2xl font-semibold">{maker.name}</h1>
           {maker.location ? (
             <p className="m-0 text-sm text-muted-foreground">
               {t("web.makers.location", {
                 address: formatMakerAddress(maker.location, locale),
               })}
+              {mapEnabled ? (
+                <>
+                  {" · "}
+                  <Link
+                    className="underline underline-offset-4"
+                    search={{
+                      lat: maker.location.latitude,
+                      lng: maker.location.longitude,
+                      z: MAX_ZOOM,
+                    }}
+                    to="/makers/map"
+                  >
+                    {t("web.makers.viewOnMap")}
+                  </Link>
+                </>
+              ) : null}
             </p>
           ) : null}
         </div>
@@ -103,23 +136,11 @@ export function MakerDetailPage({
             markdown={maker.description}
           />
         ) : null}
-        {maker.rootUrl ? (
-          <div>
-            <a
-              className={cn(buttonVariants({ variant: "outline" }), "gap-2")}
-              href={maker.rootUrl}
-              rel="noopener noreferrer"
-              target="_blank"
-            >
-              {t("web.makers.visitWebsite")}
-              <FontAwesomeIcon
-                aria-hidden="true"
-                className="size-4"
-                icon={faArrowUpRightFromSquare}
-              />
-            </a>
-          </div>
-        ) : null}
+        <MakerLinkList
+          links={maker.links}
+          phone={maker.phone}
+          rootUrl={maker.rootUrl}
+        />
         <RelatedProducts
           onPageChange={onProductsPageChange}
           page={productsPage}

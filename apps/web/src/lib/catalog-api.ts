@@ -10,6 +10,7 @@ import type {
   CatalogProductTypeSummary,
   CatalogService,
   CatalogTerminologyAlias,
+  MakerLogos,
   PensAdminWriteInput,
   PublicActivityTrends,
   PublicCollectionItemTrends,
@@ -17,6 +18,7 @@ import type {
   PublicCollectionMakerProductTrends,
   PublicCollectionOwner,
   PublicMakerDetail,
+  PublicMakerPin,
   PublicMakerSummary,
   PublicMaterialSummary,
   PublicPartAccessoryTrends,
@@ -58,6 +60,7 @@ import {
   sliderMagnetLayoutDetails,
   sliderMagnetLayouts,
 } from "@package/services/constants";
+import { makerLinksSchema } from "@package/services/maker-links";
 import {
   incompleteAddressIssue,
   isCompleteOrEmptyAddress,
@@ -201,10 +204,14 @@ export const makerProfileSchema = z
   .object({
     ...makerAddressFields,
     description: optionalDescriptionSchema,
+    /** Websites and social links in display order; saving replaces the list. */
+    links: makerLinksSchema,
     /** Language for the looked-up place name in the save result. */
     locale: z.enum(SUPPORTED_LOCALES).optional(),
     makerId: idSchema.nullable(),
     name: slugNameSchema,
+    /** Phone as typed; the server checks it with the address country. */
+    phone: z.string().trim().max(40, "web.admin.makers.phoneInvalid"),
     rootUrl: optionalUrlSchema,
   })
   .refine(isCompleteOrEmptyAddress, incompleteAddressIssue);
@@ -948,6 +955,19 @@ export const listPublicMakers = createServerFn({ method: "GET" }).handler(
 );
 
 /**
+ * Lists located makers for the public maker map.
+ *
+ * @returns Name-sorted pins with rounded coordinates and top-level type slugs.
+ * @rejects If service loading or the database query fails.
+ */
+export const listPublicMakerPins = createServerFn({ method: "GET" }).handler(
+  async (): Promise<PublicMakerPin[]> => {
+    const { s } = await import("@/lib/services");
+    return await s.db.catalog.listPublicMakerPins();
+  },
+);
+
+/**
  * Loads one public maker profile with signed related catalog images.
  *
  * @returns The matching maker detail, or `null` when absent.
@@ -961,12 +981,13 @@ export const getPublicMakerDetail = createServerFn({ method: "GET" })
     const { s } = await import("@/lib/services");
     const maker = await s.db.catalog.getPublicMakerDetail(data.slug);
     if (!maker) return null;
-    const [images, products, collectionItems] = await Promise.all([
+    const [images, products, collectionItems, logo] = await Promise.all([
       signCatalogImageUrls(maker.images),
       signPublicCatalogProducts(maker.products),
       Promise.all(maker.collectionItems.map(signPublicCollectionItem)),
+      signMakerLogos(maker.logo),
     ]);
-    return { ...maker, collectionItems, images, products };
+    return { ...maker, collectionItems, images, logo, products };
   });
 
 /**
@@ -985,7 +1006,11 @@ export const getAdminMaker = createServerFn({ method: "GET" })
       makerId: data.makerId,
     });
     return maker
-      ? { ...maker, images: await signCatalogImageUrls(maker.images) }
+      ? {
+          ...maker,
+          images: await signCatalogImageUrls(maker.images),
+          logo: await signMakerLogos(maker.logo),
+        }
       : null;
   });
 
@@ -1008,8 +1033,10 @@ export const saveAdminMaker = createServerFn({ method: "POST" })
       actor,
       address: { city, countryCode, postalCode, region, street },
       description: parsed.data.description,
+      links: parsed.data.links,
       locale: parsed.data.locale,
       name: parsed.data.name,
+      phone: parsed.data.phone || null,
       rootUrl: parsed.data.rootUrl,
     };
     try {
@@ -2365,6 +2392,16 @@ function mutationFailure(error: unknown) {
     };
   if (
     error instanceof Error &&
+    error.message.startsWith("web.admin.makers.phone")
+  )
+    return {
+      fieldErrors: { phone: [error.message] },
+      formError: "web.catalog.error.form",
+      ok: false as const,
+      requiresConfirmation: false as const,
+    };
+  if (
+    error instanceof Error &&
     error.message.startsWith("web.admin.makers.location")
   )
     return error.message === "web.admin.makers.locationNotFound" ||
@@ -2606,6 +2643,22 @@ async function signCollectionOwners(
 }
 
 /**
+ * Signs a maker's logo URLs when Bunny CDN credentials are configured.
+ *
+ * @param logo - The maker's logo for each theme.
+ * @returns The logos with signed URLs.
+ * @rejects If the signing modules fail to load or sign a logo.
+ */
+async function signMakerLogos(logo: MakerLogos): Promise<MakerLogos> {
+  const [dark = null, light = null] = await Promise.all(
+    [logo.dark, logo.light].map(async (image) =>
+      image ? ((await signCatalogImageUrls([image]))[0] ?? null) : null,
+    ),
+  );
+  return { dark, light };
+}
+
+/**
  * Signs catalog image URLs when Bunny CDN credentials are configured.
  *
  * @param images - Catalog images whose URLs may need signing.
@@ -2613,7 +2666,7 @@ async function signCollectionOwners(
  * @rejects If the signing modules fail to load or sign an image.
  * @template T - Catalog image subtype preserved by the operation.
  */
-async function signCatalogImageUrls<T extends CatalogImage>(
+async function signCatalogImageUrls<T extends Pick<CatalogImage, "objectPath">>(
   images: T[],
 ): Promise<T[]> {
   const [{ signImageUrl, signImages }, { serverEnv }] = await Promise.all([
