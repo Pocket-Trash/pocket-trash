@@ -33,7 +33,7 @@ import {
   statusTrendCounts,
 } from "@/lib/public-trends";
 import { summarizeUserTrends } from "@/lib/user-trends";
-import { blocks, t } from "./format";
+import { blocks, link, t, table, text } from "./format";
 import type { MarkdownMatch } from "./pages";
 
 /** Data the `/trends` loader returns. */
@@ -95,47 +95,6 @@ const period = new Intl.DateTimeFormat(DEFAULT_LOCALE, {
 const numbers = new Intl.NumberFormat(DEFAULT_LOCALE);
 
 /**
- * Keeps a value from breaking a table row.
- *
- * @param value - Cell text or number.
- * @returns Escaped cell text.
- */
-function cell(value: string | number) {
-  return String(value)
-    .replace(/\|/gu, "\\|")
-    .replace(/[\r\n]+/gu, " ");
-}
-
-/**
- * Keeps a stored name from adding Markdown structure: one line, with link, HTML and leading block markers escaped.
- *
- * @param value - Name from the catalog or a collection.
- * @returns Literal Markdown text.
- */
-function text(value: string) {
-  return value
-    .replace(/[\r\n]+/gu, " ")
-    .replace(/[\\[\]<>]/gu, "\\$&")
-    .replace(/^([#>+*-])/u, "\\$1")
-    .replace(/^(\d+)([.)])/u, "$1\\$2");
-}
-
-/**
- * Builds a Markdown table.
- *
- * @param headings - Column headings.
- * @param rows - Rows of cells.
- * @returns Markdown table.
- */
-function table(headings: string[], rows: (string | number)[][]) {
-  return [
-    `| ${headings.map(cell).join(" | ")} |`,
-    `| ${headings.map(() => "---").join(" | ")} |`,
-    ...rows.map((row) => `| ${row.map(cell).join(" | ")} |`),
-  ].join("\n");
-}
-
-/**
  * Builds a table, preceded by the page chart's rows when the chart groups the rows after the eighth into Other.
  *
  * @param headings - Column headings.
@@ -158,17 +117,6 @@ function withChart(headings: string[], rows: (string | number)[][]) {
     `#### ${t("web.trends.exactValues")}`,
     table(headings, rows),
   ].join("\n\n");
-}
-
-/**
- * Links a label when it has a destination.
- *
- * @param label - Link text.
- * @param href - Destination, if any.
- * @returns Markdown link or plain text.
- */
-function link(label: string, href: string | undefined) {
-  return href ? `[${text(label)}](${href})` : text(label);
 }
 
 /**

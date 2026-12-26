@@ -17,19 +17,12 @@ import type {
   UserCollectionItem,
   UserCollectionSummary,
 } from "@package/services";
-import {
-  getPenPartRoles,
-  type PenPartProductType,
-  penPartInterchangeabilityKeys,
-} from "@package/services/catalog-terminology";
+import { penPartInterchangeabilityKeys } from "@package/services/catalog-terminology";
 import {
   type SliderMagnetLayout,
   sliderMagnetLayoutDetails,
 } from "@package/services/constants";
-import {
-  formatMeasurement,
-  type Measurement,
-} from "@package/services/measurements";
+import { formatMeasurement } from "@package/services/measurements";
 import type { TranslationKey } from "@pocket-trash/localizations";
 import { useForm, useStore } from "@tanstack/react-form";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -74,7 +67,17 @@ import {
   setCollectionVisibility,
   setProductVisibility,
 } from "@/lib/catalog-api";
-import { catalogProductTypeLabel, useCatalogCopy } from "@/lib/catalog-copy";
+import {
+  catalogProductTypeLabel,
+  productTypeLabel,
+  useCatalogCopy,
+} from "@/lib/catalog-copy";
+import {
+  compatiblePartsByType,
+  directoryProductTypes,
+  filterDirectoryProducts,
+  productSpecs,
+} from "@/lib/catalog-directory";
 import {
   buildCatalogFacets,
   type CatalogFilters,
@@ -220,43 +223,6 @@ const englishProductTypeLabels: Record<CatalogProductType, string> = {
   spinner: "Spinner",
   "spinner-button": "Spinner button",
 };
-
-/**
- * Returns the active-locale canonical product-type label.
- *
- * @param t - Active-locale catalog formatter.
- * @param productType - Canonical product-type key.
- * @param fallback - Persisted label used until a localization ships.
- * @returns Active-locale label or the persisted fallback.
- */
-function localizedProductTypeLabel(
-  t: ReturnType<typeof useCatalogCopy>,
-  productType: CatalogProductType,
-  fallback: string,
-) {
-  const key = {
-    "fountain-pen": "web.fountainPen.productType",
-    nib: "web.nib.productType",
-    pen: "web.pens.productType.pen",
-    "pen-actuator": "web.pens.productType.actuator",
-    "pen-clip": "web.pens.productType.clip",
-    "pen-mechanism": "web.pens.productType.mechanism",
-    "pen-tip": "web.pens.productType.tip",
-    "pen-top-cap": "web.pens.productType.topCap",
-    refill: "web.pens.productType.refill",
-    slider: "web.slider.productType.slider",
-    "slider-insert": "web.slider.productType.insert",
-    "slider-plate": "web.slider.productType.plate",
-    spinner: "web.slider.productType.spinner",
-    "spinner-button": "web.slider.productType.spinnerButton",
-  }[productType];
-  const label = t(key as TranslationKey);
-  return catalogProductTypeLabel(
-    t,
-    productType,
-    label === key ? fallback : label,
-  );
-}
 
 /**
  * Formats a concise explanation for a non-name search match.
@@ -415,43 +381,16 @@ export function ProductsPage({
     </Link>
   ) : undefined;
   if (view === "directory") {
-    const typeMetadata = new Map(
-      productTypes.map((productType) => [productType.slug, productType]),
-    );
-    const visibleTypes = new Map<
-      CatalogProductType,
-      {
-        /** Description of the category image. */
-        imageAlt: string;
-        /** Stable category image URL. */
-        imageUrl: string;
-        /** Localized product-type label. */
-        label: string;
-        /** Product-type metadata. */
-        productType: CatalogProductTypeSummary;
-        /** Supported filter slug. */
-        slug: CatalogProductType;
-      }
-    >();
-    for (const product of products) {
-      const productType = typeMetadata.get(product.productTypeSlug);
-      if (!productType) continue;
-      if (visibleTypes.has(product.productTypeSlug)) continue;
-      visibleTypes.set(product.productTypeSlug, {
-        imageAlt: productType.imageAlt,
-        imageUrl: productType.imageUrl,
-        label: localizedProductTypeLabel(
-          t,
-          product.productTypeSlug,
-          productType.name,
-        ),
-        productType,
-        slug: product.productTypeSlug,
-      });
-    }
-    const sortedTypes = [...visibleTypes.values()].sort((left, right) =>
-      left.label.localeCompare(right.label, locale),
-    );
+    const sortedTypes = directoryProductTypes(
+      products,
+      productTypes,
+      (slug, name) => productTypeLabel(t, slug, name),
+      locale,
+    ).map((type) => ({
+      ...type,
+      imageAlt: type.productType.imageAlt,
+      imageUrl: type.productType.imageUrl,
+    }));
     const primary = sortedTypes.filter(
       ({ productType }) => !productType.isPartOrAccessory,
     );
@@ -510,11 +449,6 @@ export function ProductsPage({
       </AppShell>
     );
   }
-  const rankedIds = rankedDirectoryIds(
-    directorySearch.items,
-    new Set(["product"]),
-  );
-  const rank = new Map(rankedIds.map((id, index) => [id, index]));
   const searchContexts = new Map(
     directorySearch.items.flatMap((result) =>
       result.kind === "product" && result.context
@@ -522,19 +456,12 @@ export function ProductsPage({
         : [],
     ),
   );
-  const filterOnly = { ...filters, query: "" };
-  const filtered = products
-    .filter((product) => {
-      if (!matchesCatalogFilters(productFilterItem(product), filterOnly))
-        return false;
-      return searchQuery.trim() ? rank.has(product.id) : true;
-    })
-    .sort((left, right) =>
-      searchQuery.trim()
-        ? (rank.get(left.id) ?? Number.MAX_SAFE_INTEGER) -
-          (rank.get(right.id) ?? Number.MAX_SAFE_INTEGER)
-        : 0,
-    );
+  const filtered = filterDirectoryProducts(
+    products,
+    directorySearch,
+    filters,
+    searchQuery,
+  );
   const facets = buildCatalogFacets(
     products.map(productFilterItem),
     filters.productType,
@@ -647,49 +574,8 @@ export function ProductDetailPage({
   const t = useCatalogCopy();
   const { locale, measurementSystem } = useLocale();
   const navigate = useNavigate();
-  let specs: Array<[TranslationKey, Measurement | null]> = [];
-  switch (product.productTypeSlug) {
-    case "spinner":
-      specs = [
-        ["web.catalog.field.defaultWeight", product.weight],
-        ["web.archive.spec.length", product.length],
-        ["web.catalog.field.width", product.width],
-        ["web.catalog.field.thickness", product.thickness],
-        ["web.catalog.field.thicknessWithButton", product.thicknessWithButton],
-        ["web.catalog.field.buttonDiameter", product.buttonDiameter],
-        ["web.catalog.field.spinDiameter", product.spinDiameter],
-      ];
-      break;
-    case "spinner-button":
-      specs = [
-        ["web.catalog.field.defaultWeight", product.weight],
-        ["web.archive.spec.diameter", product.diameter],
-        ["web.catalog.field.thickness", product.thickness],
-      ];
-      break;
-    case "slider":
-    case "slider-insert":
-    case "slider-plate":
-      specs = [
-        ["web.catalog.field.defaultWeight", product.weight],
-        ["web.archive.spec.length", product.length],
-        ["web.catalog.field.width", product.width],
-        ["web.catalog.field.thickness", product.thickness],
-      ];
-      break;
-  }
-  const compatiblePartsByType = new Map<
-    PenPartProductType,
-    CatalogProduct["compatibleParts"]
-  >();
-  for (const part of product.compatibleParts) {
-    for (const role of getPenPartRoles(part)) {
-      const type: PenPartProductType = `pen-${role}`;
-      const parts = compatiblePartsByType.get(type) ?? [];
-      parts.push(part);
-      compatiblePartsByType.set(type, parts);
-    }
-  }
+  const specs = productSpecs(product);
+  const partsByType = compatiblePartsByType(product.compatibleParts);
 
   return (
     <AppShell
@@ -967,7 +853,7 @@ export function ProductDetailPage({
               {t("web.pens.compatibleParts.heading" as TranslationKey)}
             </h2>
             <div className="grid gap-4 rounded-xl border border-border bg-card p-6 sm:grid-cols-2">
-              {[...compatiblePartsByType.entries()].map(([type, parts]) => (
+              {[...partsByType.entries()].map(([type, parts]) => (
                 <div className="grid content-start gap-2" key={type}>
                   <h3 className="font-semibold">
                     {catalogProductTypeLabel(
@@ -1396,7 +1282,7 @@ export function UserCollectionsPage({
         return Boolean(
           matchCatalogSearch(
             {
-              activeTypeLabel: localizedProductTypeLabel(
+              activeTypeLabel: productTypeLabel(
                 t,
                 item.productTypeSlug,
                 item.productTypeName,
@@ -1577,7 +1463,7 @@ export function CollectionPage({
       }
       const match = matchCatalogSearch(
         {
-          activeTypeLabel: localizedProductTypeLabel(
+          activeTypeLabel: productTypeLabel(
             t,
             item.productTypeSlug,
             item.productTypeName,
@@ -1754,7 +1640,7 @@ export function CollectionPage({
                 <p className="mt-1 text-xs text-muted-foreground">
                   {catalogTypeDisplayLabel(
                     {
-                      activeTypeLabel: localizedProductTypeLabel(
+                      activeTypeLabel: productTypeLabel(
                         t,
                         item.productTypeSlug,
                         item.productTypeName,
@@ -1924,7 +1810,7 @@ export function ProductGrid({
                 })}
                 productTypeLabel={catalogTypeDisplayLabel(
                   {
-                    activeTypeLabel: localizedProductTypeLabel(
+                    activeTypeLabel: productTypeLabel(
                       t,
                       product.productTypeSlug,
                       product.productTypeName,

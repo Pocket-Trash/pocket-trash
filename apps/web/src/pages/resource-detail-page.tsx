@@ -26,6 +26,7 @@ import { ResourceVisibilityToggle } from "@/components/resource-visibility-toggl
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useResourceDownloads } from "@/hooks/use-resource-downloads";
+import { formatFileSize } from "@/lib/file-size";
 import { type getResourceDetail, softDeleteResource } from "@/lib/resources";
 import { useLocale } from "@/providers/locale-provider";
 
@@ -771,27 +772,6 @@ function formatDate(value: Date, locale: SupportedLocale) {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(
     new Date(value),
   );
-}
-
-/**
- * Formats a byte count with an appropriate localized unit.
- *
- * @param bytes - File size in bytes.
- * @param locale - Locale used for formatting.
- * @returns The localized file size.
- */
-function formatFileSize(bytes: number, locale: SupportedLocale) {
-  const units = ["byte", "kilobyte", "megabyte"] as const;
-  const exponent = Math.min(
-    Math.floor(Math.log(Math.max(bytes, 1)) / Math.log(1024)),
-    units.length - 1,
-  );
-  return new Intl.NumberFormat(locale, {
-    maximumFractionDigits: exponent === 0 ? 0 : 1,
-    style: "unit",
-    unit: units[exponent],
-    unitDisplay: "short",
-  }).format(bytes / 1024 ** exponent);
 }
 
 /**

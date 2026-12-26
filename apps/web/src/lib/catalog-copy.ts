@@ -1,5 +1,5 @@
 import { loggerMessages } from "@package/logger";
-import type { NibDetails } from "@package/services";
+import type { CatalogProductType, NibDetails } from "@package/services";
 import {
   formatTranslation,
   type SupportedLocale,
@@ -124,5 +124,42 @@ export function nibPlatingStyleLabel(
 ) {
   return t(
     `web.nib.styles.${style === "two-tone" ? "twoTone" : style === "reverse-two-tone" ? "reverseTwoTone" : style}`,
+  );
+}
+
+/**
+ * Returns the active-locale canonical product-type label.
+ *
+ * @param t - Active-locale catalog formatter.
+ * @param productType - Canonical product-type key.
+ * @param fallback - Persisted label used until a localization ships.
+ * @returns Active-locale label or the persisted fallback.
+ */
+export function productTypeLabel(
+  t: ReturnType<typeof useCatalogCopy>,
+  productType: CatalogProductType,
+  fallback: string,
+) {
+  const key = {
+    "fountain-pen": "web.fountainPen.productType",
+    nib: "web.nib.productType",
+    pen: "web.pens.productType.pen",
+    "pen-actuator": "web.pens.productType.actuator",
+    "pen-clip": "web.pens.productType.clip",
+    "pen-mechanism": "web.pens.productType.mechanism",
+    "pen-tip": "web.pens.productType.tip",
+    "pen-top-cap": "web.pens.productType.topCap",
+    refill: "web.pens.productType.refill",
+    slider: "web.slider.productType.slider",
+    "slider-insert": "web.slider.productType.insert",
+    "slider-plate": "web.slider.productType.plate",
+    spinner: "web.slider.productType.spinner",
+    "spinner-button": "web.slider.productType.spinnerButton",
+  }[productType];
+  const label = t(key as TranslationKey);
+  return catalogProductTypeLabel(
+    t,
+    productType,
+    label === key ? fallback : label,
   );
 }
