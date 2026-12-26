@@ -750,7 +750,10 @@ export function makersPage({ loaderData, search }: MarkdownMatch) {
  * @returns Markdown.
  */
 export function makerPage({ loaderData }: MarkdownMatch) {
-  const maker = loaderData as PublicMakerPage;
+  const { maker } = loaderData as {
+    /** Public maker profile. */
+    maker: PublicMakerPage;
+  };
   const website = externalHref(maker.rootUrl);
   return blocks(
     `# ${text(maker.name)}`,

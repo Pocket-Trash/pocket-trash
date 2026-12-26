@@ -472,7 +472,10 @@ describe("maker and material Markdown", () => {
       rootUrl: "javascript:alert(1)",
       slug: "autmog",
     } as unknown as PublicMakerPage;
-    const { body } = await page("/makers/$slug", maker);
+    const { body } = await page("/makers/$slug", {
+      maker,
+      mapEnabled: false,
+    });
     expect(body).toContain("Makes **pens**.");
     expect(body).toContain(
       `1. ![Autmog maker image](${signed("makers/10/shop.png")})`,
