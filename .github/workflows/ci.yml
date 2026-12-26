@@ -402,7 +402,7 @@ jobs:
         run: pnpm exec biome check --linter-enabled=false .
 
       - name: Run lint
-        run: pnpm lint
+        run: pnpm lint:code
 
       - name: Run typecheck
         run: pnpm typecheck
@@ -447,7 +447,12 @@ jobs:
         env:
           TURBO_CONCURRENCY: "2"
           VITEST_MAX_WORKERS: "1"
-        run: pnpm test:ci
+        run: |
+          if [ "${{ needs.classify-changes.outputs.web }}" = "true" ]; then
+            pnpm test:ci:suites
+          else
+            pnpm test:ci
+          fi
 
   storybook-test:
     name: Storybook Tests

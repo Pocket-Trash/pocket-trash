@@ -1,0 +1,21 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/src/**",
+        "$TURBO_ROOT$/.github/workflows/**",
+        "$TURBO_ROOT$/scripts/dev-webhooks.mjs"
+      ]
+    },
+    "test:ci": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/src/**",
+        "$TURBO_ROOT$/.github/workflows/**",
+        "$TURBO_ROOT$/scripts/dev-webhooks.mjs"
+      ]
+    }
+  }
+}

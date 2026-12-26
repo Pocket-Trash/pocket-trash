@@ -80,11 +80,30 @@ test("selects validation, build, and Storybook checks by domain", () => {
     "local-e2e",
     "storybook-test",
     "storybook-build",
-    "infisical-auth",
     "web-build",
     "database-personal",
   ]);
   assert.deepEqual(skipped, ["scraper-build"]);
+});
+
+test("combined validation leaves API contracts to the test suite", () => {
+  const plan = createValidationPlan({ validation: true });
+  assert.deepEqual(plan.find((check) => check.id === "lint").args, [
+    "lint:code",
+  ]);
+  assert.equal(
+    plan.some((check) => check.selected && check.requiresCredentials),
+    false,
+  );
+});
+
+test("combined web validation lets the build own the icon inventory", () => {
+  for (const web of [false, true]) {
+    const plan = createValidationPlan({ validation: true, web });
+    assert.deepEqual(plan.find((check) => check.id === "test").args, [
+      web ? "test:ci:suites" : "test:ci",
+    ]);
+  }
 });
 
 test("runs credential-free checks before credential-dependent checks", () => {

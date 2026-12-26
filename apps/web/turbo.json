@@ -1,0 +1,19 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/fontawesome-icons.txt",
+        "$TURBO_ROOT$/scripts/check-fontawesome-icons.mjs"
+      ]
+    },
+    "build:ci": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/fontawesome-icons.txt",
+        "$TURBO_ROOT$/scripts/check-fontawesome-icons.mjs"
+      ]
+    }
+  }
+}
