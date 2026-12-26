@@ -39,6 +39,25 @@
 
 
 
+
+## 0.17.0
+
+### Minor Changes
+
+* Add maker websites and social links, edited in the admin maker form and listed on maker pages. (@package/database, @package/services, @app/api, @app/web)
+* Makers can have a location. Admins enter an address on the maker form, the app looks it up in OpenStreetMap and pins it, and the maker page and the public API show it with coordinates rounded to about 1 km. The seed gives real makers their published city and renames Magnus Fidgets to Magnus. (@package/database, @package/services, @package/logger, @app/web, @app/api)
+* Add maker logos for the light and dark themes. (@package/database, @package/services, @app/api, @app/web)
+* Filter and search the maker map, and share its view by link. (@app/web, @app/api, @package/services)
+* Add the maker map page behind the maker-map flag. (@app/web, @app/api, @package/services)
+* Add maker phone numbers, shown in international format on maker pages. (@package/database, @package/services, @app/api, @app/web)
+
+### Patch Changes
+
+* Load the account and API keys pages in full after a language change so Clerk's panels switch language too. (@app/web)
+* Seed the 67 makers from the machinedpens.github.io map, 60 of them with their published city. (@package/database)
+* Seed the approved phones, links and light and dark logos for the seed makers. (@package/database)
+* Update the HTML parser to fix a denial-of-service advisory. (@package/markdown, @app/api, @app/scraper, @app/web)
+
 ## 0.16.1
 
 ### Patch Changes
