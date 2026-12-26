@@ -255,44 +255,18 @@ selects scraper checks and a preview. Unknown paths and workflows remain
 conservative. Deployment summaries show content changes and mutation isolation
 separately; removing isolation also removes stale PR branches and overrides.
 
-
 ### Standalone script classification
 
-Reviewed script paths use the following checks. These rules apply to a script-only
-change; runtime source changes and explicit `test:e2e` labels add their normal checks.
+The [change classifier](../scripts/classify-changes.mjs) checks known unit test
+paths, including `scripts/*.test.mjs`, before runtime rules. A unit test alone
+selects validation. A `.stories.ts` or `.stories.tsx` file under `apps/web/src/`
+also selects Storybook.
 
-| Script under `scripts/` | Checks | Reason |
-| --- | --- | --- |
-| `audit-bunny-services.mjs` | Validation only | Read-only management API audit and local report output |
-| `change-classification.test.mjs` | Validation only | Isolated tooling/contract tests |
-| `check-changelog-reminder.mjs` | Validation only | Changelog advisory checking |
-| `check-changelog-reminder.test.mjs` | Validation only | Isolated tooling/contract tests |
-| `check-jsdoc.mjs` | Validation only | Source documentation checking |
-| `check-jsdoc.test.mjs` | Validation only | Isolated tooling/contract tests |
-| `check-pr-changeset.mjs` | Validation only | Release marker checking |
-| `check-pr-changeset.test.mjs` | Validation only | Isolated tooling/contract tests |
-| `classify-changes.mjs` | Validation only | Validation-domain policy; covered by classification tests |
-| `database-change-detection.test.mjs` | Validation only | Isolated tooling/contract tests |
-| `database-schema-diagram.template.html` | Validation only | Documentation template |
-| `dependency-changes.mjs` | Validation only | Committed dependency graph comparison; covered by classification tests |
-| `developer-commands.test.mjs` | Validation only | Isolated tooling/contract tests |
-| `e2e-local-contract.test.mjs` | Validation only | Isolated tooling/contract tests |
-| `generate-database-schema-diagram.mjs` | Validation only | Drizzle schema metadata reading and documentation output |
-| `generate-infrastructure-diagram.mjs` | Validation only | Local source/metadata scanning and documentation output |
-| `release.mjs` | Validation only | Release preparation and publishing; covered by release tests |
-| `release.test.mjs` | Validation only | Isolated tooling/contract tests |
-| `security-audit.mjs` | Validation only | Dependency policy checking; covered by security tests |
-| `security-policy.test.mjs` | Validation only | Isolated tooling/contract tests |
-| `validate-pr.mjs` | Validation only | Local validation orchestration; covered by validation-plan tests |
-| `validate-pr.test.mjs` | Validation only | Isolated tooling/contract tests |
-| `check-railway-context.mjs` | Scraper and validation | Scraper build-context checking or local scraper orchestration |
-| `dev-scraper.mjs` | Scraper and validation | Scraper build-context checking or local scraper orchestration |
-| `scraper-command.mjs` | Scraper and validation | Scraper build-context checking or local scraper orchestration |
-| `scraper-redis.mjs` | Scraper and validation | Scraper build-context checking or local scraper orchestration |
-| `workspace-packages.mjs` | Scraper and validation | Scraper build-context checking or local scraper orchestration |
-| `container-engine.mjs`, `dev-redis.mjs`, and their tests | Discord bot, scraper, and validation | Local container engine selection and Redis startup |
-| `dev-postgres.mjs` and its test | Validation only | Local Postgres container startup; CI does not run it |
-| `dev-webhooks.mjs` | API, preview, safe E2E, mutation E2E, and validation | Registers webhook targets and runs the local API/web workflow |
+For example, editing `scripts/dev-redis.mjs` or `scripts/container-engine.mjs`
+selects the Discord bot and scraper builds. Editing only their tests skips both
+builds. The local Postgres startup script selects validation alone.
 
-New, unreviewed scripts retain full conservative checks. Add a reviewed explicit
-path rule rather than making the entire `scripts/` directory validation-only.
+New scripts outside the test rule keep full checks until reviewed. Add a narrow
+rule for a script once its consumers are known. Mixed changes combine the checks
+for every affected path, including both sides of a rename. Explicit preview and
+browser labels still apply.
