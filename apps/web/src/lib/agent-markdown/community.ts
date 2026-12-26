@@ -1,27 +1,31 @@
 import type {
   CatalogProduct,
+  CatalogTerminologyAlias,
   PublicUserCollectionItem,
   UserCollectionSummary,
 } from "@package/services";
+import { formatMeasurement } from "@package/services/measurements";
 import {
   DEFAULT_LOCALE,
   type TranslationKey,
 } from "@pocket-trash/localizations";
+import { nonCoverGalleryImages } from "@/components/collection-gallery";
 import { collectionStatusLabels } from "@/components/collection-item-status-fields";
 import type { PublicCollectionOwnerWithItems } from "@/lib/catalog-api";
 import {
+  collectionItemRank,
+  filterPublicCollections,
+} from "@/lib/catalog-directory";
+import {
   collectionFilterItem,
   filtersFromSearch,
-  hasCatalogFilters,
   matchesCatalogFilters,
   parseCatalogFilterSearch,
 } from "@/lib/catalog-filters";
 import { formatCollectionMoney } from "@/lib/catalog-money";
+import type { DirectorySearchState } from "@/lib/directory-search";
 import {
-  type DirectorySearchState,
-  rankedDirectoryIds,
-} from "@/lib/directory-search";
-import {
+  aliasedTypeName,
   copy,
   finishName,
   itemImage,
@@ -166,45 +170,20 @@ export function collectionsPage({ loaderData, search }: MarkdownMatch) {
     (search ?? {}) as Record<string, unknown>,
   );
   const query = parsed.q ?? "";
-  const filters = { ...filtersFromSearch(parsed), query: "" };
-  const publicItems = data.owners.flatMap(({ items }) =>
-    items.filter(isPublicItem),
+  // Staff-hidden collections and non-public items never print, even if a loader returns them.
+  const owners = data.owners.map((owner) => ({
+    ...owner,
+    collections: owner.collections.filter(
+      (collection) => !collection.isAdminPrivate,
+    ),
+    items: owner.items.filter(isPublicItem),
+  }));
+  const { collections, publicItems } = filterPublicCollections(
+    owners,
+    data.directorySearch,
+    filtersFromSearch(parsed),
+    query,
   );
-  const matching = new Set(
-    publicItems
-      .filter((item) =>
-        matchesCatalogFilters(collectionFilterItem(item, publicItems), filters),
-      )
-      .map(({ collectionId }) => collectionId),
-  );
-  const rank = new Map(
-    rankedDirectoryIds(
-      data.directorySearch.items,
-      new Set(["collection"]),
-      new Set(["collection_item"]),
-    ).map((id, index) => [id, index]),
-  );
-  const hasFilters = hasCatalogFilters(filters);
-  const collections = data.owners
-    .flatMap((owner) =>
-      owner.collections
-        .filter(
-          (collection) => !collection.isPrivate && !collection.isAdminPrivate,
-        )
-        .map((collection) => ({ collection, owner })),
-    )
-    .filter(
-      ({ collection }) =>
-        (!hasFilters || matching.has(collection.id)) &&
-        (!query.trim() || rank.has(collection.id)),
-    )
-    .sort((left, right) =>
-      query.trim()
-        ? (rank.get(left.collection.id) ?? Number.MAX_SAFE_INTEGER) -
-          (rank.get(right.collection.id) ?? Number.MAX_SAFE_INTEGER)
-        : new Date(right.collection.updatedAt).getTime() -
-          new Date(left.collection.updatedAt).getTime(),
-    );
   return blocks(
     `# ${t("web.navigation.collections")}`,
     searchStatus(query, data.directorySearch.status),
@@ -256,6 +235,8 @@ export function collectionOwnerPage({ loaderData }: MarkdownMatch) {
 
 /** Data the collection loader returns. */
 type CollectionData = {
+  /** Maker-preferred type names. */
+  aliases: CatalogTerminologyAlias[];
   /** The collection. */
   collection: UserCollectionSummary;
   /** Ranked search matches. */
@@ -284,15 +265,7 @@ export function collectionPage({ loaderData, search }: MarkdownMatch) {
   const query = parsed.q ?? "";
   const filters = { ...filtersFromSearch(parsed), query: "" };
   const visible = data.items.filter(isPublicItem);
-  const rank = new Map(
-    data.directorySearch.items
-      .flatMap((result) =>
-        result.kind === "collection_item" && result.parentId === collection.id
-          ? [result.id]
-          : [],
-      )
-      .map((id, index) => [id, index]),
-  );
+  const rank = collectionItemRank(data.directorySearch, collection.id);
   const items = visible
     .filter(
       (item) =>
@@ -319,8 +292,16 @@ export function collectionPage({ loaderData, search }: MarkdownMatch) {
     owner,
     t("web.collections.directory.itemCount", { count: visible.length }),
     userText(collection.description),
-    imageSection(collection.coverImage ? [collection.coverImage] : [], () =>
-      t("web.resources.detail.imageAlt", { name: collection.name }),
+    imageSection(
+      // Renumbered so imageSection keeps the gallery's order: cover first, then newest.
+      [
+        ...(collection.coverImage ? [collection.coverImage] : []),
+        ...nonCoverGalleryImages(
+          collection.coverImages,
+          collection.coverImage?.id,
+        ),
+      ].map((image, position) => ({ ...image, position })),
+      () => t("web.resources.detail.imageAlt", { name: collection.name }),
     ),
     searchStatus(query, data.directorySearch.status),
     `## ${t("web.collections.gallery.title")}`,
@@ -333,7 +314,7 @@ export function collectionPage({ loaderData, search }: MarkdownMatch) {
               text(
                 t("web.makers.productMakerAttribution", {
                   maker: item.makerName,
-                  productType: typeName(item),
+                  productType: aliasedTypeName(item, data.aliases),
                 }),
               ),
               leadImage(
@@ -455,20 +436,47 @@ export function collectionItemPage({ loaderData }: MarkdownMatch) {
         detail(
           t("web.catalog.field.button"),
           installed(data.installedButton) ??
-            text(item.compatibleButtonName ?? t("web.catalog.defaultButton")),
+            t(
+              item.installedButtonUnavailable
+                ? "web.slider.moderation.unavailableComponent"
+                : "web.catalog.defaultButton",
+            ),
         ),
       item.productTypeSlug === "spinner" &&
         detail(
           t("web.catalog.field.bearing"),
           item.bearing && text(item.bearing),
         ),
+      item.productTypeSlug === "slider" &&
+        detail(
+          t("web.slider.component.installedPlate"),
+          installed(data.installedPlate) ??
+            t(
+              item.installedPlateUnavailable
+                ? "web.slider.moderation.unavailableComponent"
+                : "web.slider.component.noPlate",
+            ),
+        ),
+      item.productTypeSlug === "slider" &&
+        product.usesInserts &&
+        detail(
+          t("web.slider.component.installedInsert"),
+          installed(data.installedInsert) ??
+            t(
+              item.installedInsertUnavailable
+                ? "web.slider.moderation.unavailableComponent"
+                : "web.slider.component.noInsert",
+            ),
+        ),
       detail(
-        t("web.slider.component.installedPlate"),
-        installed(data.installedPlate),
+        t("web.catalog.field.width"),
+        product.width &&
+          formatMeasurement(product.width, "metric", DEFAULT_LOCALE),
       ),
       detail(
-        t("web.slider.component.installedInsert"),
-        installed(data.installedInsert),
+        t("web.catalog.field.thickness"),
+        product.thickness &&
+          formatMeasurement(product.thickness, "metric", DEFAULT_LOCALE),
       ),
       detail(
         t("web.navigation.products"),

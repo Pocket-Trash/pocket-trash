@@ -80,6 +80,33 @@ export const copy = (
 ) => formatCatalogCopy(key, values, DEFAULT_LOCALE);
 
 /**
+ * Names a record's type with its maker's preferred term, as directory cards do.
+ *
+ * @param record - Product or collection item.
+ * @param aliases - Maker-preferred type names.
+ * @returns Display name.
+ */
+export const aliasedTypeName = (
+  record: Pick<
+    CatalogProduct,
+    "makerId" | "productTypeName" | "productTypeSlug"
+  >,
+  aliases: CatalogTerminologyAlias[],
+) =>
+  catalogTypeDisplayLabel(
+    {
+      activeTypeLabel: productTypeLabel(
+        copy,
+        record.productTypeSlug,
+        record.productTypeName,
+      ),
+      makerId: record.makerId,
+      productTypeSlug: record.productTypeSlug,
+    },
+    aliases,
+  );
+
+/**
  * Names a product's type as the page does.
  *
  * @param product - Product with its type.
@@ -359,18 +386,7 @@ export function productsPage({ loaderData, search }: MarkdownMatch) {
     t("web.search.resultsCount", { count: products.length }),
     products.length
       ? productList(products, (product) =>
-          catalogTypeDisplayLabel(
-            {
-              activeTypeLabel: productTypeLabel(
-                copy,
-                product.productTypeSlug,
-                product.productTypeName,
-              ),
-              makerId: product.makerId,
-              productTypeSlug: product.productTypeSlug,
-            },
-            data.aliases,
-          ),
+          aliasedTypeName(product, data.aliases),
         )
       : t("web.search.noResults"),
     listExpiry(products.map((product) => liveImages(product.images)[0])),

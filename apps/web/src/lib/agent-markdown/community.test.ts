@@ -1,6 +1,7 @@
 import type {
   CatalogImage,
   CatalogProduct,
+  CatalogTerminologyAlias,
   PublicUserCollectionItem,
   SearchResult,
   UserCollectionSummary,
@@ -92,6 +93,7 @@ function collection(
 ): UserCollectionSummary {
   return {
     coverImage: null,
+    coverImages: [],
     description: null,
     id: 1000,
     isAdminPrivate: false,
@@ -246,6 +248,7 @@ describe("collections directory Markdown", () => {
 describe("collection Markdown", () => {
   /** Loaded collection with one public and one private item. */
   const loaded = {
+    aliases: [] as CatalogTerminologyAlias[],
     collection: collection({ description: "Daily <i>carry</i>" }),
     directorySearch: idle,
     items: [item(), privateItem],
@@ -278,6 +281,34 @@ describe("collection Markdown", () => {
     });
     expect(body).toContain("Owner: Private user");
     expect(body).not.toContain("secret-name");
+  });
+
+  it("lists every gallery image after the cover, and the maker's type name", async () => {
+    const cover = image("collections/1000/cover.jpg", { id: 1, position: 0 });
+    const { body } = await page("/collections_/$userId/$collectionId", {
+      ...loaded,
+      aliases: [
+        {
+          canonicalKey: "spinner",
+          canonicalNamespace: "product-type",
+          isPreferred: true,
+          label: "Whirler",
+          makerId: 10,
+        } as CatalogTerminologyAlias,
+      ],
+      collection: collection({
+        coverImage: cover,
+        coverImages: [
+          image("collections/1000/low.jpg", { id: 2, position: 1 }),
+          cover,
+          image("collections/1000/high.jpg", { id: 3, position: 2 }),
+        ],
+      }),
+    });
+    expect(body).toMatch(
+      /1\. !\[[^\]]*\]\([^)]*cover\.jpg[^)]*\)[\s\S]*2\. !\[[^\]]*\]\([^)]*high\.jpg[^)]*\)[\s\S]*3\. !\[[^\]]*\]\([^)]*low\.jpg/,
+    );
+    expect(body).toContain("Whirler");
   });
 
   it("returns the Markdown 404 for a private collection", async () => {
@@ -349,6 +380,44 @@ describe("collection item Markdown", () => {
       "storage-key",
     ])
       expect(body).not.toContain(hidden);
+  });
+
+  it("reports hidden installed components as unavailable, as the page does", async () => {
+    const spinner = await page(
+      "/collections_/$userId/$collectionId_/$collectionItemId",
+      {
+        ...loaded,
+        item: item({
+          compatibleButtonName: "Secret Button",
+          installedButtonUnavailable: true,
+        }),
+        product: {
+          ...loaded.product,
+          thickness: { unit: "mm", value: "12" },
+          width: { unit: "mm", value: "40" },
+        },
+      },
+    );
+    expect(spinner.body).toContain("Button: Unavailable component");
+    expect(spinner.body).not.toContain("Secret Button");
+    expect(spinner.body).toMatch(/Width: 40 ?mm/);
+    expect(spinner.body).toMatch(/Thickness: 12 ?mm/);
+    expect(spinner.body).not.toContain("Installed plate");
+
+    const slider = await page(
+      "/collections_/$userId/$collectionId_/$collectionItemId",
+      {
+        ...loaded,
+        item: item({
+          installedPlateUnavailable: true,
+          productTypeSlug: "slider",
+        }),
+        product: { ...loaded.product, usesInserts: true },
+      },
+    );
+    expect(slider.body).toContain("Installed plate: Unavailable component");
+    expect(slider.body).toContain("Installed insert: No insert installed");
+    expect(slider.body).not.toContain("Default Button");
   });
 
   it("prints a public price", async () => {
