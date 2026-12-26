@@ -10,8 +10,11 @@ import {
 } from "@package/services/catalog-terminology";
 import type { Measurement } from "@package/services/measurements";
 import type { TranslationKey } from "@pocket-trash/localizations";
+import type { PublicCollectionOwnerWithItems } from "./catalog-api";
 import {
   type CatalogFilters,
+  collectionFilterItem,
+  hasCatalogFilters,
   matchesCatalogFilters,
   productFilterItem,
 } from "./catalog-filters";
@@ -96,6 +99,92 @@ export function filterDirectoryProducts(
           (rank.get(right.id) ?? Number.MAX_SAFE_INTEGER)
         : 0,
     );
+}
+
+/**
+ * Keeps the public collections whose items match the filters and, with a query, the search.
+ *
+ * Without a query the newest collections come first; with one, the search rank decides.
+ *
+ * @param owners - Owners with their collections and items.
+ * @param search - Ranked search matches.
+ * @param filters - Selected filters; their query is ignored.
+ * @param searchQuery - Search text.
+ * @returns Matching collections with their owners, and the public items the filters ran on.
+ */
+export function filterPublicCollections(
+  owners: readonly PublicCollectionOwnerWithItems[],
+  search: DirectorySearchState,
+  filters: CatalogFilters,
+  searchQuery: string,
+) {
+  const query = searchQuery.trim();
+  const publicItems = owners.flatMap(({ items }) =>
+    items.filter(
+      ({ approvalStatus, collectionIsPrivate, isPrivate }) =>
+        approvalStatus === "approved" && !(collectionIsPrivate || isPrivate),
+    ),
+  );
+  const filterOnly = { ...filters, query: "" };
+  const matching = new Set(
+    publicItems
+      .filter((item) =>
+        matchesCatalogFilters(
+          collectionFilterItem(item, publicItems),
+          filterOnly,
+        ),
+      )
+      .map(({ collectionId }) => collectionId),
+  );
+  const rank = new Map(
+    rankedDirectoryIds(
+      search.items,
+      new Set(["collection"]),
+      new Set(["collection_item"]),
+    ).map((id, index) => [id, index]),
+  );
+  const hasFilters = hasCatalogFilters(filterOnly);
+  const collections = owners
+    .flatMap((owner) =>
+      owner.collections
+        .filter(({ isPrivate }) => !isPrivate)
+        .map((collection) => ({ collection, owner })),
+    )
+    .filter(
+      ({ collection }) =>
+        (!hasFilters || matching.has(collection.id)) &&
+        (!query || rank.has(collection.id)),
+    )
+    .sort((left, right) =>
+      query
+        ? (rank.get(left.collection.id) ?? Number.MAX_SAFE_INTEGER) -
+          (rank.get(right.collection.id) ?? Number.MAX_SAFE_INTEGER)
+        : new Date(right.collection.updatedAt).getTime() -
+          new Date(left.collection.updatedAt).getTime(),
+    );
+  return { collections, publicItems };
+}
+
+/**
+ * Ranks the search's matches inside one collection.
+ *
+ * @param search - Ranked search matches.
+ * @param collectionId - Collection ID.
+ * @returns Rank by collection item ID.
+ */
+export function collectionItemRank(
+  search: DirectorySearchState,
+  collectionId: number,
+) {
+  return new Map(
+    search.items
+      .flatMap((result) =>
+        result.kind === "collection_item" && result.parentId === collectionId
+          ? [result.id]
+          : [],
+      )
+      .map((id, index) => [id, index]),
+  );
 }
 
 /**

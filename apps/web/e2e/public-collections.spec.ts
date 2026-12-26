@@ -147,6 +147,12 @@ test("@mutation public collection browsing preserves effective privacy", async (
     expect(await agentResponse.text()).not.toContain(
       fixture.privateCollection.name,
     );
+    // The same holds for the owner's private item inside a public collection.
+    const agentItem = await page.request.get(
+      `/collections/${fixture.ownerId}/${fixture.publicCollection.id}/${fixture.privateButton.id}.md`,
+    );
+    expect(agentItem.status()).toBe(404);
+    expect(await agentItem.text()).not.toContain(fixture.privateButton.name);
     await page.goto("/user/collections");
     await expect(
       page.getByText(fixture.privateCollection.name, { exact: true }),

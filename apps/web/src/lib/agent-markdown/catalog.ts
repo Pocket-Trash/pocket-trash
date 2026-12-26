@@ -74,8 +74,37 @@ import type { MarkdownMatch } from "./pages";
  * @param values - Interpolation values.
  * @returns English text.
  */
-const copy = (key: string, values: Readonly<Record<string, unknown>> = {}) =>
-  formatCatalogCopy(key, values, DEFAULT_LOCALE);
+export const copy = (
+  key: string,
+  values: Readonly<Record<string, unknown>> = {},
+) => formatCatalogCopy(key, values, DEFAULT_LOCALE);
+
+/**
+ * Names a record's type with its maker's preferred term, as directory cards do.
+ *
+ * @param record - Product or collection item.
+ * @param aliases - Maker-preferred type names.
+ * @returns Display name.
+ */
+export const aliasedTypeName = (
+  record: Pick<
+    CatalogProduct,
+    "makerId" | "productTypeName" | "productTypeSlug"
+  >,
+  aliases: CatalogTerminologyAlias[],
+) =>
+  catalogTypeDisplayLabel(
+    {
+      activeTypeLabel: productTypeLabel(
+        copy,
+        record.productTypeSlug,
+        record.productTypeName,
+      ),
+      makerId: record.makerId,
+      productTypeSlug: record.productTypeSlug,
+    },
+    aliases,
+  );
 
 /**
  * Names a product's type as the page does.
@@ -85,7 +114,7 @@ const copy = (key: string, values: Readonly<Record<string, unknown>> = {}) =>
  * @param product.productTypeSlug - Type slug.
  * @returns Display name.
  */
-function typeName(
+export function typeName(
   product: Pick<CatalogProduct, "productTypeName" | "productTypeSlug">,
 ) {
   return catalogProductTypeLabel(
@@ -134,7 +163,7 @@ function partLinks(parts: CatalogProduct["actuatedMechanisms"] = []) {
  * @param product.slug - Product slug.
  * @returns Site path.
  */
-const productHref = (product: {
+export const productHref = (product: {
   /** Type slug. */
   productTypeSlug: string;
   /** Product slug. */
@@ -158,7 +187,7 @@ const materialHref = (material: ProductMaterialComponent) =>
  * @param materials - Components of one material combination.
  * @returns Markdown links joined with `+`.
  */
-const materialLinks = (materials: ProductMaterialComponent[]) =>
+export const materialLinks = (materials: ProductMaterialComponent[]) =>
   materials
     .map((material) =>
       link(material.specific?.name ?? material.name, materialHref(material)),
@@ -171,7 +200,7 @@ const materialLinks = (materials: ProductMaterialComponent[]) =>
  * @param option - Finish option.
  * @returns Display name.
  */
-function finishName(option: CatalogFinishOption) {
+export function finishName(option: CatalogFinishOption) {
   const effect = option.colorEffect;
   return finishOptionLabel({
     ...option,
@@ -223,7 +252,7 @@ function productList(
  * @param item - Public collection item.
  * @returns Username, the private-user label, or `undefined`.
  */
-function owner(item: PublicUserCollectionItem) {
+export function owner(item: PublicUserCollectionItem) {
   if (!item.ownerIsProfilePublic) return t("web.profiles.privateUser");
   return item.ownerUsername ? text(item.ownerUsername) : undefined;
 }
@@ -234,7 +263,7 @@ function owner(item: PublicUserCollectionItem) {
  * @param item - Public collection item.
  * @returns Lead image, if any.
  */
-const itemImage = (item: PublicUserCollectionItem) =>
+export const itemImage = (item: PublicUserCollectionItem) =>
   liveImages(item.images)[0] ?? liveImages(item.productImages)[0];
 
 /**
@@ -278,7 +307,10 @@ const listExpiry = (images: readonly (MarkdownImage | undefined)[]) =>
  * @param status - Search state.
  * @returns Status line, if any.
  */
-function searchStatus(query: string, status: DirectorySearchState["status"]) {
+export function searchStatus(
+  query: string,
+  status: DirectorySearchState["status"],
+) {
   if (query.trim().length === 1) return t("web.search.minimumLength");
   return status === "error" ? t("web.search.error") : undefined;
 }
@@ -354,18 +386,7 @@ export function productsPage({ loaderData, search }: MarkdownMatch) {
     t("web.search.resultsCount", { count: products.length }),
     products.length
       ? productList(products, (product) =>
-          catalogTypeDisplayLabel(
-            {
-              activeTypeLabel: productTypeLabel(
-                copy,
-                product.productTypeSlug,
-                product.productTypeName,
-              ),
-              makerId: product.makerId,
-              productTypeSlug: product.productTypeSlug,
-            },
-            data.aliases,
-          ),
+          aliasedTypeName(product, data.aliases),
         )
       : t("web.search.noResults"),
     listExpiry(products.map((product) => liveImages(product.images)[0])),
